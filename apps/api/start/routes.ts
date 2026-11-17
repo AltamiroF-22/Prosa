@@ -8,30 +8,23 @@
 */
 
 import { middleware } from '#start/kernel'
+import { throttleLogin, throttleSignup } from '#start/limiter'
 import router from '@adonisjs/core/services/router'
 import { controllers } from '#generated/controllers'
 
-router.get('/', () => {
-  return { hello: 'world' }
-})
+router.get('health', [controllers.Health, 'show']).as('health')
 
 router
   .group(() => {
-    router
-      .group(() => {
-        router.post('signup', [controllers.NewAccount, 'store'])
-        router.post('login', [controllers.AccessTokens, 'store'])
-      })
-      .prefix('auth')
-      .as('auth')
+    router.post('signup', [controllers.NewAccount, 'store']).as('signup').use(throttleSignup)
+    router.post('login', [controllers.AccessTokens, 'store']).as('login').use(throttleLogin)
 
     router
       .group(() => {
-        router.get('profile', [controllers.Profile, 'show'])
-        router.post('logout', [controllers.AccessTokens, 'destroy'])
+        router.get('me', [controllers.Profile, 'show']).as('me')
+        router.post('logout', [controllers.AccessTokens, 'destroy']).as('logout')
       })
-      .prefix('account')
-      .as('profile')
       .use(middleware.auth())
   })
-  .prefix('/api/v1')
+  .prefix('auth')
+  .as('auth')

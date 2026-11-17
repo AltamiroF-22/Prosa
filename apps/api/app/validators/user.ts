@@ -3,17 +3,19 @@ import vine from '@vinejs/vine'
 /**
  * Shared rules for email and password.
  */
-const email = () => vine.string().email().maxLength(254)
-const password = () => vine.string().minLength(8).maxLength(32)
+const email = () => vine.string().trim().toLowerCase().email().maxLength(254)
+const password = () => vine.string().minLength(8).maxLength(72)
+const fullName = () => vine.string().trim().minLength(1).maxLength(120).nullable().optional()
 
 /**
- * Validator to use when performing self-signup
+ * Cadastro: só com código de convite. O papel não vem do cliente,
+ * quem se cadastra é sempre "member".
  */
 export const signupValidator = vine.create({
-  fullName: vine.string().nullable(),
-  email: email().unique({ table: 'users', column: 'email' }),
+  fullName: fullName(),
+  email: email(),
   password: password(),
-  passwordConfirmation: password().sameAs('password'),
+  inviteCode: vine.string().trim().toUpperCase().maxLength(32),
 })
 
 /**
@@ -23,4 +25,13 @@ export const signupValidator = vine.create({
 export const loginValidator = vine.create({
   email: email(),
   password: vine.string(),
+})
+
+/**
+ * Dados do primeiro usuário, criado pelo comando "admin:create"
+ */
+export const createAdminValidator = vine.create({
+  fullName: fullName(),
+  email: email(),
+  password: password(),
 })

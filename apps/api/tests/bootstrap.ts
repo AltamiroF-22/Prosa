@@ -16,10 +16,6 @@ declare module '@japa/api-client/types' {
 }
 
 /**
- * This file is imported by the "bin/test.ts" entrypoint file
- */
-
-/**
  * Configure Japa plugins in the plugins array.
  * Learn more - https://japa.dev/docs/runner-config#plugins-optional
  */
@@ -39,7 +35,11 @@ export const plugins: Config['plugins'] = [
  * The teardown functions are executed after all the tests
  */
 export const runnerHooks: Required<Pick<Config, 'setup' | 'teardown'>> = {
-  setup: [],
+  /**
+   * Os testes rodam no banco de teste (DB_DATABASE do .env.test),
+   * migrado do zero a cada execução.
+   */
+  setup: [() => testUtils.db().migrate()],
   teardown: [],
 }
 

@@ -11,6 +11,32 @@
 
 import limiter from '@adonisjs/limiter/services/main'
 
-export const throttle = limiter.define('global', () => {
-  return limiter.allowRequests(10).every('1 minute')
+export const LOGIN_ATTEMPTS = 5
+export const SIGNUP_ATTEMPTS = 5
+
+const TOO_MANY_ATTEMPTS = 'Muitas tentativas. Aguarde um pouco e tente de novo.'
+
+/**
+ * Login: 5 tentativas por minuto por IP. Quem insiste depois de
+ * estourar o limite fica bloqueado por 15 minutos.
+ */
+export const throttleLogin = limiter.define('login', (ctx) => {
+  return limiter
+    .allowRequests(LOGIN_ATTEMPTS)
+    .every('1 minute')
+    .blockFor('15 minutes')
+    .usingKey(`login_${ctx.request.ip()}`)
+    .limitExceeded((error) => error.setMessage(TOO_MANY_ATTEMPTS))
+})
+
+/**
+ * Cadastro: 5 tentativas a cada 15 minutos por IP, para ninguém
+ * ficar chutando códigos de convite.
+ */
+export const throttleSignup = limiter.define('signup', (ctx) => {
+  return limiter
+    .allowRequests(SIGNUP_ATTEMPTS)
+    .every('15 minutes')
+    .usingKey(`signup_${ctx.request.ip()}`)
+    .limitExceeded((error) => error.setMessage(TOO_MANY_ATTEMPTS))
 })

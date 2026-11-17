@@ -12,7 +12,7 @@
 */
 
 import { DateTime } from 'luxon'
-import { VineDate } from '@vinejs/vine'
+import vine, { SimpleMessagesProvider, VineDate } from '@vinejs/vine'
 
 declare module '@vinejs/vine/types' {
   interface VineGlobalTransforms {
@@ -21,3 +21,19 @@ declare module '@vinejs/vine/types' {
 }
 
 VineDate.transform((value) => DateTime.fromJSDate(value))
+
+/**
+ * Mensagens de validação em português do Brasil.
+ */
+vine.messagesProvider = new SimpleMessagesProvider({
+  'required': 'Campo obrigatório',
+  'string': 'Valor inválido',
+  'email': 'Informe um e-mail válido',
+  'minLength': 'Use pelo menos {{ min }} caracteres',
+  'maxLength': 'Use no máximo {{ max }} caracteres',
+
+  'email.required': 'Informe o e-mail',
+  'password.required': 'Informe a senha',
+  'password.minLength': 'A senha precisa ter pelo menos {{ min }} caracteres',
+  'inviteCode.required': 'Informe o código de convite',
+})

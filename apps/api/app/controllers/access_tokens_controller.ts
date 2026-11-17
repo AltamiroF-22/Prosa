@@ -23,7 +23,7 @@ export default class AccessTokensController {
     }
 
     return {
-      message: 'Logged out successfully',
+      message: 'Sessão encerrada',
     }
   }
 }
