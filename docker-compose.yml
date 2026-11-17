@@ -1,0 +1,23 @@
+# PostgreSQL para desenvolvimento e testes. Usuário e senha valem só nesta
+# máquina: a porta fica presa em 127.0.0.1. Produção usa o banco do Railway.
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: prosa
+      POSTGRES_PASSWORD: prosa
+      POSTGRES_DB: prosa
+    ports:
+      - '127.0.0.1:5432:5432'
+    volumes:
+      - prosa-pgdata:/var/lib/postgresql
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U prosa -d prosa']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  prosa-pgdata:
