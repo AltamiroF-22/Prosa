@@ -1,0 +1,26 @@
+node_modules/
+dist/
+build/
+.output/
+.nuxt/
+.nitro/
+.data/
+.vercel/
+coverage/
+tmp/
+*.log
+.DS_Store
+
+# segredos: só o .env.example entra no repositório
+.env
+.env.*
+!.env.example
+# sem segredos: só troca o banco e o rate limit nos testes
+!apps/api/.env.test
+
+# AdonisJS
+apps/api/tmp/*
+!apps/api/tmp/.gitkeep
+
+# Nuxt
+.cache/
