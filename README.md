@@ -1,0 +1,54 @@
+# Prosa
+
+Estudo de inglês e mandarim no mesmo app, para um grupo pequeno de convidados.
+Detalhes de arquitetura e regras do projeto: [CLAUDE.md](CLAUDE.md).
+
+## Requisitos
+
+- Node 24 e pnpm 12 (`corepack enable`)
+- Docker (para o PostgreSQL de desenvolvimento)
+
+## Subir do zero
+
+```bash
+pnpm install
+
+# variáveis de ambiente
+cp apps/api/.env.example apps/api/.env
+cp apps/web/.env.example apps/web/.env
+```
+
+Preencha `apps/api/.env`:
+- `APP_KEY`: gere com `pnpm --filter api exec node ace generate:key`
+- `DB_USER=prosa`, `DB_PASSWORD=prosa`, `DB_DATABASE=prosa` (os valores do `docker-compose.yml`)
+
+E em `apps/web/.env`: `NUXT_PUBLIC_API_BASE=http://localhost:3333`.
+
+```bash
+pnpm db:up        # sobe o PostgreSQL (cria também o banco de testes prosa_test)
+pnpm db:migrate   # cria as tabelas
+pnpm dev          # API em http://localhost:3333, front em http://localhost:3000
+```
+
+## Criar o admin e um convite
+
+```bash
+cd apps/api
+node ace admin:create                  # pergunta e-mail, nome e senha
+node ace invite:create                 # mostra um código, ex.: K7QM-3XPA-9RTD
+node ace invite:create --count=3       # vários de uma vez
+```
+
+Também dá para passar tudo por flag:
+`node ace admin:create --email=voce@exemplo.com --name="Seu nome" --password=...`
+
+Só existe um admin, criado por comando. Os demais se cadastram em `/cadastro`
+com um código de convite, e cada código vale para um cadastro.
+
+## Testes e lint
+
+```bash
+pnpm db:up
+pnpm test
+pnpm lint
+```
