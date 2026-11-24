@@ -1,0 +1,123 @@
+@import "tailwindcss";
+@import "@nuxt/ui";
+
+/*
+ * Identidade visual do Prosa.
+ * Os tokens vêm do protótipo (docs/mock/prosa-ingles-mandarim.html, blocos
+ * :root e [data-theme="dark"]). No app o tema escuro é a classe .dark,
+ * aplicada pelo color mode do Nuxt UI.
+ */
+:root {
+  --papel: #FAF9F7; --sup: #FFFFFF; --tinta: #0A0A0A; --grafite: #1C1C1A;
+  --chumbo: #3D3B37; --fumaca: #6B6862; --cinza: #A3A09A; --nevoa: #E8E6E1;
+  --areia: #F1EFEA; --nuvem: #F5F3EF; --papel-quente: #FFFDF7;
+  --mk-user: #FDF0C7; --mk-alvo: #DCE7F5; --mk-trava: #F5E1CE; --mk-sel: #E8E6E1;
+  --mk-ink: #0A0A0A;
+  --grid-0: #F1EFEA; --grid-1: #E8E6E1; --grid-2: #A3A09A; --grid-3: #6B6862; --grid-4: #0A0A0A;
+  --stage-bg: #0A0A0A; --stage-fg: #FAF9F7; --stage-hair: #33322F; --stage-mute: #7D7B76;
+  --emph-bg: #0A0A0A; --emph-fg: #FAF9F7; --emph-mute: #8D8B85; --emph-hair: #2A2A28;
+  --rail: clamp(212px, 14vw, 340px);
+}
+
+.dark {
+  --papel: #0A0A0A; --sup: #141413; --tinta: #FAF9F7; --grafite: #1F1F1D;
+  --chumbo: #B5B2AC; --fumaca: #8D8B85; --cinza: #5F5D59; --nevoa: #2A2A28;
+  --areia: #1C1C1A; --nuvem: #F5F3EF; --papel-quente: #0A0A0A;
+  --mk-user: #FDF0C7; --mk-alvo: #DCE7F5; --mk-trava: #F5E1CE; --mk-sel: #2A2A28;
+  --mk-ink: #0A0A0A;
+  --grid-0: #1C1C1A;
+  --grid-1: rgba(220, 231, 245, .18); --grid-2: rgba(220, 231, 245, .38);
+  --grid-3: rgba(220, 231, 245, .66); --grid-4: #DCE7F5;
+  --stage-bg: #000000; --stage-fg: #FAF9F7; --stage-hair: #2A2A28; --stage-mute: #7D7B76;
+  --emph-bg: #20201E; --emph-fg: #FAF9F7; --emph-mute: #A3A09A; --emph-hair: #3A3A37;
+}
+
+/*
+ * Escala "prosa": os mesmos tons do mock organizados de 50 a 950, para o
+ * Nuxt UI usar no lugar da paleta padrão (ver app.config.ts).
+ */
+@theme static {
+  --font-sans: 'Manrope', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  --color-prosa-50: #FAF9F7;
+  --color-prosa-100: #F1EFEA;
+  --color-prosa-200: #E8E6E1;
+  --color-prosa-300: #C6C3BD;
+  --color-prosa-400: #A3A09A;
+  --color-prosa-500: #6B6862;
+  --color-prosa-600: #3D3B37;
+  --color-prosa-700: #2A2A28;
+  --color-prosa-800: #1C1C1A;
+  --color-prosa-900: #141413;
+  --color-prosa-950: #0A0A0A;
+}
+
+/* Os tokens viram utilitários do Tailwind: bg-papel, text-fumaca, border-nevoa… */
+@theme inline {
+  --color-papel: var(--papel);
+  --color-sup: var(--sup);
+  --color-tinta: var(--tinta);
+  --color-grafite: var(--grafite);
+  --color-chumbo: var(--chumbo);
+  --color-fumaca: var(--fumaca);
+  --color-cinza: var(--cinza);
+  --color-nevoa: var(--nevoa);
+  --color-areia: var(--areia);
+}
+
+/* Os componentes do Nuxt UI leem estas variáveis; todas apontam para os tokens. */
+:root, .dark {
+  --ui-primary: var(--tinta);
+
+  --ui-bg: var(--papel);
+  --ui-bg-muted: var(--areia);
+  --ui-bg-elevated: var(--sup);
+  --ui-bg-accented: var(--nevoa);
+  --ui-bg-inverted: var(--tinta);
+
+  --ui-text: var(--tinta);
+  --ui-text-highlighted: var(--tinta);
+  --ui-text-toned: var(--chumbo);
+  --ui-text-muted: var(--fumaca);
+  --ui-text-dimmed: var(--cinza);
+  --ui-text-inverted: var(--papel);
+
+  --ui-border: var(--nevoa);
+  --ui-border-muted: var(--nevoa);
+  --ui-border-accented: var(--cinza);
+  --ui-border-inverted: var(--tinta);
+
+  --ui-radius: 0.625rem;
+}
+
+html { font-size: clamp(16px, 0.34vw + 11.5px, 23px); }
+
+body {
+  margin: 0;
+  background: var(--papel);
+  color: var(--tinta);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  transition: background .3s ease, color .3s ease;
+}
+
+::selection { background: var(--tinta); color: var(--papel); }
+
+h1, h2, h3 { margin: 0; font-weight: 500; letter-spacing: -.03em; line-height: 1.15; }
+h1 { font-size: clamp(1.75rem, 2.2vw, 2.9rem); }
+h2 { font-size: clamp(1.25rem, 1.6vw, 1.7rem); }
+h3 { font-size: 0.9375rem; letter-spacing: -.02em; }
+p { margin: 0; }
+
+:focus-visible { outline: 2px solid var(--tinta); outline-offset: 2px; border-radius: 4px; }
+
+.lbl {
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--cinza);
+}
