@@ -82,9 +82,8 @@ compile o shared antes.
 pnpm install
 cp apps/api/.env.example apps/api/.env    # preencha; APP_KEY: pnpm --filter api exec node ace generate:key
 cp apps/web/.env.example apps/web/.env    # NUXT_PUBLIC_API_BASE=http://localhost:3333
-pnpm db:up                                # PostgreSQL via Docker Compose
-pnpm db:migrate
-npm run dev                               # ou pnpm dev: shared (watch), API em :3333 e front em :3000, num terminal só
+npm run dev    # ou pnpm dev, num terminal só: db:up (Postgres na 5433), db:migrate,
+               # shared em watch, API em :3333 e front em :3000. Precisa do Docker Desktop aberto.
 ```
 
 Scripts da raiz: `dev`, `test`, `lint`, `build`, `db:up`, `db:down`, `db:migrate`, `build:shared`.
@@ -92,8 +91,7 @@ Scripts da raiz: `dev`, `test`, `lint`, `build`, `db:up`, `db:down`, `db:migrate
 ## Como testar
 
 ```bash
-pnpm db:up     # a API testa contra o banco prosa_test (apps/api/.env.test)
-pnpm test      # shared (Vitest), api (Japa), web (Vitest), um de cada vez
+pnpm test      # db:up e depois shared (Vitest), api (Japa, no banco prosa_test), web (Vitest)
 pnpm lint      # tsc no shared, eslint na api, eslint + nuxt typecheck no web
 ```
 

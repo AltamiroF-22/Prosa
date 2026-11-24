@@ -25,13 +25,14 @@ Preencha `apps/api/.env`:
 
 E em `apps/web/.env`: `NUXT_PUBLIC_API_BASE=http://localhost:3333`.
 
+Com o Docker Desktop aberto:
+
 ```bash
-pnpm db:up        # sobe o PostgreSQL (cria também o banco de testes prosa_test)
-pnpm db:migrate   # cria as tabelas
 npm run dev      # ou pnpm dev: API em http://localhost:3333, front em http://localhost:3000
 ```
 
-O `dev` sobe tudo em um terminal só: o shared em modo watch, a API e o front.
+O `dev` faz tudo em um terminal só: sobe o PostgreSQL (porta 5433, com o banco de
+testes prosa_test), aplica as migrations e roda o shared em modo watch, a API e o front.
 Cada linha sai com o nome do app na frente (`apps/api dev:`, `apps/web dev:`).
 Ctrl+C derruba os três.
 
@@ -53,7 +54,6 @@ com um código de convite, e cada código vale para um cadastro.
 ## Testes e lint
 
 ```bash
-pnpm db:up
-pnpm test
-pnpm lint
+npm test         # sobe o banco se precisar
+npm run lint
 ```

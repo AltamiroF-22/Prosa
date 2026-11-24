@@ -9,7 +9,8 @@ services:
       POSTGRES_PASSWORD: prosa
       POSTGRES_DB: prosa
     ports:
-      - '127.0.0.1:5432:5432'
+      # 5433 na máquina: a 5432 costuma estar ocupada por um Postgres instalado no sistema
+      - '127.0.0.1:5433:5432'
     volumes:
       - prosa-pgdata:/var/lib/postgresql
       - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
