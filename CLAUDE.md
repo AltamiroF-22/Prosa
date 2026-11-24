@@ -17,7 +17,9 @@ Referências:
   access tokens (Bearer). Rate limit com `@adonisjs/limiter`. Deploy no Railway.
 - **Banco**: PostgreSQL 18. Docker Compose em desenvolvimento, Railway em produção.
 - **Testes**: Japa na API, Vitest no shared e no front.
-- **Gerenciador**: pnpm com workspaces. Node 24 (o `devEngines` do `package.json` baixa se faltar).
+- **Gerenciador**: pnpm com workspaces. A API exige Node 24: o `devEngines` fica em
+  `apps/api/package.json` (não na raiz) e o pnpm baixa essa versão só para ela. Na raiz ele não
+  existe para o `npm run dev` funcionar com o Node da máquina (o npm não sabe baixar runtime).
 
 ## Estrutura
 
@@ -82,7 +84,7 @@ cp apps/api/.env.example apps/api/.env    # preencha; APP_KEY: pnpm --filter api
 cp apps/web/.env.example apps/web/.env    # NUXT_PUBLIC_API_BASE=http://localhost:3333
 pnpm db:up                                # PostgreSQL via Docker Compose
 pnpm db:migrate
-pnpm dev                                  # API em :3333, front em :3000
+npm run dev                               # ou pnpm dev: shared (watch), API em :3333 e front em :3000, num terminal só
 ```
 
 Scripts da raiz: `dev`, `test`, `lint`, `build`, `db:up`, `db:down`, `db:migrate`, `build:shared`.

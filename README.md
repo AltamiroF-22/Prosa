@@ -5,7 +5,8 @@ Detalhes de arquitetura e regras do projeto: [CLAUDE.md](CLAUDE.md).
 
 ## Requisitos
 
-- Node 24 e pnpm 12 (`corepack enable`)
+- Node 22 ou mais novo e pnpm 12 (`corepack enable`). A API precisa de Node 24;
+  o pnpm baixa e usa essa versão sozinho, só para ela.
 - Docker (para o PostgreSQL de desenvolvimento)
 
 ## Subir do zero
@@ -27,8 +28,12 @@ E em `apps/web/.env`: `NUXT_PUBLIC_API_BASE=http://localhost:3333`.
 ```bash
 pnpm db:up        # sobe o PostgreSQL (cria também o banco de testes prosa_test)
 pnpm db:migrate   # cria as tabelas
-pnpm dev          # API em http://localhost:3333, front em http://localhost:3000
+npm run dev      # ou pnpm dev: API em http://localhost:3333, front em http://localhost:3000
 ```
+
+O `dev` sobe tudo em um terminal só: o shared em modo watch, a API e o front.
+Cada linha sai com o nome do app na frente (`apps/api dev:`, `apps/web dev:`).
+Ctrl+C derruba os três.
 
 ## Criar o admin e um convite
 

@@ -2,13 +2,6 @@
   "name": "prosa",
   "private": true,
   "packageManager": "pnpm@12.21.0",
-  "devEngines": {
-    "runtime": {
-      "name": "node",
-      "version": "^24.0.0",
-      "onFail": "download"
-    }
-  },
   "scripts": {
     "db:up": "docker compose up -d --wait",
     "db:down": "docker compose down",
