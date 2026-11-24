@@ -5,7 +5,7 @@
   "scripts": {
     "db:up": "docker compose up -d --wait",
     "db:down": "docker compose down",
-    "db:migrate": "pnpm --filter api exec node ace migration:run",
+    "db:migrate": "pnpm --filter api exec node ace migration:run && pnpm --filter api exec prettier --log-level warn --write database/schema.ts",
     "build:shared": "pnpm --filter @prosa/shared build",
     "dev": "pnpm db:up && pnpm db:migrate && pnpm build:shared && pnpm -r --parallel dev",
     "test": "pnpm db:up && pnpm build:shared && pnpm -r --workspace-concurrency=1 test",
