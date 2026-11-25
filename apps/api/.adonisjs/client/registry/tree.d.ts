@@ -9,4 +9,9 @@ export interface ApiDefinition {
     me: typeof routes['auth.me']
     logout: typeof routes['auth.logout']
   }
+  queue: typeof routes['queue']
+  cards: {
+    store: typeof routes['cards.store']
+    answer: typeof routes['cards.answer']
+  }
 }

@@ -38,6 +38,24 @@ const routes = {
     tokens: [[0,"auth"],[0,"logout"]],
     types: placeholder as Registry['auth.logout']['types'],
   },
+  'queue': {
+    methods: ["GET","HEAD"],
+    pattern: '/queue',
+    tokens: [[0,"queue"]],
+    types: placeholder as Registry['queue']['types'],
+  },
+  'cards.store': {
+    methods: ["POST"],
+    pattern: '/cards',
+    tokens: [[0,"cards"]],
+    types: placeholder as Registry['cards.store']['types'],
+  },
+  'cards.answer': {
+    methods: ["POST"],
+    pattern: '/cards/:id/answer',
+    tokens: [[0,"cards"],[1,"id"],[0,"answer"]],
+    types: placeholder as Registry['cards.answer']['types'],
+  },
 } as const satisfies Record<string, AdonisEndpoint>
 
 export { routes }

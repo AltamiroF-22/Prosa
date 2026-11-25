@@ -5,9 +5,19 @@
 
 /// <reference path="./manifest.d.ts" />
 import type { InferData, InferVariants } from '@adonisjs/core/types/transformers'
+import type CardTransformer from '#transformers/card_transformer'
+import type LexemeTransformer from '#transformers/lexeme_transformer'
 import type UserTransformer from '#transformers/user_transformer'
 
 export namespace Data {
+  export type Card = InferData<CardTransformer>
+  export namespace Card {
+    export type Variants = InferVariants<CardTransformer>
+  }
+  export type Lexeme = InferData<LexemeTransformer>
+  export namespace Lexeme {
+    export type Variants = InferVariants<LexemeTransformer>
+  }
   export type User = InferData<UserTransformer>
   export namespace User {
     export type Variants = InferVariants<UserTransformer>
