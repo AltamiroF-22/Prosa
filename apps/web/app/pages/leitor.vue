@@ -1,7 +1,257 @@
 <script setup lang="ts">
-useHead({ title: "Leitor — Prosa" })
+import { getLanguageAdapter, isLanguageCode, type MarkView, type TextView } from '@prosa/shared'
+
+useHead({ title: 'Leitor — Prosa' })
+
+const route = useRoute()
+const preferences = usePreferencesStore()
+const reading = useReadingApi()
+const speech = useSpeech()
+const toast = useToast()
+
+const LAST_TEXT_KEY = 'prosa.leitor.ultimo'
+
+const view = ref<TextView | null>(null)
+const loading = ref(false)
+const error = ref('')
+/** Marcas feitas desde que o texto foi aberto, da mais nova para a mais antiga. */
+const sessionMarks = ref<MarkView[]>([])
+const marking = ref(false)
+
+const adapter = computed(() =>
+  getLanguageAdapter(view.value?.text.language ?? preferences.language)
+)
+
+const textId = computed(() => {
+  const raw = Number(route.query.texto)
+  if (Number.isInteger(raw) && raw > 0) return raw
+  const last = Number(readStored(LAST_TEXT_KEY))
+  return Number.isInteger(last) && last > 0 ? last : null
+})
+
+async function load(id: number, { keepSession = false } = {}) {
+  loading.value = !view.value
+  error.value = ''
+  try {
+    const loaded = await reading.getText(id)
+    view.value = loaded
+    writeStored(LAST_TEXT_KEY, String(id))
+    if (!keepSession) sessionMarks.value = []
+    // o idioma ativo acompanha o texto aberto
+    if (isLanguageCode(loaded.text.language) && loaded.text.language !== preferences.language) {
+      preferences.setLanguage(loaded.text.language)
+    }
+  } catch (cause) {
+    view.value = null
+    error.value = apiErrorMessage(cause, { 404: 'Esse texto não foi encontrado.' })
+    writeStored(LAST_TEXT_KEY, null)
+  } finally {
+    loading.value = false
+  }
+}
+
+watch(textId, (id) => id && load(id), { immediate: true })
+
+/* ---------- marcar ---------- */
+async function onMark(range: { start: number; end: number }) {
+  if (!view.value || marking.value) return
+  marking.value = true
+  try {
+    const mark = await reading.mark(view.value.text.id, range.start, range.end)
+    if (sessionMarks.value.some((item) => item.occurrence.id === mark.occurrence.id)) {
+      toast.add({ title: mark.lexeme.kind === 'phrase' ? 'Trecho já marcado.' : 'Já está marcada.' })
+    } else {
+      sessionMarks.value.unshift(mark)
+    }
+    // recarrega para as cores (e as junções do dicionário) ficarem em dia
+    await load(view.value.text.id, { keepSession: true })
+  } catch (cause) {
+    toast.add({ title: apiErrorMessage(cause), color: 'error' })
+  } finally {
+    marking.value = false
+  }
+}
+
+function onDominated() {
+  toast.add({ title: 'Essa você já domina.' })
+}
+
+function listenAll() {
+  if (!view.value) return
+  if (!speech.speak(view.value.text.body, adapter.value)) {
+    toast.add({ title: 'Este navegador não tem voz.' })
+  }
+}
+
+/* ---------- progresso de leitura ---------- */
+const doc = ref<HTMLElement | null>(null)
+const progress = ref(0)
+let saved = 0
+let saveTimer: ReturnType<typeof setTimeout> | undefined
+
+function measure() {
+  const element = doc.value
+  if (!element || !view.value) return
+  const rect = element.getBoundingClientRect()
+  const seen = rect.height <= 0 ? 1 : (window.innerHeight - rect.top) / rect.height
+  const pct = Math.max(0, Math.min(100, Math.round(seen * 100)))
+  if (pct > progress.value) progress.value = pct
+}
+
+watch(progress, (value) => {
+  if (!view.value || value <= saved) return
+  clearTimeout(saveTimer)
+  const id = view.value.text.id
+  saveTimer = setTimeout(async () => {
+    try {
+      await reading.saveProgress(id, value)
+      saved = value
+    } catch {
+      // sem rede: tenta de novo na próxima rolagem
+    }
+  }, 800)
+})
+
+watch(view, (current, previous) => {
+  if (current && current.text.id !== previous?.text.id) {
+    progress.value = current.text.progress
+    saved = current.text.progress
+    nextTick(measure)
+  }
+})
+
+onMounted(() => window.addEventListener('scroll', measure, { passive: true }))
+onBeforeUnmount(() => {
+  window.removeEventListener('scroll', measure)
+  speech.stop()
+})
+
+const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' } as const
 </script>
 
 <template>
-  <EmptyPage title="Leitor" />
+  <section>
+    <header class="head">
+      <div>
+        <span class="lbl">Leitor</span>
+        <h1 :lang="view ? adapter.locale : undefined">
+          {{ view?.text.title ?? 'Lendo' }}
+        </h1>
+        <p v-if="view" class="meta">
+          {{ KIND_LABELS[view.text.kind] }} · {{ view.text.wordCount }} palavras ·
+          {{ view.text.coverage }}% conhecido
+          <template v-if="view.text.url">
+            · <a :href="view.text.url" target="_blank" rel="noopener noreferrer">origem</a>
+          </template>
+        </p>
+      </div>
+      <div v-if="view" class="progress">
+        <div
+          class="bar"
+          role="progressbar"
+          :aria-valuenow="progress"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-label="Progresso de leitura"
+        >
+          <i :style="{ width: `${progress}%` }" />
+        </div>
+        <div class="lbl">
+          {{ progress }}% lido
+        </div>
+      </div>
+    </header>
+
+    <div v-if="!textId" class="empty">
+      Nenhum texto aberto.<br>
+      <NuxtLink to="/fontes" class="text-tinta underline underline-offset-4">
+        Escolha ou cole um texto em Fontes
+      </NuxtLink>
+    </div>
+    <p v-else-if="error" role="alert" class="text-sm text-error">
+      {{ error }}
+      <NuxtLink to="/fontes" class="text-tinta underline underline-offset-4">Voltar às fontes</NuxtLink>
+    </p>
+    <p v-else-if="loading" class="text-fumaca">
+      Abrindo o texto…
+    </p>
+
+    <div v-else-if="view" class="reader">
+      <div ref="doc" class="reader-doc">
+        <div class="tools">
+          <UButton size="sm" variant="outline" @click="listenAll">
+            Ouvir tudo
+          </UButton>
+          <span class="lbl">ouça uma vez antes de ler</span>
+        </div>
+
+        <ReaderProse
+          :tokens="view.tokens"
+          :marks="view.marks"
+          :locale="adapter.locale"
+          @mark="onMark"
+          @dominated="onDominated"
+        />
+
+        <div class="reader-hint">
+          Clique = palavra · arraste = trecho
+          <div class="legend">
+            <span><i style="background: var(--mk-user)" />marcada por você</span>
+            <span><i style="background: var(--mk-alvo)" />alvo do treino</span>
+            <span><i style="background: var(--mk-trava)" />onde travou</span>
+            <span><i style="background: transparent" />já dominada — sem cor</span>
+          </div>
+        </div>
+      </div>
+
+      <aside class="panel" aria-label="Marcadas nesta sessão">
+        <div class="panel-top">
+          <span class="lbl">Marcadas nesta sessão</span>
+          <span class="chip">{{ sessionMarks.length }}</span>
+        </div>
+        <div v-if="sessionMarks.length === 0" class="empty">
+          Nada marcado ainda.<br>Clique numa palavra — ou arraste sobre várias para pegar um trecho.
+        </div>
+        <MarkPanelItem
+          v-for="mark in sessionMarks"
+          :key="mark.occurrence.id"
+          :mark="mark"
+          :adapter="adapter"
+        />
+      </aside>
+    </div>
+  </section>
 </template>
+
+<style scoped>
+/* Leitor do protótipo (.head, .reader, .reader-doc, .panel, .legend) */
+.head {
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 24px;
+  padding-bottom: 18px; margin-bottom: 26px; border-bottom: 1px solid var(--nevoa);
+}
+.head .lbl { display: block; margin-bottom: 9px; }
+.head h1:lang(zh) { letter-spacing: .02em; }
+.meta { color: var(--fumaca); margin-top: 7px; font-family: var(--font-mono); font-size: 0.6875rem; }
+.meta a { color: var(--tinta); text-decoration: underline; text-underline-offset: 3px; }
+.progress { width: 150px; flex: 0 0 auto; }
+.progress .lbl { margin-top: 7px; text-align: right; }
+
+.reader { display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 22vw, 420px); gap: 32px; align-items: start; }
+.reader-doc { background: var(--papel-quente); border: 1px solid var(--nevoa); border-radius: 14px; padding: 30px 34px; }
+.tools { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+.reader-hint { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--nevoa); font-size: 0.7812rem; color: var(--cinza); }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 12px; font-size: 0.7188rem; color: var(--fumaca); }
+.legend i {
+  display: inline-block; width: 11px; height: 11px; border-radius: 3px; vertical-align: -1px;
+  margin-right: 5px; border: 1px solid var(--nevoa);
+}
+
+.panel { position: sticky; top: 26px; }
+.panel-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+
+@media (max-width: 1000px) {
+  .reader { grid-template-columns: 1fr; }
+  .panel { position: static; }
+  .reader-doc { padding: 22px 18px; }
+}
+</style>
