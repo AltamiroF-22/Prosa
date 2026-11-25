@@ -126,4 +126,53 @@ export default class DictionaryImporter {
       return { lexemes: lexemeIds.length, readings: readings.length, glosses: glosses.length }
     })
   }
+
+  /**
+   * Significados de uma fonte para lexemas que já existem no dicionário
+   * compartilhado (ex.: definições do WordNet para as palavras do CEFR-J).
+   * Idempotente: só os significados desta `source` são substituídos, e
+   * lexema que não está no dicionário é ignorado (nada é criado).
+   */
+  async replaceGlosses(
+    language: LanguageCode,
+    source: string,
+    lang: GlossLang,
+    definitionsFor: (term: string) => string[]
+  ): Promise<{ lexemes: number; glosses: number }> {
+    const now = new Date()
+
+    return db.transaction(async (trx) => {
+      const lexemes: { id: number; term: string }[] = await trx
+        .from('lexemes')
+        .where('language', language)
+        .whereNull('owner_user_id')
+        .select('id', 'term')
+
+      const rows = lexemes.flatMap((lexeme) =>
+        definitionsFor(lexeme.term).map((definition) => ({
+          lexeme_id: lexeme.id,
+          language,
+          lang,
+          definition,
+          source,
+          created_at: now,
+          updated_at: now,
+        }))
+      )
+
+      await trx
+        .from('glosses')
+        .where({ language, source, lang })
+        .whereIn(
+          'lexeme_id',
+          trx.from('lexemes').where('language', language).whereNull('owner_user_id').select('id')
+        )
+        .delete()
+      for (const part of chunks(rows)) {
+        await trx.table('glosses').insert(part)
+      }
+
+      return { lexemes: new Set(rows.map((row) => row.lexeme_id)).size, glosses: rows.length }
+    })
+  }
 }
