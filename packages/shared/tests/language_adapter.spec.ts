@@ -1,10 +1,13 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import {
   LANGUAGE_CODES,
   NotImplementedError,
   getLanguageAdapter,
   isLanguageCode,
   listLanguageAdapters,
+  sentenceAround,
+  setChineseSegmenter,
+  type Token,
   type LanguageAdapter,
 } from '../src/index.js'
 
@@ -37,14 +40,148 @@ describe('LanguageAdapter', () => {
     expect(isLanguageCode(undefined)).toBe(false)
   })
 
-  // Etapa 0: as implementações existem mas estão vazias. Cada método avisa
-  // que falta implementar em vez de devolver um resultado inventado.
-  it.each(LANGUAGE_CODES)('"%s" ainda não implementa os métodos', (code) => {
+  it('traz o locale de cada idioma (voz e corte de frases)', () => {
+    expect(getLanguageAdapter('en').locale).toBe('en-US')
+    expect(getLanguageAdapter('zh').locale).toBe('zh-CN')
+  })
+
+  // A leitura e o nível vêm do dicionário; a comparação de resposta chega
+  // numa etapa futura. Até lá, os métodos avisam em vez de inventar.
+  it.each(LANGUAGE_CODES)('"%s" ainda não implementa leitura, nível e resposta', (code) => {
     const adapter: LanguageAdapter = getLanguageAdapter(code)
 
-    expect(() => adapter.tokenize('texto')).toThrow(NotImplementedError)
     expect(() => adapter.reading('palavra')).toThrow(NotImplementedError)
     expect(() => adapter.matchesAnswer('a', 'a')).toThrow(NotImplementedError)
     expect(() => adapter.level('palavra')).toThrow(NotImplementedError)
+  })
+})
+
+/** Só as palavras, como [texto, início, fim]. */
+function words(tokens: Token[]) {
+  return tokens.filter((token) => token.isWord).map((token) => [token.text, token.start, token.end])
+}
+
+describe('Separação em palavras: inglês', () => {
+  const en = getLanguageAdapter('en')
+
+  it('separa palavras e guarda a posição de cada uma no texto original', () => {
+    const text = 'Trust is built slowly.'
+    const tokens = en.tokenize(text)
+
+    expect(words(tokens)).toEqual([
+      ['Trust', 0, 5],
+      ['is', 6, 8],
+      ['built', 9, 14],
+      ['slowly', 15, 21],
+    ])
+    for (const token of tokens) {
+      expect(text.slice(token.start, token.end)).toBe(token.text)
+    }
+  })
+
+  it('mantém contrações inteiras, com apóstrofo reto ou curvo', () => {
+    const tokens = en.tokenize("I don't think it’s fair, we'll see.")
+
+    expect(words(tokens).map(([word]) => word)).toEqual([
+      'I',
+      "don't",
+      'think',
+      'it’s',
+      'fair',
+      "we'll",
+      'see',
+    ])
+  })
+
+  it('pontuação, números e apóstrofo na ponta não são palavra', () => {
+    const tokens = en.tokenize('In 2024, the students’ "remote-first" plan failed!')
+
+    expect(words(tokens).map(([word]) => word)).toEqual([
+      'In',
+      'the',
+      'students',
+      'remote-first',
+      'plan',
+      'failed',
+    ])
+  })
+
+  it('os tokens cobrem o texto inteiro, sem perder nada', () => {
+    const text = '  Hello —  world!\n\nNew line… ok? '
+    const tokens = en.tokenize(text)
+
+    expect(tokens.map((token) => token.text).join('')).toBe(text)
+    expect(tokens[0]!.start).toBe(0)
+    expect(tokens.at(-1)!.end).toBe(text.length)
+  })
+
+  it('normaliza maiúsculas e apóstrofo curvo para achar no dicionário', () => {
+    expect(en.normalize('The')).toBe('the')
+    expect(en.normalize('It’s')).toBe("it's")
+    expect(en.normalize('  bus   stop ')).toBe('bus stop')
+  })
+})
+
+describe('Separação em palavras: mandarim', () => {
+  const zh = getLanguageAdapter('zh')
+
+  afterEach(() => setChineseSegmenter(null))
+
+  it('sem segmentador configurado, avisa em vez de adivinhar', () => {
+    expect(() => zh.tokenize('我们')).toThrow(/Segmentador/)
+  })
+
+  it('usa o segmentador e acha a posição de cada pedaço', () => {
+    setChineseSegmenter(() => ['我们', '去', '北京', '。'])
+    const tokens = zh.tokenize('我们去北京。')
+
+    expect(words(tokens)).toEqual([
+      ['我们', 0, 2],
+      ['去', 2, 3],
+      ['北京', 3, 5],
+    ])
+    expect(tokens.at(-1)).toEqual({ text: '。', start: 5, end: 6, isWord: false })
+  })
+
+  it('só caractere chinês é palavra; número e letra latina ficam como texto', () => {
+    setChineseSegmenter(() => ['我', '有', '3', '个', 'iPhone'])
+    const tokens = zh.tokenize('我有3个iPhone')
+
+    expect(words(tokens).map(([word]) => word)).toEqual(['我', '有', '个'])
+  })
+
+  it('pede ao dicionário para juntar tokens; o inglês não', () => {
+    expect(zh.mergesWithDictionary).toBe(true)
+    expect(getLanguageAdapter('en').mergesWithDictionary).toBe(false)
+  })
+})
+
+describe('Frase de origem', () => {
+  it('inglês: devolve a frase que contém a palavra, sem espaços nas pontas', () => {
+    const en = getLanguageAdapter('en')
+    const text = 'First sentence here. Trust is built slowly. Last one!'
+    const start = text.indexOf('built')
+
+    expect(sentenceAround(en, text, start, start + 5).text).toBe('Trust is built slowly.')
+  })
+
+  it('mandarim: corta no 。', () => {
+    const zh = getLanguageAdapter('zh')
+    const text = '我们去北京。他了解这个问题。'
+    const start = text.indexOf('了解')
+    const sentence = sentenceAround(zh, text, start, start + 2)
+
+    expect(sentence.text).toBe('他了解这个问题。')
+    expect(text.slice(sentence.start, sentence.end)).toBe(sentence.text)
+  })
+
+  it('um trecho que cruza frases leva as duas', () => {
+    const en = getLanguageAdapter('en')
+    const text = 'One here. Two there.'
+    const start = text.indexOf('here')
+
+    expect(sentenceAround(en, text, start, text.indexOf('Two') + 3).text).toBe(
+      'One here. Two there.'
+    )
   })
 })

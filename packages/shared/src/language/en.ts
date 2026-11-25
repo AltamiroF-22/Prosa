@@ -1,21 +1,33 @@
-import { NotImplementedError, type LanguageAdapter, type Token } from './adapter.js'
+import { NotImplementedError, tokensFromPieces, type LanguageAdapter } from './adapter.js'
+
+/**
+ * Palavra em inglês: letras, com contrações (don't, I'm, it’s) e hífen
+ * (well-known) dentro dela. Apóstrofo na ponta (students', 'em) fica de fora.
+ */
+const WORD = /[\p{L}\p{M}]+(?:['’][\p{L}\p{M}]+)*(?:-[\p{L}\p{M}]+(?:['’][\p{L}\p{M}]+)*)*/gu
 
 export const enAdapter: LanguageAdapter = {
   code: 'en',
   label: 'English',
+  locale: 'en-US',
   readingSystem: 'ipa',
   defaultNewPerDay: 20,
+  mergesWithDictionary: false,
 
-  tokenize(_text: string): Token[] {
-    throw new NotImplementedError('en', 'tokenize')
+  tokenize(text) {
+    const words = text.match(WORD) ?? []
+    return tokensFromPieces(text, words, () => true)
   },
-  reading(_word: string): string | null {
+  normalize(term) {
+    return term.trim().replace(/’/g, "'").replace(/\s+/g, ' ').toLowerCase()
+  },
+  reading() {
     throw new NotImplementedError('en', 'reading')
   },
-  matchesAnswer(_expected: string, _typed: string): boolean {
+  matchesAnswer() {
     throw new NotImplementedError('en', 'matchesAnswer')
   },
-  level(_word: string): string | null {
+  level() {
     throw new NotImplementedError('en', 'level')
   },
 }

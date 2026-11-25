@@ -1,5 +1,6 @@
 export * from './language/adapter.js'
 export * from './language/registry.js'
+export { setChineseSegmenter } from './language/zh.js'
 export * from './user.js'
 export * from './dictionary.js'
 export * from './study.js'

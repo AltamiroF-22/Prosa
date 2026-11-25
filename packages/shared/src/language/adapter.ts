@@ -7,11 +7,20 @@ export type LanguageCode = (typeof LANGUAGE_CODES)[number]
 
 export type ReadingSystem = 'ipa' | 'pinyin'
 
-/** Um pedaço do texto: palavra estudável ou o que fica entre elas. */
+/**
+ * Um pedaço do texto: palavra estudável ou o que fica entre elas
+ * (espaço, pontuação, número). `start` é inclusivo e `end` exclusivo,
+ * em posições do texto original; juntos, os tokens cobrem o texto inteiro.
+ */
 export interface Token {
   text: string
+  start: number
+  end: number
   isWord: boolean
 }
+
+/** Corta um texto em pedaços na ordem em que aparecem (ex.: o jieba). */
+export type WordSegmenter = (text: string) => string[]
 
 /**
  * Tudo que muda por idioma fica atrás desta interface. Fora dela não
@@ -22,12 +31,21 @@ export interface LanguageAdapter {
   readonly code: LanguageCode
   /** Nome do idioma como aparece no seletor da interface. */
   readonly label: string
+  /** Locale BCP 47: escolhe a voz do navegador e o corte de frases. */
+  readonly locale: string
   readonly readingSystem: ReadingSystem
   /** Limite padrão de palavras novas por dia, quando o usuário não escolheu outro. */
   readonly defaultNewPerDay: number
+  /**
+   * Se tokens vizinhos que juntos formam uma palavra do dicionário devem
+   * virar um token só (mandarim: o dicionário ganha da segmentação).
+   */
+  readonly mergesWithDictionary: boolean
 
-  /** Como separar o texto em palavras. */
+  /** Como separar o texto em palavras, com a posição de cada uma. */
   tokenize(text: string): Token[]
+  /** Chave para achar o termo no dicionário (ex.: "The" e "the" são o mesmo). */
+  normalize(term: string): string
   /** Qual é a leitura da palavra (IPA ou pinyin); null se desconhecida. */
   reading(word: string): string | null
   /** Como comparar uma resposta digitada com a esperada. */
@@ -36,10 +54,75 @@ export interface LanguageAdapter {
   level(word: string): string | null
 }
 
-/** Lançado pelas implementações que ainda não existem (etapa 0). */
+/** Lançado pelos métodos que ainda não existem. */
 export class NotImplementedError extends Error {
   constructor(language: LanguageCode, method: string) {
     super(`LanguageAdapter "${language}": ${method}() ainda não foi implementado`)
     this.name = 'NotImplementedError'
   }
+}
+
+/**
+ * Monta os tokens a partir de pedaços já cortados, achando a posição de
+ * cada um no texto original. Os trechos que sobrarem entre pedaços viram
+ * tokens que não são palavra, para os tokens cobrirem o texto inteiro.
+ */
+export function tokensFromPieces(
+  text: string,
+  pieces: string[],
+  isWord: (piece: string) => boolean
+): Token[] {
+  const tokens: Token[] = []
+  let cursor = 0
+
+  for (const piece of pieces) {
+    if (piece === '') continue
+    const at = text.indexOf(piece, cursor)
+    if (at === -1) continue
+    if (at > cursor) {
+      tokens.push({ text: text.slice(cursor, at), start: cursor, end: at, isWord: false })
+    }
+    tokens.push({ text: piece, start: at, end: at + piece.length, isWord: isWord(piece) })
+    cursor = at + piece.length
+  }
+
+  if (cursor < text.length) {
+    tokens.push({ text: text.slice(cursor), start: cursor, end: text.length, isWord: false })
+  }
+
+  return tokens
+}
+
+/**
+ * A frase do texto que contém o trecho [start, end). Se o trecho cruza
+ * frases, devolve todas as que ele toca. O corte usa o locale do adapter.
+ */
+export function sentenceAround(
+  adapter: LanguageAdapter,
+  text: string,
+  start: number,
+  end: number
+): { text: string; start: number; end: number } {
+  const segmenter = new Intl.Segmenter(adapter.locale, { granularity: 'sentence' })
+  let from = -1
+  let to = -1
+
+  for (const { segment, index } of segmenter.segment(text)) {
+    const segmentEnd = index + segment.length
+    if (segmentEnd > start && index < end) {
+      if (from === -1) from = index
+      to = segmentEnd
+    }
+  }
+
+  if (from === -1) {
+    from = start
+    to = end
+  }
+
+  // tira espaços e quebras de linha das pontas, mantendo as posições certas
+  const raw = text.slice(from, to)
+  const leading = raw.length - raw.trimStart().length
+  const trimmed = raw.trim()
+  return { text: trimmed, start: from + leading, end: from + leading + trimmed.length }
 }
