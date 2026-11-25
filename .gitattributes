@@ -1,2 +1,4 @@
 * text=auto eol=lf
 *.ico binary
+# Fontes de dados: guardadas byte a byte como vieram da origem
+data/** -text
