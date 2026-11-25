@@ -239,6 +239,7 @@ export class LexemeSchema extends BaseModel {
     'kind',
     'language',
     'level',
+    'ownerUserId',
     'sense',
     'term',
     'updatedAt',
@@ -256,6 +257,8 @@ export class LexemeSchema extends BaseModel {
   declare language: string
   @column()
   declare level: string | null
+  @column()
+  declare ownerUserId: number | null
   @column()
   declare sense: string
   @column()

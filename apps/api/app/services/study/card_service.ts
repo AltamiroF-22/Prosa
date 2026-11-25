@@ -37,7 +37,8 @@ export default class CardService {
   constructor(private clock: Clock) {}
 
   async create(user: Owner, { lexemeId, example }: CreateCardData): Promise<Card> {
-    const lexeme = await Lexeme.find(lexemeId)
+    // Lexema de outro usuário é como se não existisse
+    const lexeme = await Lexeme.visibleTo(user).where('lexemes.id', lexemeId).first()
     if (!lexeme) {
       throw invalid('lexemeId', 'exists', 'Palavra não encontrada no dicionário')
     }

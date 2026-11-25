@@ -3,6 +3,7 @@ import app from '@adonisjs/core/services/app'
 import testUtils from '@adonisjs/core/services/test_utils'
 import Card from '#models/card'
 import Attempt from '#models/attempt'
+import Lexeme from '#models/lexeme'
 import LexemeReading from '#models/lexeme_reading'
 import Clock, { FixedClock } from '#services/clock'
 import { createLexemes, createUser } from '#tests/helpers'
@@ -169,6 +170,27 @@ test.group('API de estudo', (group) => {
 
     response.assertStatus(422)
     response.assertBodyContains({ errors: [{ field: 'answer' }] })
+  })
+
+  test('isolamento: B não cria card com o lexema que é de A', async ({ client }) => {
+    const ana = await createUser('ana@prosa.test')
+    const bia = await createUser('bia@prosa.test')
+    const anaLexeme = await Lexeme.create({
+      language: 'en',
+      term: 'gobbledygook',
+      sense: '',
+      kind: 'word',
+      level: null,
+      frequencyRank: null,
+      ownerUserId: ana.id,
+    })
+
+    const asBia = await client.post('/cards').json({ lexemeId: anaLexeme.id }).loginAs(bia)
+    const asAna = await client.post('/cards').json({ lexemeId: anaLexeme.id }).loginAs(ana)
+
+    asBia.assertStatus(422)
+    asBia.assertBodyContains({ errors: [{ field: 'lexemeId' }] })
+    asAna.assertStatus(201)
   })
 
   test('isolamento: B não vê os cards de A na fila', async ({ client, assert }) => {

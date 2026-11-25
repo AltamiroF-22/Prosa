@@ -53,7 +53,7 @@ export default class DictionaryImporter {
       const key = (term: string, sense: string) => `${term}\u0000${sense}`
 
       for (const part of chunks(entries)) {
-        const rows = await trx
+        const insert = trx
           .table('lexemes')
           .insert(
             part.map((entry) => ({
@@ -67,11 +67,20 @@ export default class DictionaryImporter {
               updated_at: now,
             }))
           )
-          .onConflict(['language', 'term', 'sense'])
-          .merge(['kind', 'level', 'frequency_rank', 'updated_at'])
-          .returning(['id', 'term', 'sense'])
+          .toSQL()
 
-        for (const row of rows as { id: number; term: string; sense: string }[]) {
+        // O alvo do conflito é o índice único parcial do dicionário
+        // compartilhado (owner_user_id nulo); o knex não sabe escrever o
+        // WHERE do índice, então ele vai à mão.
+        const result = await trx.rawQuery(
+          `${insert.sql} ON CONFLICT (language, term, sense) WHERE owner_user_id IS NULL
+           DO UPDATE SET kind = EXCLUDED.kind, level = EXCLUDED.level,
+             frequency_rank = EXCLUDED.frequency_rank, updated_at = EXCLUDED.updated_at
+           RETURNING id, term, sense`,
+          insert.bindings as any[]
+        )
+
+        for (const row of result.rows as { id: number; term: string; sense: string }[]) {
           idByKey.set(key(row.term, row.sense), row.id)
         }
       }
