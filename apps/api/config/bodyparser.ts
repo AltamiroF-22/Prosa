@@ -18,6 +18,13 @@ const bodyParserConfig = defineConfig({
     convertEmptyStringsToNull: true,
 
     /**
+     * Desligado: o Adonis corta as pontas de todo texto por padrão, e o
+     * texto colado precisa ser guardado exatamente como veio. Quem precisa
+     * de trim (e-mail, nome, título) pede no validator.
+     */
+    trimWhitespaces: false,
+
+    /**
      * Content types handled by the form parser.
      */
     types: ['application/x-www-form-urlencoded'],
@@ -31,6 +38,13 @@ const bodyParserConfig = defineConfig({
      * Normalize empty string values to null.
      */
     convertEmptyStringsToNull: true,
+
+    /**
+     * Desligado: o Adonis corta as pontas de todo texto por padrão, e o
+     * texto colado precisa ser guardado exatamente como veio. Quem precisa
+     * de trim (e-mail, nome, título) pede no validator.
+     */
+    trimWhitespaces: false,
 
     /**
      * Content types handled by the JSON parser.
@@ -57,6 +71,13 @@ const bodyParserConfig = defineConfig({
      * Normalize empty string values to null.
      */
     convertEmptyStringsToNull: true,
+
+    /**
+     * Desligado: o Adonis corta as pontas de todo texto por padrão, e o
+     * texto colado precisa ser guardado exatamente como veio. Quem precisa
+     * de trim (e-mail, nome, título) pede no validator.
+     */
+    trimWhitespaces: false,
 
     /**
      * Routes where multipart processing is handled manually.
