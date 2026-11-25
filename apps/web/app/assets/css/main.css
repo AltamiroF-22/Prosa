@@ -121,3 +121,24 @@ p { margin: 0; }
   text-transform: uppercase;
   color: var(--cinza);
 }
+
+/* ---------- peças do protótipo usadas em várias telas ---------- */
+.card {
+  background: var(--sup); border: 1px solid var(--nevoa); border-radius: 14px; padding: 20px;
+}
+.chip {
+  display: inline-block; font-family: var(--font-mono); font-size: 0.6562rem; padding: 3px 8px;
+  border-radius: 6px; border: 1px solid var(--nevoa); color: var(--fumaca); white-space: nowrap;
+}
+.bar { height: 4px; background: var(--nevoa); border-radius: 999px; overflow: hidden; }
+.bar > i { display: block; height: 100%; background: var(--tinta); border-radius: 999px; transition: width .5s; }
+.empty {
+  border: 1px dashed var(--nevoa); border-radius: 12px; padding: 24px 16px; text-align: center;
+  font-size: 0.8125rem; color: var(--cinza); line-height: 1.6;
+}
+
+/*
+ * Chinês: a fonte vem pelo atributo lang (o locale do LanguageAdapter),
+ * sem nenhum "if idioma" no código das telas.
+ */
+:lang(zh) { font-family: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'Hiragino Sans GB', var(--font-sans); }
