@@ -23,6 +23,8 @@ export interface LanguageAdapter {
   /** Nome do idioma como aparece no seletor da interface. */
   readonly label: string
   readonly readingSystem: ReadingSystem
+  /** Limite padrão de palavras novas por dia, quando o usuário não escolheu outro. */
+  readonly defaultNewPerDay: number
 
   /** Como separar o texto em palavras. */
   tokenize(text: string): Token[]

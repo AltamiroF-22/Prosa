@@ -4,6 +4,7 @@ export const enAdapter: LanguageAdapter = {
   code: 'en',
   label: 'English',
   readingSystem: 'ipa',
+  defaultNewPerDay: 20,
 
   tokenize(_text: string): Token[] {
     throw new NotImplementedError('en', 'tokenize')

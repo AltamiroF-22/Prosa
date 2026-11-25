@@ -4,6 +4,7 @@ export const zhAdapter: LanguageAdapter = {
   code: 'zh',
   label: '中文',
   readingSystem: 'pinyin',
+  defaultNewPerDay: 8,
 
   tokenize(_text: string): Token[] {
     throw new NotImplementedError('zh', 'tokenize')

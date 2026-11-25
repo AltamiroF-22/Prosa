@@ -7,6 +7,54 @@
 import { BaseModel, column } from '@adonisjs/lucid/orm'
 import { DateTime } from 'luxon'
 
+export class AttemptSchema extends BaseModel {
+  static $columns = [
+    'answer',
+    'cardId',
+    'createdAt',
+    'dueAfter',
+    'dueBefore',
+    'elapsedMs',
+    'helpUsed',
+    'id',
+    'language',
+    'stateBefore',
+    'stepAfter',
+    'stepBefore',
+    'typed',
+    'userId',
+  ] as const
+  $columns = AttemptSchema.$columns
+  @column()
+  declare answer: string
+  @column()
+  declare cardId: number
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column.dateTime()
+  declare dueAfter: DateTime
+  @column.dateTime()
+  declare dueBefore: DateTime
+  @column()
+  declare elapsedMs: number | null
+  @column()
+  declare helpUsed: boolean
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare language: string
+  @column()
+  declare stateBefore: number
+  @column()
+  declare stepAfter: number
+  @column()
+  declare stepBefore: number
+  @column()
+  declare typed: string | null
+  @column()
+  declare userId: number
+}
+
 export class AuthAccessTokenSchema extends BaseModel {
   static $columns = [
     'abilities',
@@ -41,6 +89,72 @@ export class AuthAccessTokenSchema extends BaseModel {
   declare type: string
   @column.dateTime({ autoCreate: true, autoUpdate: true })
   declare updatedAt: DateTime | null
+}
+
+export class CardSchema extends BaseModel {
+  static $columns = [
+    'createdAt',
+    'difficulty',
+    'due',
+    'example',
+    'helpReveals',
+    'id',
+    'language',
+    'lapses',
+    'lastReview',
+    'learningStep',
+    'lexemeId',
+    'reps',
+    'scheduleStatus',
+    'scheduledDays',
+    'stability',
+    'stabilityFast',
+    'state',
+    'step',
+    'updatedAt',
+    'userId',
+  ] as const
+  $columns = CardSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare difficulty: number
+  @column.dateTime()
+  declare due: DateTime
+  @column()
+  declare example: string | null
+  @column()
+  declare helpReveals: number
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare language: string
+  @column()
+  declare lapses: number
+  @column.dateTime()
+  declare lastReview: DateTime | null
+  @column()
+  declare learningStep: number
+  @column()
+  declare lexemeId: number
+  @column()
+  declare reps: number
+  @column()
+  declare scheduleStatus: string
+  @column()
+  declare scheduledDays: number
+  @column()
+  declare stability: number
+  @column()
+  declare stabilityFast: number
+  @column()
+  declare state: number
+  @column()
+  declare step: number
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
+  @column()
+  declare userId: number
 }
 
 export class GlossSchema extends BaseModel {
@@ -159,6 +273,23 @@ export class RateLimitSchema extends BaseModel {
   declare key: string
   @column()
   declare points: number
+}
+
+export class UserLanguageSettingSchema extends BaseModel {
+  static $columns = ['createdAt', 'id', 'language', 'newPerDay', 'updatedAt', 'userId'] as const
+  $columns = UserLanguageSettingSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare language: string
+  @column()
+  declare newPerDay: number
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
+  @column()
+  declare userId: number
 }
 
 export class UserSchema extends BaseModel {

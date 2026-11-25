@@ -25,6 +25,11 @@ describe('LanguageAdapter', () => {
     expect(getLanguageAdapter('zh').readingSystem).toBe('pinyin')
   })
 
+  it('traz o limite padrão de palavras novas por dia de cada idioma', () => {
+    expect(getLanguageAdapter('en').defaultNewPerDay).toBe(20)
+    expect(getLanguageAdapter('zh').defaultNewPerDay).toBe(8)
+  })
+
   it('reconhece só os códigos de idioma conhecidos', () => {
     expect(isLanguageCode('en')).toBe(true)
     expect(isLanguageCode('zh')).toBe(true)
