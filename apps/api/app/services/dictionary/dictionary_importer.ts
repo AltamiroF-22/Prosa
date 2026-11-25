@@ -1,0 +1,120 @@
+import db from '@adonisjs/lucid/services/db'
+import type { GlossLang, LanguageCode, LexemeKind } from '@prosa/shared'
+
+/** Uma entrada do dicionário já normalizada, pronta para gravar. */
+export interface DictionaryEntry {
+  term: string
+  sense?: string
+  kind: LexemeKind
+  level: string | null
+  frequencyRank: number | null
+  /** Na ordem de preferência: a primeira é a principal. */
+  readings: string[]
+  glosses: { lang: GlossLang; definition: string }[]
+}
+
+export interface ImportSummary {
+  lexemes: number
+  readings: number
+  glosses: number
+}
+
+const CHUNK = 500
+
+function chunks<T>(items: T[], size = CHUNK): T[][] {
+  const out: T[][] = []
+  for (let i = 0; i < items.length; i += size) {
+    out.push(items.slice(i, i + size))
+  }
+  return out
+}
+
+/**
+ * Grava entradas no dicionário compartilhado de forma idempotente: rodar
+ * a mesma importação duas vezes deixa o banco igual.
+ *
+ * - lexemes: upsert por (language, term, sense);
+ * - leituras dos lexemas importados: substituídas pelas do arquivo;
+ * - significados: só os desta `source` são substituídos; os de outras
+ *   fontes (ex.: traduções em português feitas depois) ficam intactos.
+ *
+ * Tudo numa transação: ou a importação entra inteira, ou nada muda.
+ */
+export default class DictionaryImporter {
+  async import(
+    language: LanguageCode,
+    source: string,
+    entries: DictionaryEntry[]
+  ): Promise<ImportSummary> {
+    const now = new Date()
+
+    return db.transaction(async (trx) => {
+      const idByKey = new Map<string, number>()
+      const key = (term: string, sense: string) => `${term}\u0000${sense}`
+
+      for (const part of chunks(entries)) {
+        const rows = await trx
+          .table('lexemes')
+          .insert(
+            part.map((entry) => ({
+              language,
+              term: entry.term,
+              sense: entry.sense ?? '',
+              kind: entry.kind,
+              level: entry.level,
+              frequency_rank: entry.frequencyRank,
+              created_at: now,
+              updated_at: now,
+            }))
+          )
+          .onConflict(['language', 'term', 'sense'])
+          .merge(['kind', 'level', 'frequency_rank', 'updated_at'])
+          .returning(['id', 'term', 'sense'])
+
+        for (const row of rows as { id: number; term: string; sense: string }[]) {
+          idByKey.set(key(row.term, row.sense), row.id)
+        }
+      }
+
+      const lexemeIds = [...idByKey.values()]
+      for (const ids of chunks(lexemeIds)) {
+        await trx.from('lexeme_readings').whereIn('lexeme_id', ids).delete()
+        await trx.from('glosses').whereIn('lexeme_id', ids).where('source', source).delete()
+      }
+
+      const readings = entries.flatMap((entry) => {
+        const lexemeId = idByKey.get(key(entry.term, entry.sense ?? ''))!
+        return [...new Set(entry.readings)].map((reading, index) => ({
+          lexeme_id: lexemeId,
+          language,
+          reading,
+          is_primary: index === 0,
+          created_at: now,
+          updated_at: now,
+        }))
+      })
+
+      const glosses = entries.flatMap((entry) => {
+        const lexemeId = idByKey.get(key(entry.term, entry.sense ?? ''))!
+        return entry.glosses.map((gloss) => ({
+          lexeme_id: lexemeId,
+          language,
+          lang: gloss.lang,
+          definition: gloss.definition,
+          source,
+          created_at: now,
+          updated_at: now,
+        }))
+      })
+
+      for (const part of chunks(readings)) {
+        await trx.table('lexeme_readings').insert(part)
+      }
+      for (const part of chunks(glosses)) {
+        await trx.table('glosses').insert(part)
+      }
+
+      return { lexemes: lexemeIds.length, readings: readings.length, glosses: glosses.length }
+    })
+  }
+}
