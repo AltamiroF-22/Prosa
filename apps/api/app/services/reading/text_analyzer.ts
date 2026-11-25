@@ -2,6 +2,7 @@ import {
   getLanguageAdapter,
   type LanguageAdapter,
   type LanguageCode,
+  type AnalyzedToken,
   type Token,
   type WordState,
 } from '@prosa/shared'
@@ -16,11 +17,7 @@ const MERGE_MAX_CHARS = 6
 const SPLIT_MAX_CHARS = 8
 const CHUNK = 1000
 
-export interface AnalyzedToken extends Token {
-  lexemeId: number | null
-  cardId: number | null
-  state: WordState | null
-}
+export type { AnalyzedToken }
 
 export interface Analysis {
   tokens: AnalyzedToken[]

@@ -5,10 +5,12 @@ import { DateTime } from 'luxon'
 import {
   getLanguageAdapter,
   sentenceAround,
+  type HelpKind,
   type LanguageCode,
   type LexemeKind,
-  type SourceKind,
-  type WordState,
+  type MarkView,
+  type RevealResult,
+  type TextView,
 } from '@prosa/shared'
 import Card from '#models/card'
 import Lexeme from '#models/lexeme'
@@ -17,57 +19,14 @@ import Text from '#models/text'
 import type { Owner } from '#models/mixins/owned_by_user'
 import Clock from '#services/clock'
 import CardService from '#services/study/card_service'
-import TextAnalyzer, { wordState, type AnalyzedToken } from '#services/reading/text_analyzer'
+import TextAnalyzer, { wordState } from '#services/reading/text_analyzer'
 
 /** Trecho mais longo que dá para marcar de uma vez, em caracteres. */
 const MAX_MARK_CHARS = 300
 
-export type HelpKind = 'reading' | 'translation'
-
-/**
- * O que o painel da marca mostra. A leitura e as traduções NÃO vêm aqui:
- * só chegam pelo pedido de ajuda (reveal), que é contado. A definição no
- * próprio idioma (inglês explicado em inglês) aparece direto.
- */
-export interface MarkView {
-  occurrence: { id: number; start: number; end: number; sentence: string }
-  card: { id: number; step: number; state: WordState; helpReveals: number }
-  lexeme: {
-    id: number
-    term: string
-    kind: LexemeKind
-    isOwn: boolean
-    definitions: string[]
-    hasReading: boolean
-    hasTranslation: boolean
-  }
-}
-
-export interface TextView {
-  text: {
-    id: number
-    sourceId: number
-    language: LanguageCode
-    title: string
-    kind: SourceKind
-    url: string | null
-    author: string | null
-    body: string
-    wordCount: number
-    progress: number
-    coverage: number
-  }
-  tokens: AnalyzedToken[]
-  /** Ocorrências marcadas neste texto, para pintar trechos. */
-  marks: {
-    id: number
-    cardId: number
-    start: number
-    end: number
-    kind: LexemeKind
-    state: WordState
-  }[]
-}
+// Os formatos de resposta (TextView, MarkView, RevealResult) ficam em
+// @prosa/shared, para a API e o front usarem os mesmos tipos. No MarkView,
+// a leitura e as traduções NÃO vêm: só pelo reveal, que é contado.
 
 function invalid(field: string, rule: string, message: string) {
   return new errors.E_VALIDATION_ERROR([{ field, rule, message }])
@@ -233,7 +192,7 @@ export default class ReadingService {
    * Ajuda sob pedido: devolve a leitura ou as traduções do card e soma um
    * em help_reveals. É o único caminho pelo qual a ajuda chega ao leitor.
    */
-  async reveal(user: Owner, cardId: number, what: HelpKind) {
+  async reveal(user: Owner, cardId: number, what: HelpKind): Promise<RevealResult> {
     const card = await Card.ownedBy(user)
       .where('cards.id', cardId)
       .preload('lexeme', (lexeme) =>

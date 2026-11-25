@@ -2,7 +2,7 @@ import { inject } from '@adonisjs/core'
 import db from '@adonisjs/lucid/services/db'
 import { errors } from '@vinejs/vine'
 import { DateTime } from 'luxon'
-import type { LanguageCode, SourceKind } from '@prosa/shared'
+import type { LanguageCode, SourceKind, SourceSummary } from '@prosa/shared'
 import Source from '#models/source'
 import Text from '#models/text'
 import Deck from '#models/deck'
@@ -20,18 +20,7 @@ export interface CreateSourceData {
   body: string
 }
 
-export interface SourceListItem {
-  id: number
-  title: string
-  kind: SourceKind
-  url: string | null
-  author: string | null
-  createdAt: string
-  textId: number
-  wordCount: number
-  coverage: number
-  progress: number
-}
+export type SourceListItem = SourceSummary
 
 /**
  * Fontes do usuário. Colar um texto cria, de uma vez, a fonte, o texto

@@ -22,6 +22,7 @@ export const zhAdapter: LanguageAdapter = {
   code: 'zh',
   label: '中文',
   locale: 'zh-CN',
+  speechRate: 0.8,
   readingSystem: 'pinyin',
   defaultNewPerDay: 8,
   mergesWithDictionary: true,

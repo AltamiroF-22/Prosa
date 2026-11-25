@@ -10,6 +10,7 @@ export const enAdapter: LanguageAdapter = {
   code: 'en',
   label: 'English',
   locale: 'en-US',
+  speechRate: 0.95,
   readingSystem: 'ipa',
   defaultNewPerDay: 20,
   mergesWithDictionary: false,

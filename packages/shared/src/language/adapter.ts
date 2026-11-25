@@ -33,6 +33,8 @@ export interface LanguageAdapter {
   readonly label: string
   /** Locale BCP 47: escolhe a voz do navegador e o corte de frases. */
   readonly locale: string
+  /** Velocidade da voz do navegador ao ouvir uma palavra ou frase (1 = normal). */
+  readonly speechRate: number
   readonly readingSystem: ReadingSystem
   /** Limite padrão de palavras novas por dia, quando o usuário não escolheu outro. */
   readonly defaultNewPerDay: number
