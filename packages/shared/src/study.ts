@@ -1,3 +1,15 @@
+/** Tipos de fonte que o usuário pode colar. */
+export const SOURCE_KINDS = ['texto', 'conversa', 'legenda'] as const
+export type SourceKind = (typeof SOURCE_KINDS)[number]
+
+/**
+ * Como uma palavra aparece no leitor, pelo estado do card do usuário:
+ * marcada (tem card), alvo do treino (degrau ≥ 3), onde travou
+ * (lapses ≥ 2) e dominada (degrau ≥ 5, sem cor).
+ */
+export const WORD_STATES = ['user', 'alvo', 'trava', 'dom'] as const
+export type WordState = (typeof WORD_STATES)[number]
+
 /**
  * As três respostas que o usuário pode dar a um card.
  */

@@ -157,6 +157,36 @@ export class CardSchema extends BaseModel {
   declare userId: number
 }
 
+export class DeckSchema extends BaseModel {
+  static $columns = [
+    'archivedAt',
+    'createdAt',
+    'id',
+    'language',
+    'name',
+    'textId',
+    'updatedAt',
+    'userId',
+  ] as const
+  $columns = DeckSchema.$columns
+  @column.dateTime()
+  declare archivedAt: DateTime | null
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare language: string
+  @column()
+  declare name: string
+  @column()
+  declare textId: number
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
+  @column()
+  declare userId: number
+}
+
 export class GlossSchema extends BaseModel {
   static $columns = [
     'createdAt',
@@ -267,6 +297,39 @@ export class LexemeSchema extends BaseModel {
   declare updatedAt: DateTime | null
 }
 
+export class OccurrenceSchema extends BaseModel {
+  static $columns = [
+    'cardId',
+    'charEnd',
+    'charStart',
+    'createdAt',
+    'id',
+    'language',
+    'sentence',
+    'textId',
+    'userId',
+  ] as const
+  $columns = OccurrenceSchema.$columns
+  @column()
+  declare cardId: number
+  @column()
+  declare charEnd: number
+  @column()
+  declare charStart: number
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare language: string
+  @column()
+  declare sentence: string
+  @column()
+  declare textId: number
+  @column()
+  declare userId: number
+}
+
 export class RateLimitSchema extends BaseModel {
   static $columns = ['expire', 'key', 'points'] as const
   $columns = RateLimitSchema.$columns
@@ -276,6 +339,75 @@ export class RateLimitSchema extends BaseModel {
   declare key: string
   @column()
   declare points: number
+}
+
+export class SourceSchema extends BaseModel {
+  static $columns = [
+    'author',
+    'createdAt',
+    'id',
+    'kind',
+    'language',
+    'title',
+    'updatedAt',
+    'url',
+    'userId',
+  ] as const
+  $columns = SourceSchema.$columns
+  @column()
+  declare author: string | null
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare kind: string
+  @column()
+  declare language: string
+  @column()
+  declare title: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
+  @column()
+  declare url: string | null
+  @column()
+  declare userId: number
+}
+
+export class TextSchema extends BaseModel {
+  static $columns = [
+    'body',
+    'coverage',
+    'createdAt',
+    'id',
+    'language',
+    'progress',
+    'sourceId',
+    'updatedAt',
+    'userId',
+    'wordCount',
+  ] as const
+  $columns = TextSchema.$columns
+  @column()
+  declare body: string
+  @column()
+  declare coverage: number
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare language: string
+  @column()
+  declare progress: number
+  @column()
+  declare sourceId: number
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
+  @column()
+  declare userId: number
+  @column()
+  declare wordCount: number
 }
 
 export class UserLanguageSettingSchema extends BaseModel {
