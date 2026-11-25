@@ -28,3 +28,17 @@ router
   })
   .prefix('auth')
   .as('auth')
+
+/**
+ * Estudo: tudo exige login, e cada serviço filtra pelo usuário logado.
+ */
+router
+  .group(() => {
+    router.get('queue', [controllers.Queue, 'show']).as('queue')
+    router.post('cards', [controllers.Cards, 'store']).as('cards.store')
+    router
+      .post('cards/:id/answer', [controllers.Cards, 'answer'])
+      .where('id', router.matchers.number())
+      .as('cards.answer')
+  })
+  .use(middleware.auth())
