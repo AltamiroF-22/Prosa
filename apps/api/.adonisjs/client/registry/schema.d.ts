@@ -112,6 +112,84 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/cards_controller').default['answer']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
+  'cards.reveal': {
+    methods: ["POST"]
+    pattern: '/cards/:id/reveal'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/reading').revealValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/reading').revealValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/texts_controller').default['reveal']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/texts_controller').default['reveal']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/texts_controller').default['reveal']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'sources.index': {
+    methods: ["GET","HEAD"]
+    pattern: '/sources'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: ExtractQueryForGet<InferInput<(typeof import('#validators/reading').listSourcesValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/sources_controller').default['index']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/sources_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/sources_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'sources.store': {
+    methods: ["POST"]
+    pattern: '/sources'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/reading').createSourceValidator)>>
+      paramsTuple: []
+      params: {}
+      query: ExtractQuery<InferInput<(typeof import('#validators/reading').createSourceValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/sources_controller').default['store']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/sources_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/sources_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'texts.show': {
+    methods: ["GET","HEAD"]
+    pattern: '/texts/:id'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/texts_controller').default['show']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/texts_controller').default['show']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/texts_controller').default['show']>>>
+    }
+  }
+  'texts.mark': {
+    methods: ["POST"]
+    pattern: '/texts/:id/marks'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/reading').markValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/reading').markValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/texts_controller').default['mark']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/texts_controller').default['mark']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/texts_controller').default['mark']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'texts.progress': {
+    methods: ["PATCH"]
+    pattern: '/texts/:id/progress'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/reading').progressValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/reading').progressValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/texts_controller').default['progress']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/texts_controller').default['progress']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/texts_controller').default['progress']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
 }
 
 export namespace Route {

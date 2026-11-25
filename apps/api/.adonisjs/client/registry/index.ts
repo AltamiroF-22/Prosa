@@ -56,6 +56,42 @@ const routes = {
     tokens: [[0,"cards"],[1,"id"],[0,"answer"]],
     types: placeholder as Registry['cards.answer']['types'],
   },
+  'cards.reveal': {
+    methods: ["POST"],
+    pattern: '/cards/:id/reveal',
+    tokens: [[0,"cards"],[1,"id"],[0,"reveal"]],
+    types: placeholder as Registry['cards.reveal']['types'],
+  },
+  'sources.index': {
+    methods: ["GET","HEAD"],
+    pattern: '/sources',
+    tokens: [[0,"sources"]],
+    types: placeholder as Registry['sources.index']['types'],
+  },
+  'sources.store': {
+    methods: ["POST"],
+    pattern: '/sources',
+    tokens: [[0,"sources"]],
+    types: placeholder as Registry['sources.store']['types'],
+  },
+  'texts.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/texts/:id',
+    tokens: [[0,"texts"],[1,"id"]],
+    types: placeholder as Registry['texts.show']['types'],
+  },
+  'texts.mark': {
+    methods: ["POST"],
+    pattern: '/texts/:id/marks',
+    tokens: [[0,"texts"],[1,"id"],[0,"marks"]],
+    types: placeholder as Registry['texts.mark']['types'],
+  },
+  'texts.progress': {
+    methods: ["PATCH"],
+    pattern: '/texts/:id/progress',
+    tokens: [[0,"texts"],[1,"id"],[0,"progress"]],
+    types: placeholder as Registry['texts.progress']['types'],
+  },
 } as const satisfies Record<string, AdonisEndpoint>
 
 export { routes }

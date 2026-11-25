@@ -1,0 +1,37 @@
+import vine from '@vinejs/vine'
+import { LANGUAGE_CODES, SOURCE_KINDS } from '@prosa/shared'
+
+/** Tamanho máximo de um texto colado, em caracteres. */
+export const MAX_BODY_CHARS = 100_000
+
+/** POST /sources: colar um texto. */
+export const createSourceValidator = vine.create({
+  language: vine.enum(LANGUAGE_CODES),
+  title: vine.string().trim().minLength(1).maxLength(200),
+  kind: vine.enum(SOURCE_KINDS),
+  url: vine.string().trim().url().maxLength(2048).nullable().optional(),
+  author: vine.string().trim().maxLength(200).nullable().optional(),
+  // Sem trim nem nenhuma limpeza: o texto é guardado exatamente como veio
+  body: vine.string().minLength(1).maxLength(MAX_BODY_CHARS),
+})
+
+/** GET /sources?language= */
+export const listSourcesValidator = vine.create({
+  language: vine.enum(LANGUAGE_CODES),
+})
+
+/** POST /texts/:id/marks: a posição do clique ou do arraste no texto. */
+export const markValidator = vine.create({
+  charStart: vine.number().withoutDecimals().min(0),
+  charEnd: vine.number().withoutDecimals().min(1),
+})
+
+/** PATCH /texts/:id/progress */
+export const progressValidator = vine.create({
+  progress: vine.number().withoutDecimals().min(0).max(100),
+})
+
+/** POST /cards/:id/reveal: pedir a leitura ou a tradução. */
+export const revealValidator = vine.create({
+  what: vine.enum(['reading', 'translation'] as const),
+})

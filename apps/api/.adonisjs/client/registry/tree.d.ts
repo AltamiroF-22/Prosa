@@ -13,5 +13,15 @@ export interface ApiDefinition {
   cards: {
     store: typeof routes['cards.store']
     answer: typeof routes['cards.answer']
+    reveal: typeof routes['cards.reveal']
+  }
+  sources: {
+    index: typeof routes['sources.index']
+    store: typeof routes['sources.store']
+  }
+  texts: {
+    show: typeof routes['texts.show']
+    mark: typeof routes['texts.mark']
+    progress: typeof routes['texts.progress']
   }
 }

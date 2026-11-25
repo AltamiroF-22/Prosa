@@ -40,5 +40,25 @@ router
       .post('cards/:id/answer', [controllers.Cards, 'answer'])
       .where('id', router.matchers.number())
       .as('cards.answer')
+    router
+      .post('cards/:id/reveal', [controllers.Texts, 'reveal'])
+      .where('id', router.matchers.number())
+      .as('cards.reveal')
+
+    // Fontes e leitor
+    router.get('sources', [controllers.Sources, 'index']).as('sources.index')
+    router.post('sources', [controllers.Sources, 'store']).as('sources.store')
+    router
+      .get('texts/:id', [controllers.Texts, 'show'])
+      .where('id', router.matchers.number())
+      .as('texts.show')
+    router
+      .post('texts/:id/marks', [controllers.Texts, 'mark'])
+      .where('id', router.matchers.number())
+      .as('texts.mark')
+    router
+      .patch('texts/:id/progress', [controllers.Texts, 'progress'])
+      .where('id', router.matchers.number())
+      .as('texts.progress')
   })
   .use(middleware.auth())
