@@ -36,4 +36,12 @@ export default await Env.create(new URL('../', import.meta.url), {
   |----------------------------------------------------------
   */
   LIMITER_STORE: Env.schema.enum(['database', 'memory'] as const),
+
+  /*
+  |----------------------------------------------------------
+  | Claude (Anthropic). Opcional: o core não depende dela, e a API
+  | sobe e os testes rodam sem a chave.
+  |----------------------------------------------------------
+  */
+  ANTHROPIC_API_KEY: Env.schema.secret.optional(),
 })
