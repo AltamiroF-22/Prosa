@@ -1,5 +1,5 @@
 import type { BaseModel } from '@adonisjs/lucid/orm'
-import type { LucidModel } from '@adonisjs/lucid/types/model'
+import type { LucidModel, ModelAdapterOptions } from '@adonisjs/lucid/types/model'
 import type { NormalizeConstructor } from '@adonisjs/core/types/helpers'
 
 export interface Owner {
@@ -18,8 +18,8 @@ export function ownedByUser<Model extends NormalizeConstructor<typeof BaseModel>
   superclass: Model
 ) {
   class OwnedByUser extends superclass {
-    static ownedBy<T extends LucidModel>(this: T, owner: Owner) {
-      return this.query().where(`${this.table}.user_id`, owner.id)
+    static ownedBy<T extends LucidModel>(this: T, owner: Owner, options?: ModelAdapterOptions) {
+      return this.query(options).where(`${this.table}.user_id`, owner.id)
     }
   }
 
