@@ -36,6 +36,16 @@ testes prosa_test), aplica as migrations e roda o shared em modo watch, a API e 
 Cada linha sai com o nome do app na frente (`apps/api dev:`, `apps/web dev:`).
 Ctrl+C derruba os três.
 
+## Carregar o dicionário
+
+Uma vez, com o banco no ar. Rode de novo quando algo em `data/` mudar; a carga não duplica nada.
+
+```bash
+npm run db:dictionary   # mandarim (HSK 3.0, níveis 1–3) e inglês (CEFR-J + IPA + frequência)
+```
+
+As fontes, as licenças e as citações exigidas estão em `data/*/SOURCE.md`.
+
 ## Criar o admin e um convite
 
 ```bash
