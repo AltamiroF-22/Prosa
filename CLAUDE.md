@@ -29,9 +29,13 @@ prosa/
     app/services/review/   motor de revisão (código puro: FSRS + degrau)
     app/services/study/    fila do dia, criar e responder cards
     app/services/dictionary/  parsers e importador do dicionário
+    app/services/reading/  fontes, leitor (marcar, ajuda, progresso) e TextAnalyzer
     app/models/mixins/owned_by_user.ts  o filtro por usuário (ver regra 2)
+    providers/language_provider.ts  liga o jieba ao LanguageAdapter do mandarim
   apps/web         Nuxt: app/pages, app/layouts, app/stores (Pinia), app/assets/css/main.css (tokens)
-  packages/shared  tipos compartilhados (usuário, sessão, dicionário, estudo) e a interface LanguageAdapter
+    app/composables/useReadingApi.ts  todas as chamadas de fontes, leitor e fila
+  packages/shared  tipos compartilhados (usuário, sessão, dicionário, estudo, respostas do leitor)
+                   e a interface LanguageAdapter
   data/            fontes do dicionário, byte a byte como vieram, cada uma com licença e SOURCE.md
   docs/            mock e plano (não apagar)
   docker/          script de init do Postgres (cria o banco prosa_test)
@@ -55,6 +59,10 @@ compile o shared antes.
 
    O card de outro usuário não é achado e responde 404.
 3. O dicionário (palavras, leituras, significados) é compartilhado entre todos e só o admin altera.
+   - Palavra ou trecho que o dicionário não tem vira um **lexema do usuário**, com
+     `lexemes.owner_user_id` preenchido. O dicionário compartilhado tem `owner_user_id` nulo.
+   - Quais lexemas um usuário enxerga é decidido num lugar só, `Lexeme.visibleTo(user)`: os
+     compartilhados mais os dele.
 4. O que um usuário cola ou importa é privado dele. Não há compartilhamento entre usuários nesta fase.
 5. Cada usuário escolhe os idiomas que estuda e o limite de palavras novas por dia, por idioma.
 6. Todo teste de API que lê ou altera dado de estudo inclui o caso
@@ -114,13 +122,87 @@ compile o shared antes.
   contado a partir da raiz. Relação que precisa sair aninhada declara `.depth(n)` no transformer.
   Um `Item` dentro de um array comum (`.map`) não é resolvido e vaza o model cru: use um
   transformer para o item.
+- **`serialize`.** Ele embrulha em `{ data }` objetos e Items, mas devolve um array comum **cru**.
+  Para uma lista simples, o controller devolve `{ data: lista }` à mão.
+- **Bodyparser.** O `trimWhitespaces` está desligado em `config/bodyparser.ts`. O padrão do
+  Adonis 7 corta as pontas de todo texto que chega, e o texto colado precisa chegar intacto. Quem
+  precisa de trim pede no validator (`vine.string().trim()`).
+
+## Fontes e leitor (etapa 2)
+
+- **Única entrada: colar.** O usuário cola o título, o idioma, o tipo (`texto`, `conversa` ou
+  `legenda`), o link opcional, o autor opcional e o texto. `POST /sources` cria de uma vez:
+  - a `source`;
+  - o `text`, com o corpo **exatamente como veio**, sem reescrever, aparar nem corrigir;
+  - o `deck` daquele texto, um por texto. Os cards entram no baralho pelas ocorrências.
+- **Separar em palavras é do `LanguageAdapter`** (`tokenize`). Cada token guarda `start`/`end` no
+  texto original, e os tokens juntos cobrem o texto inteiro.
+  - **Inglês:** palavras com contrações (don't, it’s) e hífen. `normalize` põe em minúsculas e
+    troca o ’ por '. Ainda não há lematização: "running" e "run" são entradas diferentes.
+  - **Mandarim:** o `@node-rs/jieba` (`hmm=false`) roda só no servidor, registrado em
+    `providers/language_provider.ts` por `setChineseSegmenter`. No navegador o mandarim nunca é
+    tokenizado.
+  - **Tokens calculados na hora, não guardados.** O texto não muda, mas o dicionário (inclusive
+    os lexemas do usuário) e o estado dos cards mudam o tempo todo. As marcas não dependem dos
+    tokens: cada ocorrência guarda `char_start` e `char_end`.
+- **O dicionário ganha da segmentação** (`TextAnalyzer`, quando `adapter.mergesWithDictionary`).
+  Há dois ajustes:
+  - um token que o dicionário não tem, mas que se decompõe inteiro em palavras dele, é quebrado:
+    北京大学 vira 北京 + 大学;
+  - tokens vizinhos que formam uma palavra do dicionário viram um só, com até 4 tokens e 6
+    caracteres: 不 + 知道 vira 不知道.
+
+  A leitura (pinyin ou IPA) vem sempre do dicionário, nunca do segmentador.
+- **Marcar** (`POST /texts/:id/marks`, com `charStart` e `charEnd`).
+  - **O termo:** o servidor recorta o termo do texto original e ajusta às bordas das palavras.
+    Uma palavra vira lexema do tipo `word`; várias viram `phrase`.
+  - **O lexema:** vem de `Lexeme.visibleTo`. Se não existir, nasce um lexema do usuário.
+  - **O card:** é criado só se ainda não existe, com `example` igual à frase de origem.
+  - **A ocorrência:** guarda a frase de origem (`sentenceAround`, com `Intl.Segmenter` no locale
+    do adapter) e a posição no texto. Marcar o mesmo lugar de novo não duplica.
+  - **Resultado:** a mesma palavra em dois textos dá um card e duas ocorrências.
+- **Ajuda sob pedido.** O painel da marca (`MarkView`) **não traz** a leitura nem a tradução, só
+  diz se elas existem.
+  - Elas chegam por `POST /cards/:id/reveal` (`reading` ou `translation`), e cada pedido soma 1
+    em `cards.help_reveals`.
+  - A definição no próprio idioma do lexema (inglês explicado em inglês) aparece direto. A
+    tradução (zh→en, en→pt) é pedida.
+  - O IPA também fica escondido até o pedido.
+- **Cores no texto**, por `wordState` do card:
+  - `dom`: degrau ≥ 5, sem cor;
+  - `trava`: lapses ≥ 2;
+  - `alvo`: degrau ≥ 3;
+  - `user`: tem card.
+
+  Nos textos em mandarim, só os caracteres aparecem, sem pinyin sobre o texto.
+- **Cobertura.** É a % das palavras do texto, contando repetições, com card no degrau ≥ 3. É
+  calculada ao salvar e recalculada ao abrir o texto no leitor.
+- **Progresso.** `PATCH /texts/:id/progress` registra até onde a pessoa leu, e o valor só aumenta.
+- **Endpoints** (todos com login, filtrados pelo usuário):
+  - `GET /sources?language=` e `POST /sources`;
+  - `GET /texts/:id`, `POST /texts/:id/marks` e `PATCH /texts/:id/progress`;
+  - `POST /cards/:id/reveal`.
+
+  Os formatos de resposta (`SourceSummary`, `TextView`, `MarkView`, `RevealResult`) ficam em
+  `packages/shared/src/reading.ts`.
+- **Front.**
+  - `pages/fontes.vue`: a estante do idioma ativo e o formulário de colar.
+  - `pages/leitor.vue?texto=ID`: o texto, o painel das marcas da sessão e a barra de leitura.
+    Sem `texto`, abre o último lido.
+  - `components/ReaderProse.vue`: clique e arraste com pointer events, então funciona com mouse e
+    com toque.
+  - **Fonte chinesa:** entra por `:lang(zh)` no CSS, com o atributo `lang` igual ao locale do
+    adapter.
+  - **Voz:** é a do navegador (`useSpeech`), com o locale e o `speechRate` do adapter.
 
 ## Dicionário (etapa 1)
 
 - **Tabelas.** O dicionário fica em `lexemes`, `lexeme_readings` e `glosses`, compartilhado e sem
   `user_id`. Só o admin altera, rodando os comandos de importação.
-- **Carga.** `npm run db:dictionary` roda os dois comandos de importação. Eles são idempotentes:
-  - os lexemas entram por upsert em (language, term, sense);
+- **Carga.** `npm run db:dictionary` roda os três comandos de importação. Eles são idempotentes:
+  - os lexemas entram por upsert em (language, term, sense), no índice parcial do dicionário
+    compartilhado (`owner_user_id` nulo). O knex não sabe escrever o `WHERE` do índice, então o
+    `ON CONFLICT` vai à mão;
   - as leituras dos lexemas importados são substituídas;
   - os significados de uma importação só substituem os da mesma `source`.
 - **Mandarim** (`dictionary:import-zh`): o arquivo é `data/zh/hsk`, com o HSK 3.0 níveis 1 a 3
@@ -133,6 +215,11 @@ compile o shared antes.
     do wordfreq.
   - Uma palavra listada em várias classes gramaticais vira uma entrada só, com o menor nível.
   - Expressões sem IPA na fonte ficam sem leitura.
+- **Definições em inglês** (`dictionary:import-en-definitions`): vêm do Open English WordNet 2025
+  (`data/en/oewn`, CC BY 4.0).
+  - São até 3 por palavra do dicionário compartilhado, na ordem do WordNet, com `source = 'oewn'`.
+  - O comando não cria lexemas nem dá definição a lexemas de usuário. Cobre 8.355 das 8.652
+    palavras.
 - **Português.** Os significados em português ainda estão vazios.
 - **Regras para `data/`.** As licenças e as citações exigidas ficam no `SOURCE.md` de cada pasta.
   Nada ali é gerado por IA. O `.gitattributes` marca `data/**` como `-text`, para o git não mexer
@@ -159,7 +246,7 @@ cp apps/api/.env.example apps/api/.env    # preencha; APP_KEY: pnpm --filter api
 cp apps/web/.env.example apps/web/.env    # NUXT_PUBLIC_API_BASE=http://localhost:3333
 npm run dev    # ou pnpm dev, num terminal só: db:up (Postgres na 5433), db:migrate,
                # shared em watch, API em :3333 e front em :3000. Precisa do Docker Desktop aberto.
-npm run db:dictionary   # uma vez (e quando data/ mudar): carrega o dicionário de zh e en
+npm run db:dictionary   # uma vez (e quando data/ mudar): HSK, inglês e definições do WordNet
 ```
 
 Scripts da raiz: `dev`, `test`, `lint`, `build`, `db:up`, `db:down`, `db:migrate`,
@@ -180,6 +267,15 @@ testes o rate limit usa memória (`LIMITER_STORE=memory`). Os testes de unidade 
 parser) ficam em `tests/unit` e os que usam banco ou HTTP em `tests/functional`. Os testes de
 carga usam os arquivos reais de `data/`.
 
+Mais três cuidados nos testes:
+- `testUtils.db().truncate()` limpa na **saída** do teste: ele devolve a função de limpeza.
+  Num `group.setup`, devolva essa função, ou os dados vazam para o arquivo seguinte.
+- O teste de tela do front (`apps/web/test/nuxt/reading_flow.spec.ts`) troca o `useReadingApi`
+  por uma API em memória com `mockNuxtImport`. O mesmo fluxo com a API e o banco de verdade
+  está em `apps/api/tests/functional/reading_api.spec.ts`.
+- Em comandos encadeados com `|` antes de um commit, use `set -o pipefail`. Senão um lint que
+  falha passa despercebido.
+
 ## Etapas
 
 > `docs/plano.md` ainda não existe no repositório. Quando ele for adicionado, resuma aqui as
@@ -192,4 +288,12 @@ carga usam os arquivos reais de `data/`.
   - o dicionário compartilhado, com a carga do HSK 1–3 e do inglês;
   - os cards, as tentativas e as configurações por idioma;
   - o motor FSRS + degrau, a fila do dia e os endpoints mínimos.
-- **Etapa 2**: tabela de ocorrências, de onde passa a vir o exemplo do card.
+- **Etapa 2 (fonte e leitor)**, concluída. Entregou:
+  - colar um texto e ler com as cores do mock;
+  - marcar palavra ou trecho, gerando card com a frase de origem e ocorrência;
+  - lexemas do usuário e ajuda sob pedido contada;
+  - cobertura e progresso;
+  - o jieba no servidor e as definições do WordNet;
+  - as telas Fontes e Leitor.
+- **Próxima (etapa 3)**: ainda não definida aqui. Sem o `docs/plano.md`, ela vem do prompt
+  de cada etapa.
