@@ -43,6 +43,36 @@ export class AuthAccessTokenSchema extends BaseModel {
   declare updatedAt: DateTime | null
 }
 
+export class GlossSchema extends BaseModel {
+  static $columns = [
+    'createdAt',
+    'definition',
+    'id',
+    'lang',
+    'language',
+    'lexemeId',
+    'source',
+    'updatedAt',
+  ] as const
+  $columns = GlossSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare definition: string
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare lang: string
+  @column()
+  declare language: string
+  @column()
+  declare lexemeId: number
+  @column()
+  declare source: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
+}
+
 export class InviteSchema extends BaseModel {
   static $columns = ['code', 'createdAt', 'createdBy', 'id', 'usedAt', 'usedBy'] as const
   $columns = InviteSchema.$columns
@@ -58,6 +88,66 @@ export class InviteSchema extends BaseModel {
   declare usedAt: DateTime | null
   @column()
   declare usedBy: number | null
+}
+
+export class LexemeReadingSchema extends BaseModel {
+  static $columns = [
+    'createdAt',
+    'id',
+    'isPrimary',
+    'language',
+    'lexemeId',
+    'reading',
+    'updatedAt',
+  ] as const
+  $columns = LexemeReadingSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare isPrimary: boolean
+  @column()
+  declare language: string
+  @column()
+  declare lexemeId: number
+  @column()
+  declare reading: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
+}
+
+export class LexemeSchema extends BaseModel {
+  static $columns = [
+    'createdAt',
+    'frequencyRank',
+    'id',
+    'kind',
+    'language',
+    'level',
+    'sense',
+    'term',
+    'updatedAt',
+  ] as const
+  $columns = LexemeSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare frequencyRank: number | null
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare kind: string
+  @column()
+  declare language: string
+  @column()
+  declare level: string | null
+  @column()
+  declare sense: string
+  @column()
+  declare term: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
 }
 
 export class RateLimitSchema extends BaseModel {
