@@ -80,7 +80,7 @@ async function listenAll() {
   if (!view.value) return
   const result = await speech.speak(view.value.text.body, adapter.value)
   if (result === 'no-voice' || result === 'unsupported') {
-    toast.add({ title: speech.noVoiceMessage(adapter.value, result), color: 'warning' })
+    toast.add({ title: speech.noVoiceMessage(adapter.value, result), color: 'neutral' })
   }
 }
 

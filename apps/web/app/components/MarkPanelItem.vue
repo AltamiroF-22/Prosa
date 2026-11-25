@@ -49,7 +49,7 @@ async function listen() {
   // palavra solta: a gravação humana, se houver; senão a voz do navegador
   const result = await speech.speakWord(props.mark.lexeme.term, props.adapter)
   if (result === 'no-voice' || result === 'unsupported') {
-    toast.add({ title: speech.noVoiceMessage(props.adapter, result), color: 'warning' })
+    toast.add({ title: speech.noVoiceMessage(props.adapter, result), color: 'neutral' })
   }
 }
 </script>
