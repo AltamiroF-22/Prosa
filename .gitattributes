@@ -2,3 +2,5 @@
 *.ico binary
 # Fontes de dados: guardadas byte a byte como vieram da origem
 data/** -text
+# Gravações de áudio servidas pelo front: binário, sem conversão
+apps/web/public/audio/** -text

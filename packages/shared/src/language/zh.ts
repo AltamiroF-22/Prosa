@@ -23,6 +23,8 @@ export const zhAdapter: LanguageAdapter = {
   label: '中文',
   locale: 'zh-CN',
   speechRate: 0.8,
+  // mandarim; zh-HK (cantonês) fica de fora
+  voiceLocales: ['zh-CN', 'zh-SG', 'zh-TW', 'cmn'],
   readingSystem: 'pinyin',
   defaultNewPerDay: 8,
   mergesWithDictionary: true,
@@ -34,6 +36,11 @@ export const zhAdapter: LanguageAdapter = {
     // Só é palavra estudável o pedaço com caractere chinês; pontuação,
     // número e letras latinas ficam como texto comum
     return tokensFromPieces(text, segmenter(text), (piece) => HAN.test(piece))
+  },
+  wordAudioPath(term) {
+    // gravações do audio-cmn (Yue Tan, CC BY-SA), em apps/web/public/audio/zh
+    const word = term.trim()
+    return word ? `zh/cmn-${word}.mp3` : null
   },
   normalize(term) {
     return term.replace(/\s+/g, '')

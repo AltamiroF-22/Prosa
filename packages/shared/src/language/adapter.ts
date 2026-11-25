@@ -35,6 +35,11 @@ export interface LanguageAdapter {
   readonly locale: string
   /** Velocidade da voz do navegador ao ouvir uma palavra ou frase (1 = normal). */
   readonly speechRate: number
+  /**
+   * Vozes do navegador aceitas, em ordem de preferência (prefixos BCP 47).
+   * Ex.: o mandarim aceita zh-CN e zh-TW, mas não zh-HK (cantonês).
+   */
+  readonly voiceLocales: readonly string[]
   readonly readingSystem: ReadingSystem
   /** Limite padrão de palavras novas por dia, quando o usuário não escolheu outro. */
   readonly defaultNewPerDay: number
@@ -46,6 +51,12 @@ export interface LanguageAdapter {
 
   /** Como separar o texto em palavras, com a posição de cada uma. */
   tokenize(text: string): Token[]
+  /**
+   * Gravação humana da palavra, relativa a /audio/ no front (ex.: zh/cmn-了解.mp3),
+   * ou null se o idioma não tem gravações. O arquivo pode não existir: quem toca
+   * cai para a voz do navegador.
+   */
+  wordAudioPath(term: string): string | null
   /** Chave para achar o termo no dicionário (ex.: "The" e "the" são o mesmo). */
   normalize(term: string): string
   /** Qual é a leitura da palavra (IPA ou pinyin); null se desconhecida. */

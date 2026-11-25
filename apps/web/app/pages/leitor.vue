@@ -76,10 +76,11 @@ function onDominated() {
   toast.add({ title: 'Essa você já domina.' })
 }
 
-function listenAll() {
+async function listenAll() {
   if (!view.value) return
-  if (!speech.speak(view.value.text.body, adapter.value)) {
-    toast.add({ title: 'Este navegador não tem voz.' })
+  const result = await speech.speak(view.value.text.body, adapter.value)
+  if (result === 'no-voice' || result === 'unsupported') {
+    toast.add({ title: speech.noVoiceMessage(adapter.value, result), color: 'warning' })
   }
 }
 

@@ -5,6 +5,7 @@ import {
   getLanguageAdapter,
   isLanguageCode,
   listLanguageAdapters,
+  pickVoice,
   sentenceAround,
   setChineseSegmenter,
   type Token,
@@ -183,5 +184,33 @@ describe('Frase de origem', () => {
     expect(sentenceAround(en, text, start, text.indexOf('Two') + 3).text).toBe(
       'One here. Two there.'
     )
+  })
+})
+
+describe('Voz do navegador e gravações', () => {
+  const voices = [
+    { name: 'Microsoft Maria', lang: 'pt-BR' },
+    { name: 'Microsoft Zira', lang: 'en-US' },
+    { name: 'Google 粤語（香港）', lang: 'zh-HK' },
+  ]
+
+  it('sem voz chinesa (só português, inglês e cantonês), o mandarim fica sem voz', () => {
+    expect(pickVoice(voices, getLanguageAdapter('zh'))).toBeNull()
+    expect(pickVoice(voices, getLanguageAdapter('en'))?.name).toBe('Microsoft Zira')
+  })
+
+  it('escolhe a voz de mandarim pela ordem de preferência, aceitando zh_CN', () => {
+    const withMandarin = [
+      ...voices,
+      { name: 'Microsoft Hanhan', lang: 'zh-TW' },
+      { name: 'Microsoft Huihui', lang: 'zh_CN' },
+    ]
+    expect(pickVoice(withMandarin, getLanguageAdapter('zh'))?.name).toBe('Microsoft Huihui')
+  })
+
+  it('a gravação da palavra existe só onde o idioma tem gravações', () => {
+    expect(getLanguageAdapter('zh').wordAudioPath('了解')).toBe('zh/cmn-了解.mp3')
+    expect(getLanguageAdapter('zh').wordAudioPath('  ')).toBeNull()
+    expect(getLanguageAdapter('en').wordAudioPath('trust')).toBeNull()
   })
 })

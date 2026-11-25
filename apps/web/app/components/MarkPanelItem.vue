@@ -45,9 +45,11 @@ async function toggle(what: HelpKind) {
   }
 }
 
-function listen() {
-  if (!speech.speak(props.mark.lexeme.term, props.adapter)) {
-    toast.add({ title: 'Este navegador não tem voz.' })
+async function listen() {
+  // palavra solta: a gravação humana, se houver; senão a voz do navegador
+  const result = await speech.speakWord(props.mark.lexeme.term, props.adapter)
+  if (result === 'no-voice' || result === 'unsupported') {
+    toast.add({ title: speech.noVoiceMessage(props.adapter, result), color: 'warning' })
   }
 }
 </script>

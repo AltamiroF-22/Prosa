@@ -11,6 +11,7 @@ export const enAdapter: LanguageAdapter = {
   label: 'English',
   locale: 'en-US',
   speechRate: 0.95,
+  voiceLocales: ['en-US', 'en-GB', 'en'],
   readingSystem: 'ipa',
   defaultNewPerDay: 20,
   mergesWithDictionary: false,
@@ -18,6 +19,9 @@ export const enAdapter: LanguageAdapter = {
   tokenize(text) {
     const words = text.match(WORD) ?? []
     return tokensFromPieces(text, words, () => true)
+  },
+  wordAudioPath() {
+    return null
   },
   normalize(term) {
     return term.trim().replace(/’/g, "'").replace(/\s+/g, ' ').toLowerCase()
