@@ -43,7 +43,9 @@ test.group('Carga do dicionário: mandarim (HSK 3.0)', (group) => {
   })
   group.each.timeout(60_000)
 
-  test('importa os níveis 1 a 3 e rodar duas vezes não duplica nada', async ({ assert }) => {
+  test('importa o HSK 3.0 inteiro (1 a 7–9) e rodar duas vezes não duplica nada', async ({
+    assert,
+  }) => {
     await importZh()
     const first = await countRows()
 
@@ -51,14 +53,14 @@ test.group('Carga do dicionário: mandarim (HSK 3.0)', (group) => {
     const second = await countRows()
 
     assert.deepEqual(second, first)
-    assert.equal(first.lexemes, 2209)
+    assert.equal(first.lexemes, 10969)
     assert.isAbove(first.readings, first.lexemes)
     assert.isAbove(first.glosses, first.lexemes)
 
     const levels = await db.from('lexemes').where('language', 'zh').distinct('level')
     assert.sameMembers(
       levels.map((row) => row.level),
-      ['HSK1', 'HSK2', 'HSK3']
+      ['HSK1', 'HSK2', 'HSK3', 'HSK4', 'HSK5', 'HSK6', 'HSK7-9']
     )
   })
 
@@ -110,6 +112,12 @@ test.group('Carga do dicionário: mandarim (HSK 3.0)', (group) => {
   })
 
   test('--max-level limita os níveis importados', async ({ assert }) => {
+    await importZh(['--max-level=3'])
+    const [upTo3] = await db.from('lexemes').where('language', 'zh').count('* as total')
+    assert.equal(Number(upTo3.total), 2209)
+    // apaga para conferir o próximo limite do zero (leituras e significados vão junto)
+    await db.from('lexemes').where('language', 'zh').delete()
+
     await importZh(['--max-level=1'])
 
     const levels = await db.from('lexemes').where('language', 'zh').distinct('level')

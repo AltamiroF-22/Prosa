@@ -6,7 +6,7 @@ import type { CommandOptions } from '@adonisjs/core/types/ace'
 export default class DictionaryImportZh extends BaseCommand {
   static commandName = 'dictionary:import-zh'
   static description =
-    'Importa o vocabulário do HSK 3.0 (data/zh/hsk) para o dicionário. Pode rodar de novo sem duplicar'
+    'Importa o vocabulário do HSK 3.0, níveis 1 a 7–9 (data/zh/hsk), para o dicionário. Pode rodar de novo sem duplicar'
 
   static options: CommandOptions = {
     startApp: true,
@@ -15,7 +15,7 @@ export default class DictionaryImportZh extends BaseCommand {
   @flags.string({ description: 'Arquivo complete.json (padrão: data/zh/hsk/complete.json)' })
   declare file?: string
 
-  @flags.number({ description: 'Último nível do HSK 3.0 a importar', default: 3 })
+  @flags.number({ description: 'Último nível do HSK 3.0 a importar (7 = o bloco 7–9)', default: 7 })
   declare maxLevel: number
 
   async run() {
@@ -36,7 +36,7 @@ export default class DictionaryImportZh extends BaseCommand {
     const summary = await new DictionaryImporter().import('zh', 'cc-cedict', entries)
 
     this.logger.success(
-      `Mandarim (HSK 1–${this.maxLevel}): ${summary.lexemes} palavras, ` +
+      `Mandarim (HSK 3.0, níveis 1 a ${this.maxLevel === 7 ? '7–9' : this.maxLevel}): ${summary.lexemes} palavras, ` +
         `${summary.readings} leituras, ${summary.glosses} significados`
     )
   }

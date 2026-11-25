@@ -71,7 +71,8 @@ export function parseHsk(entries: HskEntry[], maxLevel: number): DictionaryEntry
       {
         term: entry.simplified,
         kind: 'word' as const,
-        level: `HSK${level}`,
+        // o nível 7 do arquivo é o bloco 7–9 do HSK 3.0
+        level: level === 7 ? 'HSK7-9' : `HSK${level}`,
         frequencyRank: entry.frequency ?? null,
         readings: [...new Set(forms.map((form) => form.transcriptions.pinyin))],
         glosses: definitions.map((definition) => ({ lang: 'en' as const, definition })),

@@ -459,7 +459,7 @@ test.group('Fontes e leitor: textos reais com o dicionário carregado', (group) 
 
     const en =
       "Remote teams don't fail because people are lazy. They fail because trust is built slowly and lost fast."
-    const zh = '我们的老板很热情。他不了解这个问题，但是他想帮助我们。'
+    const zh = '我们的老板很热情。他不了解这个问题，但是他想帮助我们。他喜欢饕餮。'
     const enSource = await paste(client, ana, 'en', en, 'Remote teams')
     const zhSource = await paste(client, ana, 'zh', zh, '老板')
 
@@ -473,8 +473,8 @@ test.group('Fontes e leitor: textos reais com o dicionário carregado', (group) 
     ]
     for (const response of [...enMarks, ...zhMarks]) response.assertStatus(201)
 
-    // 了解 é do nível 4 do HSK 3.0, fora da carga (1 a 3): vira lexema do usuário
-    const outside = await mark(client, ana, zhSource.textId, zh, '了解')
+    // 饕餮 não está no HSK 3.0: vira lexema do usuário
+    const outside = await mark(client, ana, zhSource.textId, zh, '饕餮')
     outside.assertStatus(201)
     assert.isTrue(data(outside).lexeme.isOwn)
 
@@ -492,7 +492,7 @@ test.group('Fontes e leitor: textos reais com o dicionário carregado', (group) 
     )
     assert.sameMembers(
       zhQueue.items.map((item: any) => item.card.lexeme.term),
-      ['问题', '帮助', '了解']
+      ['问题', '帮助', '饕餮']
     )
 
     // a leitura do card vem do dicionário (pinyin do HSK), nunca da segmentação

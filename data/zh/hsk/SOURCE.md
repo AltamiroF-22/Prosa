@@ -11,7 +11,7 @@
 
 ## Como o Prosa usa
 
-Rode `node ace dictionary:import-zh` (dentro de `apps/api`). Ele importa os níveis 1 a 3
+Rode `node ace dictionary:import-zh` (dentro de `apps/api`). Ele importa os níveis 1 a 7–9 (o HSK 3.0 inteiro)
 por padrão; mude com `--max-level`. Pinyin, níveis e frequência vêm deste arquivo, e nada
 é gerado por IA.
 
