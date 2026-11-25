@@ -69,6 +69,7 @@
     "@adonisjs/limiter": "^3.0.1",
     "@adonisjs/lucid": "^22.4.2",
     "@japa/api-client": "^3.2.1",
+    "@node-rs/jieba": "^2.0.4",
     "@prosa/shared": "workspace:*",
     "@tuyau/core": "^1.2.2",
     "@vinejs/vine": "^4.4.0",
