@@ -257,6 +257,23 @@ compile o shared antes.
   - O provedor da ElevenLabs é testado com um `fetch` falso.
   - O front troca o `useAudioApi` com `mockNuxtImport`.
 
+## Chaves dos provedores (BYOK): planejado
+
+Cada usuário vai cadastrar as próprias chaves na tela Conta, um cartão por provedor:
+
+- **ElevenLabs:** voz (já existe, ver "Áudio");
+- **ChatGPT (OpenAI)** e **Claude (Anthropic):** traduções e explicações;
+- **Mandarim:** uma IA mais treinada em mandarim, ainda não definida, com fallback no ChatGPT.
+- Outros provedores podem entrar no futuro, mas não agora.
+
+As regras valem para todas, como já valem para a ElevenLabs:
+- a chave fica cifrada no banco e nunca volta inteira;
+- só o servidor chama o provedor;
+- a IA fica fora do core e nunca decide data nem degrau (regra 7).
+
+Hoje a tabela é `user_audio_keys`. Ela vira uma tabela de chaves de todos os provedores quando o
+segundo provedor entrar.
+
 ## Dicionário (etapa 1)
 
 - **Tabelas.** O dicionário fica em `lexemes`, `lexeme_readings` e `glosses`, compartilhado e sem
