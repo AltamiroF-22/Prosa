@@ -1,0 +1,239 @@
+import { inject } from '@adonisjs/core'
+import db from '@adonisjs/lucid/services/db'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+import { errors } from '@vinejs/vine'
+import { DateTime } from 'luxon'
+import type { UnmarkResult } from '@prosa/shared'
+import Attempt from '#models/attempt'
+import Card from '#models/card'
+import type Lexeme from '#models/lexeme'
+import Occurrence from '#models/occurrence'
+import Sense from '#models/sense'
+import type Text from '#models/text'
+import type { Owner } from '#models/mixins/owned_by_user'
+import Ai from '#services/ai/ai'
+import AnalysisQueue from '#services/ai/analysis_queue'
+import Clock from '#services/clock'
+import CardService from '#services/study/card_service'
+
+/** O que a análise da IA guarda na ocorrência, além do sentido. */
+export interface AnalysisFields {
+  reading: string | null
+  dictionaryForm: string | null
+  explanationPt: string | null
+  explanationEn: string | null
+  register: string | null
+  suggestedStart: number | null
+  suggestedEnd: number | null
+}
+
+const invalid = (field: string, rule: string, message: string) =>
+  new errors.E_VALIDATION_ERROR([{ field, rule, message }])
+
+/**
+ * As ocorrências e o sentido delas. A regra do card:
+ *
+ * - um card por (usuário, sentido): o mesmo sentido em outro texto é uma
+ *   nova ocorrência no mesmo card, e outro sentido é outro card;
+ * - enquanto o sentido não é conhecido, a ocorrência fica no card "a
+ *   definir" da palavra (um por palavra);
+ * - card que fica sem ocorrência: sem revisão é apagado; com revisão é
+ *   arquivado (sai da fila, mantém o histórico).
+ *
+ * A escolha do usuário sempre vence: a IA nunca troca um sentido que ele
+ * escolheu.
+ */
+@inject()
+export default class OccurrenceService {
+  constructor(
+    private clock: Clock,
+    private cards: CardService,
+    private ai: Ai,
+    private queue: AnalysisQueue
+  ) {}
+
+  /**
+   * Marca um lugar do texto. Instantâneo e sem IA: a ocorrência nasce
+   * `analisando` (e vai para a fila) quando há IA, ou `sem_analise` quando
+   * não há. Marcar o mesmo lugar de novo devolve a mesma ocorrência.
+   */
+  async create(
+    user: Owner,
+    text: Text,
+    lexeme: Lexeme,
+    range: { start: number; end: number; sentence: string }
+  ): Promise<{ created: boolean; occurrence: Occurrence }> {
+    const existing = await Occurrence.ownedBy(user)
+      .where({ text_id: text.id, char_start: range.start, char_end: range.end })
+      .first()
+    if (existing) return { created: false, occurrence: existing }
+
+    const analyze = this.ai.provider.available
+    const occurrence = await db.transaction(async (trx) => {
+      const card =
+        (await this.cards.undefinedCard(user, lexeme.id, trx)) ??
+        (await this.cards.build(
+          user,
+          {
+            lexemeId: lexeme.id,
+            language: lexeme.language,
+            senseId: null,
+            example: range.sentence,
+          },
+          trx
+        ))
+
+      return Occurrence.create(
+        {
+          userId: user.id,
+          cardId: card.id,
+          textId: text.id,
+          language: text.language,
+          sentence: range.sentence,
+          charStart: range.start,
+          charEnd: range.end,
+          status: analyze ? 'analisando' : 'sem_analise',
+          createdAt: DateTime.fromJSDate(this.clock.now()),
+        },
+        { client: trx }
+      )
+    })
+
+    if (analyze) this.queue.schedule(user, text.id)
+    return { created: true, occurrence }
+  }
+
+  find(user: Owner, occurrenceId: number, trx?: TransactionClientContract) {
+    return Occurrence.ownedBy(user, { client: trx })
+      .where('occurrences.id', occurrenceId)
+      .firstOrFail()
+  }
+
+  /** Desmarcar: apaga a ocorrência e cuida do card que ficou sem ela. */
+  async unmark(user: Owner, occurrenceId: number): Promise<UnmarkResult> {
+    return db.transaction(async (trx) => {
+      const occurrence = await this.find(user, occurrenceId, trx)
+      const card = await this.lockCard(user, occurrence.cardId, trx)
+      await occurrence.delete()
+      return { occurrenceId, card: await this.cleanup(card, trx) }
+    })
+  }
+
+  /** O usuário escolhe o sentido: vence sempre, inclusive o da IA. */
+  async chooseSense(user: Owner, occurrenceId: number, senseId: number) {
+    const occurrence = await this.find(user, occurrenceId)
+    const card = await Card.ownedBy(user).where('cards.id', occurrence.cardId).firstOrFail()
+    const sense = await Sense.visibleTo(user)
+      .where('senses.id', senseId)
+      .where('senses.lexeme_id', card.lexemeId)
+      .first()
+    if (!sense) throw invalid('senseId', 'exists', 'Esse sentido não é desta palavra')
+
+    return this.assign(user, occurrenceId, sense, 'usuario')
+  }
+
+  /**
+   * Põe a ocorrência no card do sentido. Se o card atual é "a definir" e
+   * só tem esta ocorrência, ele mesmo vira o card do sentido (o histórico
+   * fica com ele); senão a ocorrência muda para o card do sentido, que é
+   * criado se preciso (ou desarquivado).
+   */
+  async assign(
+    user: Owner,
+    occurrenceId: number,
+    sense: Sense,
+    chosenBy: 'ia' | 'usuario',
+    analysis?: AnalysisFields
+  ): Promise<Occurrence> {
+    return db.transaction(async (trx) => {
+      const occurrence = await Occurrence.ownedBy(user, { client: trx })
+        .where('occurrences.id', occurrenceId)
+        .forUpdate()
+        .firstOrFail()
+      // a escolha do usuário vence: a IA só completa o que falta
+      if (chosenBy === 'ia' && occurrence.senseChosenBy === 'usuario') return occurrence
+
+      const current = await this.lockCard(user, occurrence.cardId, trx)
+      let target = await Card.ownedBy(user, { client: trx })
+        .where('sense_id', sense.id)
+        .forUpdate()
+        .first()
+
+      if (!target) {
+        const others = await Occurrence.ownedBy(user, { client: trx })
+          .where('card_id', current.id)
+          .whereNot('occurrences.id', occurrence.id)
+          .first()
+        if (current.senseId === null && !others) {
+          current.senseId = sense.id
+          target = current
+        } else {
+          target = await this.cards.build(
+            user,
+            {
+              lexemeId: sense.lexemeId,
+              language: occurrence.language,
+              senseId: sense.id,
+              example: occurrence.sentence,
+            },
+            trx
+          )
+        }
+      }
+      if (target.archivedAt) target.archivedAt = null
+      await target.save()
+
+      occurrence.merge({
+        cardId: target.id,
+        senseId: sense.id,
+        status: 'resolvida',
+        senseChosenBy: chosenBy,
+        ...analysis,
+      })
+      await occurrence.save()
+
+      if (current.id !== target.id) await this.cleanup(current, trx)
+      return occurrence
+    })
+  }
+
+  /** A análise não deu: o usuário escolhe o sentido à mão. */
+  async markUnanalyzed(user: Owner, occurrenceIds: number[]) {
+    if (occurrenceIds.length === 0) return
+    await Occurrence.ownedBy(user)
+      .whereIn('occurrences.id', occurrenceIds)
+      .where('status', 'analisando')
+      .update({ status: 'sem_analise' })
+  }
+
+  /** Arquivar: o card sai da fila e mantém o histórico e as ocorrências. */
+  async archive(user: Owner, cardId: number) {
+    const card = await Card.ownedBy(user).where('cards.id', cardId).firstOrFail()
+    if (!card.archivedAt) {
+      card.archivedAt = DateTime.fromJSDate(this.clock.now())
+      await card.save()
+    }
+    return card
+  }
+
+  private lockCard(user: Owner, cardId: number, trx: TransactionClientContract) {
+    return Card.ownedBy(user, { client: trx }).where('cards.id', cardId).forUpdate().firstOrFail()
+  }
+
+  /** Card sem ocorrência: sem revisão é apagado; com revisão é arquivado. */
+  private async cleanup(card: Card, trx: TransactionClientContract): Promise<UnmarkResult['card']> {
+    const left = await Occurrence.query({ client: trx }).where('card_id', card.id).first()
+    if (left) return 'kept'
+
+    const reviewed =
+      card.reps > 0 || (await Attempt.query({ client: trx }).where('card_id', card.id).first())
+    if (!reviewed) {
+      await card.delete()
+      return 'deleted'
+    }
+
+    card.archivedAt = DateTime.fromJSDate(this.clock.now())
+    await card.save()
+    return 'archived'
+  }
+}

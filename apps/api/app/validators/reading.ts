@@ -34,4 +34,16 @@ export const progressValidator = vine.create({
 /** POST /cards/:id/reveal: pedir a leitura ou a tradução. */
 export const revealValidator = vine.create({
   what: vine.enum(['reading', 'translation'] as const),
+  // a marca de onde veio o pedido: a leitura escolhida e a explicação daquele texto
+  occurrenceId: vine.number().withoutDecimals().positive().optional(),
+})
+
+/** PUT /occurrences/:id/sense: o usuário escolhe o sentido. */
+export const chooseSenseValidator = vine.create({
+  senseId: vine.number().withoutDecimals().positive(),
+})
+
+/** GET /decks?language= */
+export const listDecksValidator = vine.create({
+  language: vine.enum(LANGUAGE_CODES),
 })

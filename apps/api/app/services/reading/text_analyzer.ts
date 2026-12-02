@@ -22,13 +22,20 @@ export type { AnalyzedToken }
 export interface Analysis {
   tokens: AnalyzedToken[]
   wordCount: number
-  /** % das palavras do texto (contando repetições) com card no degrau ≥ 3. */
+  /**
+   * Cobertura aproximada: % das palavras do texto (contando repetições)
+   * cuja palavra tem algum card ativo no degrau ≥ 3. É aproximada porque o
+   * domínio é do sentido, e uma palavra sem marca não diz em que sentido
+   * foi usada.
+   */
   coverage: number
 }
 
-/** Como a palavra aparece no leitor, pelo card do usuário. */
+/**
+ * Como uma marca aparece no leitor, pelo card do sentido. Não há
+ * "dominada" por palavra: o domínio é do sentido, no histórico do card.
+ */
 export function wordState(card: { step: number; lapses: number }): WordState {
-  if (card.step >= 5) return 'dom'
   if (card.lapses >= 2) return 'trava'
   if (card.step >= 3) return 'alvo'
   return 'user'
@@ -58,31 +65,38 @@ export default class TextAnalyzer {
     const keys = [...new Set(words.map((token) => this.key(adapter, token.text)))]
     const lexemesByKey = await this.lexemesByKey(user, language, keys)
 
+    // O melhor degrau entre os cards ativos de cada palavra (um por sentido)
     const lexemeIds = [...lexemesByKey.values()].flat().map((lexeme) => lexeme.id)
-    const cardByLexeme = new Map<number, Card>()
+    const bestStepByLexeme = new Map<number, number>()
     for (const ids of chunks(lexemeIds)) {
-      const cards = await Card.ownedBy(user).whereIn('lexeme_id', ids)
-      for (const card of cards) cardByLexeme.set(card.lexemeId, card)
+      const cards = await Card.ownedBy(user).whereIn('lexeme_id', ids).whereNull('archived_at')
+      for (const card of cards) {
+        bestStepByLexeme.set(
+          card.lexemeId,
+          Math.max(card.step, bestStepByLexeme.get(card.lexemeId) ?? 0)
+        )
+      }
     }
 
     let known = 0
     const analyzed = tokens.map((token): AnalyzedToken => {
-      if (!token.isWord) return { ...token, lexemeId: null, cardId: null, state: null }
+      if (!token.isWord) return { ...token, lexemeId: null, markId: null, state: null }
 
       const candidates = lexemesByKey.get(this.key(adapter, token.text)) ?? []
       // o lexema que já tem card ganha; depois o compartilhado; depois o do usuário
       const lexeme =
-        candidates.find((candidate) => cardByLexeme.has(candidate.id)) ??
+        candidates.find((candidate) => bestStepByLexeme.has(candidate.id)) ??
         candidates.find((candidate) => candidate.ownerUserId === null) ??
         candidates[0]
-      const card = lexeme ? cardByLexeme.get(lexeme.id) : undefined
-      if (card && card.step >= 3) known++
+      const bestStep = lexeme ? bestStepByLexeme.get(lexeme.id) : undefined
+      if (bestStep !== undefined && bestStep >= 3) known++
 
+      // a marca deste texto (com a cor do card do sentido) entra no ReadingService
       return {
         ...token,
         lexemeId: lexeme?.id ?? null,
-        cardId: card?.id ?? null,
-        state: card ? wordState(card) : null,
+        markId: null,
+        state: bestStep === undefined ? null : 'estudada',
       }
     })
 

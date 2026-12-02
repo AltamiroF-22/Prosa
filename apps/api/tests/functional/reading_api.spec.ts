@@ -432,7 +432,7 @@ test.group('Fontes e leitor', (group) => {
     const biaSource = await paste(client, bia, 'en', body)
     const biaView = data(await client.get(`/texts/${biaSource.textId}`).loginAs(bia))
     assert.lengthOf(biaView.marks, 0)
-    assert.isTrue(biaView.tokens.every((t: any) => t.cardId === null))
+    assert.isTrue(biaView.tokens.every((t: any) => t.markId === null && t.state === null))
   })
 })
 

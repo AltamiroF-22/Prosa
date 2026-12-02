@@ -5,8 +5,14 @@ import type { BelongsTo, HasMany } from '@adonisjs/lucid/types/relations'
 import type { LanguageCode, Step } from '@prosa/shared'
 import { ownedByUser } from '#models/mixins/owned_by_user'
 import Lexeme from '#models/lexeme'
+import Sense from '#models/sense'
 import Attempt from '#models/attempt'
+import Occurrence from '#models/occurrence'
 
+/**
+ * Card de uma palavra NUM SENTIDO. `senseId` nulo = "sentido a definir";
+ * `archivedAt` preenchido = saiu da fila, mas mantém o histórico.
+ */
 export default class Card extends compose(CardSchema, ownedByUser) {
   declare language: LanguageCode
   declare step: Step
@@ -14,6 +20,16 @@ export default class Card extends compose(CardSchema, ownedByUser) {
   @belongsTo(() => Lexeme)
   declare lexeme: BelongsTo<typeof Lexeme>
 
+  @belongsTo(() => Sense)
+  declare sense: BelongsTo<typeof Sense>
+
   @hasMany(() => Attempt)
   declare attempts: HasMany<typeof Attempt>
+
+  @hasMany(() => Occurrence)
+  declare occurrences: HasMany<typeof Occurrence>
+
+  get archived() {
+    return this.archivedAt !== null
+  }
 }

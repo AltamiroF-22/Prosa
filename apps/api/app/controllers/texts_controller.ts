@@ -34,7 +34,9 @@ export default class TextsController {
 
   /** POST /cards/:id/reveal: ajuda sob pedido, contada no card. */
   async reveal({ auth, params, request, serialize }: HttpContext) {
-    const { what } = await request.validateUsing(revealValidator)
-    return serialize(await this.reading.reveal(auth.getUserOrFail(), Number(params.id), what))
+    const { what, occurrenceId } = await request.validateUsing(revealValidator)
+    return serialize(
+      await this.reading.reveal(auth.getUserOrFail(), Number(params.id), what, occurrenceId)
+    )
   }
 }

@@ -19,6 +19,7 @@ export interface ApiDefinition {
     store: typeof routes['cards.store']
     answer: typeof routes['cards.answer']
     reveal: typeof routes['cards.reveal']
+    archive: typeof routes['cards.archive']
   }
   sources: {
     index: typeof routes['sources.index']
@@ -28,6 +29,16 @@ export interface ApiDefinition {
     show: typeof routes['texts.show']
     mark: typeof routes['texts.mark']
     progress: typeof routes['texts.progress']
+  }
+  occurrences: {
+    show: typeof routes['occurrences.show']
+    destroy: typeof routes['occurrences.destroy']
+    senses: typeof routes['occurrences.senses']
+    sense: typeof routes['occurrences.sense']
+    suggestion: typeof routes['occurrences.suggestion']
+  }
+  decks: {
+    index: typeof routes['decks.index']
   }
   audio: {
     show: typeof routes['audio.show']

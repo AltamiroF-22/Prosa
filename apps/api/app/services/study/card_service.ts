@@ -2,10 +2,12 @@ import { inject } from '@adonisjs/core'
 import db from '@adonisjs/lucid/services/db'
 import { errors } from '@vinejs/vine'
 import { DateTime } from 'luxon'
-import type { ReviewAnswer } from '@prosa/shared'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+import type { LanguageCode, ReviewAnswer } from '@prosa/shared'
 import Card from '#models/card'
 import Attempt from '#models/attempt'
 import Lexeme from '#models/lexeme'
+import Sense from '#models/sense'
 import type { Owner } from '#models/mixins/owned_by_user'
 import Clock from '#services/clock'
 import { newCardState, review } from '#services/review/review_engine'
@@ -13,6 +15,8 @@ import { applyCardState, toCardState } from '#services/study/card_state'
 
 export interface CreateCardData {
   lexemeId: number
+  /** O sentido do card; sem ele, o card é "sentido a definir". */
+  senseId?: number | null
   example?: string | null
 }
 
@@ -36,30 +40,74 @@ function invalid(field: string, rule: string, message: string) {
 export default class CardService {
   constructor(private clock: Clock) {}
 
-  async create(user: Owner, { lexemeId, example }: CreateCardData): Promise<Card> {
-    // Lexema de outro usuário é como se não existisse
+  /**
+   * Um card por (usuário, sentido), e no máximo um "a definir" por palavra.
+   * Lexema ou sentido de outro usuário é como se não existisse.
+   */
+  async create(user: Owner, { lexemeId, senseId, example }: CreateCardData): Promise<Card> {
     const lexeme = await Lexeme.visibleTo(user).where('lexemes.id', lexemeId).first()
     if (!lexeme) {
       throw invalid('lexemeId', 'exists', 'Palavra não encontrada no dicionário')
     }
 
-    const existing = await Card.ownedBy(user).where('lexeme_id', lexeme.id).first()
-    if (existing) {
-      throw invalid('lexemeId', 'unique', 'Você já tem um card desta palavra')
+    if (senseId) {
+      const sense = await Sense.visibleTo(user)
+        .where('senses.id', senseId)
+        .where('senses.lexeme_id', lexeme.id)
+        .first()
+      if (!sense) throw invalid('senseId', 'exists', 'Sentido não encontrado nesta palavra')
+      if (await Card.ownedBy(user).where('sense_id', sense.id).first()) {
+        throw invalid('senseId', 'unique', 'Você já tem um card deste sentido')
+      }
+    } else if (await this.undefinedCard(user, lexeme.id)) {
+      throw invalid(
+        'lexemeId',
+        'unique',
+        'Você já tem um card desta palavra com o sentido a definir'
+      )
     }
 
+    const card = await this.build(user, {
+      lexemeId: lexeme.id,
+      language: lexeme.language,
+      senseId: senseId ?? null,
+      example: example ?? null,
+    })
+    return this.find(user, card.id)
+  }
+
+  /** O card "sentido a definir" do usuário para a palavra, se existe. */
+  undefinedCard(user: Owner, lexemeId: number, trx?: TransactionClientContract) {
+    return Card.ownedBy(user, { client: trx })
+      .where('lexeme_id', lexemeId)
+      .whereNull('sense_id')
+      .first()
+  }
+
+  /** Grava um card novo, sem conferir nada: quem chama já conferiu. */
+  async build(
+    user: Owner,
+    data: {
+      lexemeId: number
+      language: LanguageCode
+      senseId: number | null
+      example: string | null
+    },
+    trx?: TransactionClientContract
+  ) {
     const now = this.clock.now()
     const card = new Card()
+    if (trx) card.useTransaction(trx)
     card.userId = user.id
-    card.lexemeId = lexeme.id
-    card.language = lexeme.language
-    card.example = example ?? null
+    card.lexemeId = data.lexemeId
+    card.senseId = data.senseId
+    card.language = data.language
+    card.example = data.example
     card.helpReveals = 0
     applyCardState(card, newCardState(now))
     card.createdAt = DateTime.fromJSDate(now)
     await card.save()
-
-    return this.find(user, card.id)
+    return card
   }
 
   /** Card do usuário, com o lexema, as leituras e os significados. */

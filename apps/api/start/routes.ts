@@ -60,6 +60,35 @@ router
       .patch('texts/:id/progress', [controllers.Texts, 'progress'])
       .where('id', router.matchers.number())
       .as('texts.progress')
+
+    // Marcas: o painel, desmarcar, o sentido e a sugestão da IA
+    router
+      .get('occurrences/:id', [controllers.Occurrences, 'show'])
+      .where('id', router.matchers.number())
+      .as('occurrences.show')
+    router
+      .delete('occurrences/:id', [controllers.Occurrences, 'destroy'])
+      .where('id', router.matchers.number())
+      .as('occurrences.destroy')
+    router
+      .get('occurrences/:id/senses', [controllers.Occurrences, 'senses'])
+      .where('id', router.matchers.number())
+      .as('occurrences.senses')
+    router
+      .put('occurrences/:id/sense', [controllers.Occurrences, 'chooseSense'])
+      .where('id', router.matchers.number())
+      .as('occurrences.sense')
+    router
+      .post('occurrences/:id/suggestion', [controllers.Occurrences, 'acceptSuggestion'])
+      .where('id', router.matchers.number())
+      .as('occurrences.suggestion')
+
+    // Baralhos
+    router.get('decks', [controllers.Decks, 'index']).as('decks.index')
+    router
+      .post('cards/:id/archive', [controllers.Cards, 'archive'])
+      .where('id', router.matchers.number())
+      .as('cards.archive')
   })
   .use(middleware.auth())
 

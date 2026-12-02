@@ -19,6 +19,13 @@ export type ScannedRoutes = {
     'texts.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'texts.mark': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'texts.progress': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'occurrences.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'occurrences.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'occurrences.senses': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'occurrences.sense': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'occurrences.suggestion': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'decks.index': { paramsTuple?: []; params?: {} }
+    'cards.archive': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'audio.show': { paramsTuple?: []; params?: {} }
     'audio.settings': { paramsTuple?: []; params?: {} }
     'audio.keys.save': { paramsTuple: [ParamValue]; params: {'provider': ParamValue} }
@@ -31,6 +38,9 @@ export type ScannedRoutes = {
     'queue': { paramsTuple?: []; params?: {} }
     'sources.index': { paramsTuple?: []; params?: {} }
     'texts.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'occurrences.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'occurrences.senses': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'decks.index': { paramsTuple?: []; params?: {} }
     'audio.show': { paramsTuple?: []; params?: {} }
     'audio.settings': { paramsTuple?: []; params?: {} }
   }
@@ -41,6 +51,9 @@ export type ScannedRoutes = {
     'queue': { paramsTuple?: []; params?: {} }
     'sources.index': { paramsTuple?: []; params?: {} }
     'texts.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'occurrences.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'occurrences.senses': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'decks.index': { paramsTuple?: []; params?: {} }
     'audio.show': { paramsTuple?: []; params?: {} }
     'audio.settings': { paramsTuple?: []; params?: {} }
   }
@@ -53,15 +66,19 @@ export type ScannedRoutes = {
     'cards.reveal': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'sources.store': { paramsTuple?: []; params?: {} }
     'texts.mark': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'occurrences.suggestion': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'cards.archive': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
   }
   PATCH: {
     'texts.progress': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
   }
-  PUT: {
-    'audio.keys.save': { paramsTuple: [ParamValue]; params: {'provider': ParamValue} }
-  }
   DELETE: {
+    'occurrences.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'audio.keys.delete': { paramsTuple: [ParamValue]; params: {'provider': ParamValue} }
+  }
+  PUT: {
+    'occurrences.sense': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'audio.keys.save': { paramsTuple: [ParamValue]; params: {'provider': ParamValue} }
   }
 }
 declare module '@adonisjs/core/types/http' {

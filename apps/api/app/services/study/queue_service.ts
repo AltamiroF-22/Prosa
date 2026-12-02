@@ -52,6 +52,8 @@ export default class QueueService {
     const cards = () =>
       Card.ownedBy(user)
         .where('cards.language', language)
+        // card arquivado sai da fila (o histórico fica)
+        .whereNull('cards.archived_at')
         .preload('lexeme', (lexeme) =>
           lexeme
             .preload('readings', (readings) => readings.orderBy('is_primary', 'desc').orderBy('id'))

@@ -1,7 +1,6 @@
 import { inject } from '@adonisjs/core'
 import db from '@adonisjs/lucid/services/db'
 import { errors } from '@vinejs/vine'
-import { DateTime } from 'luxon'
 import {
   getLanguageAdapter,
   sentenceAround,
@@ -10,21 +9,29 @@ import {
   type LexemeKind,
   type MarkView,
   type RevealResult,
+  type SenseChoice,
   type TextView,
 } from '@prosa/shared'
 import Card from '#models/card'
 import Lexeme from '#models/lexeme'
 import Occurrence from '#models/occurrence'
+import Sense from '#models/sense'
 import Text from '#models/text'
 import type { Owner } from '#models/mixins/owned_by_user'
-import Clock from '#services/clock'
-import CardService from '#services/study/card_service'
+import OccurrenceService from '#services/reading/occurrence_service'
+import {
+  explanationTexts,
+  inLanguage,
+  notInLanguage,
+  senseTexts,
+  senseView,
+} from '#services/reading/sense_view'
 import TextAnalyzer, { wordState } from '#services/reading/text_analyzer'
 
 /** Trecho mais longo que dá para marcar de uma vez, em caracteres. */
 const MAX_MARK_CHARS = 300
 
-// Os formatos de resposta (TextView, MarkView, RevealResult) ficam em
+// Os formatos de resposta (TextView, MarkView, RevealResult…) ficam em
 // @prosa/shared, para a API e o front usarem os mesmos tipos. No MarkView,
 // a leitura e as traduções NÃO vêm: só pelo reveal, que é contado.
 
@@ -33,16 +40,15 @@ function invalid(field: string, rule: string, message: string) {
 }
 
 /**
- * O leitor: abrir um texto, marcar palavras e trechos, pedir ajuda e
- * registrar até onde se leu. Tudo parte de Model.ownedBy(user): texto de
- * outro usuário não é achado (404).
+ * O leitor: abrir um texto, marcar e desmarcar, escolher o sentido, pedir
+ * ajuda e registrar até onde se leu. Tudo parte de Model.ownedBy(user):
+ * texto de outro usuário não é achado (404).
  */
 @inject()
 export default class ReadingService {
   constructor(
-    private clock: Clock,
     private analyzer: TextAnalyzer,
-    private cards: CardService
+    private occurrences: OccurrenceService
   ) {}
 
   private findText(user: Owner, textId: number) {
@@ -65,6 +71,17 @@ export default class ReadingService {
       .preload('card', (card) => card.preload('lexeme'))
       .orderBy('char_start')
 
+    // A cor de uma palavra marcada vem do card do sentido marcado AQUI
+    const wordMarks = new Map(
+      occurrences
+        .filter((occurrence) => occurrence.card.lexeme.kind !== 'phrase')
+        .map((occurrence) => [`${occurrence.charStart}:${occurrence.charEnd}`, occurrence])
+    )
+    const tokens = analysis.tokens.map((token) => {
+      const mark = wordMarks.get(`${token.start}:${token.end}`)
+      return mark ? { ...token, markId: mark.id, state: wordState(mark.card) } : token
+    })
+
     return {
       text: {
         id: text.id,
@@ -79,7 +96,7 @@ export default class ReadingService {
         progress: text.progress,
         coverage: text.coverage,
       },
-      tokens: analysis.tokens,
+      tokens,
       marks: occurrences.map((occurrence) => ({
         id: occurrence.id,
         cardId: occurrence.cardId,
@@ -87,6 +104,7 @@ export default class ReadingService {
         end: occurrence.charEnd,
         kind: occurrence.card.lexeme.kind,
         state: wordState(occurrence.card),
+        status: occurrence.status,
       })),
     }
   }
@@ -95,8 +113,8 @@ export default class ReadingService {
    * Marca a palavra ou o trecho que cobre [charStart, charEnd). O termo é
    * recortado do texto original no servidor, ajustado às bordas das
    * palavras. Uma palavra só = lexema do tipo "word"; várias = "phrase".
-   * Se o dicionário não tem o termo, ele vira um lexema do usuário. O card
-   * só é criado se ainda não existe; a ocorrência guarda a frase de origem.
+   * Se o dicionário não tem o termo, ele vira um lexema do usuário. Marcar
+   * não chama a IA: a análise do sentido vem depois, pela fila.
    */
   async mark(user: Owner, textId: number, charStart: number, charEnd: number) {
     const text = await this.findText(user, textId)
@@ -128,42 +146,40 @@ export default class ReadingService {
       (await this.createOwnLexeme(user, text.language, term, kind))
 
     const sentence = sentenceAround(adapter, text.body, start, end)
+    const { created, occurrence } = await this.occurrences.create(user, text, lexeme, {
+      start,
+      end,
+      sentence: sentence.text,
+    })
 
-    let card = await Card.ownedBy(user).where('lexeme_id', lexeme.id).first()
-    if (!card) {
-      card = await this.cards.create(user, { lexemeId: lexeme.id, example: sentence.text })
-    } else if (card.example === null) {
-      card.example = sentence.text
-      await card.save()
-    }
-
-    let occurrence = await Occurrence.ownedBy(user)
-      .where({ text_id: text.id, card_id: card.id, char_start: start, char_end: end })
-      .first()
-    const created = occurrence === null
-    if (!occurrence) {
-      occurrence = await Occurrence.create({
-        userId: user.id,
-        cardId: card.id,
-        textId: text.id,
-        language: text.language,
-        sentence: sentence.text,
-        charStart: start,
-        charEnd: end,
-        createdAt: DateTime.fromJSDate(this.clock.now()),
-      })
-    }
-
-    return { created, mark: await this.markView(user, occurrence) }
+    return { created, mark: await this.markView(user, occurrence.id) }
   }
 
   /** O painel de uma marca, sem a ajuda escondida. */
-  async markView(user: Owner, occurrence: Occurrence): Promise<MarkView> {
+  async markView(user: Owner, occurrenceId: number): Promise<MarkView> {
+    const occurrence = await Occurrence.ownedBy(user)
+      .where('occurrences.id', occurrenceId)
+      .preload('text')
+      .firstOrFail()
     const card = await Card.ownedBy(user)
       .where('cards.id', occurrence.cardId)
       .preload('lexeme', (lexeme) => lexeme.preload('readings').preload('glosses'))
       .firstOrFail()
     const lexeme = card.lexeme
+    const sense = occurrence.senseId
+      ? await Sense.visibleTo(user).where('senses.id', occurrence.senseId).first()
+      : null
+
+    const explanations = explanationTexts(occurrence)
+    const analyzed = occurrence.status === 'resolvida' && occurrence.senseChosenBy !== null
+    const suggestion =
+      occurrence.suggestedStart !== null && occurrence.suggestedEnd !== null
+        ? {
+            start: occurrence.suggestedStart,
+            end: occurrence.suggestedEnd,
+            text: occurrence.text.body.slice(occurrence.suggestedStart, occurrence.suggestedEnd),
+          }
+        : null
 
     return {
       occurrence: {
@@ -171,8 +187,26 @@ export default class ReadingService {
         start: occurrence.charStart,
         end: occurrence.charEnd,
         sentence: occurrence.sentence,
+        status: occurrence.status,
+        senseChosenBy: occurrence.senseChosenBy,
       },
-      card: { id: card.id, step: card.step, state: wordState(card), helpReveals: card.helpReveals },
+      sense: sense ? senseView(sense, lexeme.language) : null,
+      analysis:
+        analyzed || occurrence.dictionaryForm
+          ? {
+              dictionaryForm: occurrence.dictionaryForm,
+              register: occurrence.register,
+              explanation: inLanguage(explanations, lexeme.language),
+              suggestion,
+            }
+          : null,
+      card: {
+        id: card.id,
+        step: card.step,
+        state: wordState(card),
+        helpReveals: card.helpReveals,
+        archived: card.archived,
+      },
       lexeme: {
         id: lexeme.id,
         term: lexeme.term,
@@ -182,17 +216,77 @@ export default class ReadingService {
         definitions: lexeme.glosses
           .filter((gloss) => gloss.lang === (lexeme.language as string))
           .map((gloss) => gloss.definition),
-        hasReading: lexeme.readings.length > 0,
-        hasTranslation: lexeme.glosses.some((gloss) => gloss.lang !== (lexeme.language as string)),
+        hasReading: Boolean(occurrence.reading || sense?.reading) || lexeme.readings.length > 0,
+        hasTranslation: sense
+          ? notInLanguage(senseTexts(sense), lexeme.language).length > 0 ||
+            notInLanguage(explanations, lexeme.language).length > 0
+          : lexeme.glosses.some((gloss) => gloss.lang !== (lexeme.language as string)),
       },
     }
   }
 
   /**
+   * Os sentidos possíveis da palavra marcada ("não é esse"): os do
+   * dicionário e os criados para este usuário. Quando a lista traz
+   * tradução (mandarim), abrir conta como um pedido de ajuda no card.
+   */
+  async senses(user: Owner, occurrenceId: number): Promise<SenseChoice[]> {
+    const occurrence = await this.occurrences.find(user, occurrenceId)
+    const card = await Card.ownedBy(user)
+      .where('cards.id', occurrence.cardId)
+      .preload('lexeme')
+      .firstOrFail()
+    const language = card.lexeme.language
+
+    const senses = await Sense.visibleTo(user)
+      .where('senses.lexeme_id', card.lexemeId)
+      .orderByRaw('senses.owner_user_id is null desc')
+      .orderBy('position')
+      .orderBy('id')
+
+    const choices = senses.map((sense) => ({
+      ...senseView(sense, language),
+      reading: sense.reading,
+      translation: notInLanguage(senseTexts(sense), language)[0]?.text ?? null,
+      current: sense.id === occurrence.senseId,
+    }))
+
+    if (choices.some((choice) => choice.translation)) {
+      await db.from('cards').where('id', card.id).increment('help_reveals', 1)
+    }
+    return choices
+  }
+
+  /** Aceitar o trecho maior sugerido pela IA: marca o trecho e desmarca o antigo. */
+  async acceptSuggestion(user: Owner, occurrenceId: number) {
+    const occurrence = await this.occurrences.find(user, occurrenceId)
+    if (occurrence.suggestedStart === null || occurrence.suggestedEnd === null) {
+      throw invalid('occurrence', 'suggestion', 'Esta marca não tem trecho sugerido')
+    }
+    const result = await this.mark(
+      user,
+      occurrence.textId,
+      occurrence.suggestedStart,
+      occurrence.suggestedEnd
+    )
+    if (result.mark.occurrence.id !== occurrence.id) {
+      await this.occurrences.unmark(user, occurrence.id)
+    }
+    return result
+  }
+
+  /**
    * Ajuda sob pedido: devolve a leitura ou as traduções do card e soma um
    * em help_reveals. É o único caminho pelo qual a ajuda chega ao leitor.
+   * Com a ocorrência, a leitura é a escolhida naquele texto e a tradução
+   * inclui a explicação em contexto.
    */
-  async reveal(user: Owner, cardId: number, what: HelpKind): Promise<RevealResult> {
+  async reveal(
+    user: Owner,
+    cardId: number,
+    what: HelpKind,
+    occurrenceId?: number
+  ): Promise<RevealResult> {
     const card = await Card.ownedBy(user)
       .where('cards.id', cardId)
       .preload('lexeme', (lexeme) =>
@@ -201,26 +295,46 @@ export default class ReadingService {
           .preload('glosses', (glosses) => glosses.orderBy('id'))
       )
       .firstOrFail()
+    const occurrence = occurrenceId
+      ? await Occurrence.ownedBy(user)
+          .where('occurrences.id', occurrenceId)
+          .where('card_id', card.id)
+          .firstOrFail()
+      : null
+    const senseId = occurrence?.senseId ?? card.senseId
+    const sense = senseId ? await Sense.visibleTo(user).where('senses.id', senseId).first() : null
 
     await db.from('cards').where('id', card.id).increment('help_reveals', 1)
     const lexeme = card.lexeme
+    const chosenReading = occurrence?.reading ?? sense?.reading ?? null
 
     return {
       cardId: card.id,
       helpReveals: card.helpReveals + 1,
       what,
       readings:
-        what === 'reading'
-          ? lexeme.readings.map((reading) => ({
-              reading: reading.reading,
-              isPrimary: reading.isPrimary,
-            }))
-          : [],
+        what !== 'reading'
+          ? []
+          : chosenReading
+            ? [{ reading: chosenReading, isPrimary: true }]
+            : lexeme.readings.map((reading) => ({
+                reading: reading.reading,
+                isPrimary: reading.isPrimary,
+              })),
       translations:
-        what === 'translation'
-          ? lexeme.glosses
-              .filter((gloss) => gloss.lang !== (lexeme.language as string))
-              .map((gloss) => ({ lang: gloss.lang, definition: gloss.definition }))
+        what !== 'translation'
+          ? []
+          : sense
+            ? notInLanguage(senseTexts(sense), lexeme.language).map((item) => ({
+                lang: item.lang,
+                definition: item.text,
+              }))
+            : lexeme.glosses
+                .filter((gloss) => gloss.lang !== (lexeme.language as string))
+                .map((gloss) => ({ lang: gloss.lang, definition: gloss.definition })),
+      explanations:
+        what === 'translation' && occurrence
+          ? notInLanguage(explanationTexts(occurrence), lexeme.language)
           : [],
     }
   }

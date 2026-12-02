@@ -1,0 +1,82 @@
+import type { DeckCardView, DeckView, LanguageCode } from '@prosa/shared'
+import Deck from '#models/deck'
+import Occurrence from '#models/occurrence'
+import type { Owner } from '#models/mixins/owned_by_user'
+import { wordState } from '#services/reading/text_analyzer'
+import { notInLanguage, senseTexts, senseView } from '#services/reading/sense_view'
+
+/**
+ * A tela Baralhos: um baralho por texto. Os cards entram no baralho pelas
+ * ocorrências marcadas naquele texto; cada card mostra o sentido e as
+ * frases onde apareceu (em qualquer texto).
+ */
+export default class DeckService {
+  async list(user: Owner, language: LanguageCode): Promise<DeckView[]> {
+    const decks = await Deck.ownedBy(user)
+      .where('decks.language', language)
+      .whereNull('decks.archived_at')
+      .orderBy('created_at', 'desc')
+      .orderBy('id', 'desc')
+    if (decks.length === 0) return []
+
+    const inDecks = await Occurrence.ownedBy(user)
+      .whereIn(
+        'text_id',
+        decks.map((deck) => deck.textId)
+      )
+      .select('card_id', 'text_id')
+    const cardIds = [...new Set(inDecks.map((occurrence) => occurrence.cardId))]
+
+    // todas as ocorrências desses cards, inclusive em outros textos
+    const occurrences = await Occurrence.ownedBy(user)
+      .whereIn('card_id', cardIds)
+      .preload('card', (card) => card.preload('lexeme').preload('sense'))
+      .orderBy('created_at')
+      .orderBy('id')
+
+    const cards = new Map<number, DeckCardView>()
+    for (const occurrence of occurrences) {
+      const card = occurrence.card
+      let view = cards.get(card.id)
+      if (!view) {
+        view = {
+          card: {
+            id: card.id,
+            step: card.step,
+            state: wordState(card),
+            archived: card.archived,
+            reps: card.reps,
+          },
+          lexeme: { id: card.lexeme.id, term: card.lexeme.term, kind: card.lexeme.kind },
+          sense: card.sense ? senseView(card.sense, card.language) : null,
+          translation: card.sense
+            ? (notInLanguage(senseTexts(card.sense), card.language)[0]?.text ?? null)
+            : null,
+          occurrences: [],
+        }
+        cards.set(card.id, view)
+      }
+      view.occurrences.push({
+        id: occurrence.id,
+        textId: occurrence.textId,
+        sentence: occurrence.sentence,
+        status: occurrence.status,
+      })
+    }
+
+    return decks.map((deck) => {
+      const ids = new Set(
+        inDecks
+          .filter((occurrence) => occurrence.textId === deck.textId)
+          .map((occurrence) => occurrence.cardId)
+      )
+      return {
+        id: deck.id,
+        textId: deck.textId,
+        name: deck.name,
+        language: deck.language,
+        cards: [...ids].map((id) => cards.get(id)!).filter(Boolean),
+      }
+    })
+  }
+}

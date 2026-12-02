@@ -9,6 +9,7 @@ export const queueValidator = vine.create({
 /** POST /cards: card a partir de uma palavra do dicionário. */
 export const createCardValidator = vine.create({
   lexemeId: vine.number().withoutDecimals().positive(),
+  senseId: vine.number().withoutDecimals().positive().nullable().optional(),
   // Frase de origem; na etapa 2 o exemplo passa a vir das ocorrências
   example: vine.string().trim().maxLength(1000).nullable().optional(),
 })

@@ -10,6 +10,7 @@ export default class CardTransformer extends BaseTransformer<Card> {
       ...this.pick(this.resource, [
         'id',
         'lexemeId',
+        'senseId',
         'language',
         'step',
         'due',
@@ -19,6 +20,7 @@ export default class CardTransformer extends BaseTransformer<Card> {
         'lastReview',
         'helpReveals',
         'example',
+        'archivedAt',
       ]),
       // Cada Item aninhado tem o próprio limite de profundidade (padrão 1,
       // contado da raiz). 3 deixa passar as leituras e os significados do

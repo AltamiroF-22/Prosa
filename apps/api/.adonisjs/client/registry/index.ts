@@ -98,6 +98,48 @@ const routes = {
     tokens: [[0,"texts"],[1,"id"],[0,"progress"]],
     types: placeholder as Registry['texts.progress']['types'],
   },
+  'occurrences.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/occurrences/:id',
+    tokens: [[0,"occurrences"],[1,"id"]],
+    types: placeholder as Registry['occurrences.show']['types'],
+  },
+  'occurrences.destroy': {
+    methods: ["DELETE"],
+    pattern: '/occurrences/:id',
+    tokens: [[0,"occurrences"],[1,"id"]],
+    types: placeholder as Registry['occurrences.destroy']['types'],
+  },
+  'occurrences.senses': {
+    methods: ["GET","HEAD"],
+    pattern: '/occurrences/:id/senses',
+    tokens: [[0,"occurrences"],[1,"id"],[0,"senses"]],
+    types: placeholder as Registry['occurrences.senses']['types'],
+  },
+  'occurrences.sense': {
+    methods: ["PUT"],
+    pattern: '/occurrences/:id/sense',
+    tokens: [[0,"occurrences"],[1,"id"],[0,"sense"]],
+    types: placeholder as Registry['occurrences.sense']['types'],
+  },
+  'occurrences.suggestion': {
+    methods: ["POST"],
+    pattern: '/occurrences/:id/suggestion',
+    tokens: [[0,"occurrences"],[1,"id"],[0,"suggestion"]],
+    types: placeholder as Registry['occurrences.suggestion']['types'],
+  },
+  'decks.index': {
+    methods: ["GET","HEAD"],
+    pattern: '/decks',
+    tokens: [[0,"decks"]],
+    types: placeholder as Registry['decks.index']['types'],
+  },
+  'cards.archive': {
+    methods: ["POST"],
+    pattern: '/cards/:id/archive',
+    tokens: [[0,"cards"],[1,"id"],[0,"archive"]],
+    types: placeholder as Registry['cards.archive']['types'],
+  },
   'audio.show': {
     methods: ["GET","HEAD"],
     pattern: '/audio',

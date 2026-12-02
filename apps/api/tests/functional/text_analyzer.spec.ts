@@ -3,7 +3,7 @@ import testUtils from '@adonisjs/core/services/test_utils'
 import { getLanguageAdapter, type LanguageCode } from '@prosa/shared'
 import Lexeme from '#models/lexeme'
 import Card from '#models/card'
-import TextAnalyzer from '#services/reading/text_analyzer'
+import TextAnalyzer, { wordState } from '#services/reading/text_analyzer'
 import { createUser } from '#tests/helpers'
 
 async function addWords(
@@ -111,7 +111,9 @@ test.group('Leitura: separação com o dicionário', (group) => {
     assert.equal(analysis.wordCount, 5)
   })
 
-  test('cor de cada palavra pelo card: marcada, alvo, travou e dominada', async ({ assert }) => {
+  test('palavra com card de algum sentido: sublinhado neutro, sem "dominada"', async ({
+    assert,
+  }) => {
     const ana = await createUser('ana@prosa.test')
     const lexemes = await addWords('en', ['one', 'two', 'three', 'four', 'five'])
     const card = (term: string, step: number, lapses = 0) =>
@@ -128,13 +130,21 @@ test.group('Leitura: separação com o dicionário', (group) => {
     await card('two', 3)
     await card('three', 2, 2)
     await card('four', 5, 3)
+    // card arquivado não conta: five fica sem nada
+    const archived = await card('five', 4)
+    archived.archivedAt = archived.createdAt
+    await archived.save()
 
     const analysis = await new TextAnalyzer().analyze(ana, 'en', 'one two three four five')
     const states = analysis.tokens.filter((token) => token.isWord).map((token) => token.state)
 
-    assert.deepEqual(states, ['user', 'alvo', 'trava', 'dom', null])
-    // degrau ≥ 3: two e four, 2 de 5 palavras
+    // a cor de verdade (marcada, alvo, travou) vem da marca do texto, no
+    // ReadingService; aqui a palavra só diz que algum sentido tem card
+    assert.deepEqual(states, ['estudada', 'estudada', 'estudada', 'estudada', null])
+    // cobertura aproximada: degrau ≥ 3 em two e four, 2 de 5 palavras
     assert.equal(analysis.coverage, 40)
+    assert.equal(wordState({ step: 5, lapses: 0 }), 'alvo')
+    assert.equal(wordState({ step: 5, lapses: 3 }), 'trava')
   })
 
   test('isolamento: o lexema de A não junta tokens nem colore o texto de B', async ({ assert }) => {

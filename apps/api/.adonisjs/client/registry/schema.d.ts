@@ -203,6 +203,97 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/texts_controller').default['progress']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
+  'occurrences.show': {
+    methods: ["GET","HEAD"]
+    pattern: '/occurrences/:id'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/occurrences_controller').default['show']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/occurrences_controller').default['show']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/occurrences_controller').default['show']>>>
+    }
+  }
+  'occurrences.destroy': {
+    methods: ["DELETE"]
+    pattern: '/occurrences/:id'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/occurrences_controller').default['destroy']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/occurrences_controller').default['destroy']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/occurrences_controller').default['destroy']>>>
+    }
+  }
+  'occurrences.senses': {
+    methods: ["GET","HEAD"]
+    pattern: '/occurrences/:id/senses'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/occurrences_controller').default['senses']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/occurrences_controller').default['senses']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/occurrences_controller').default['senses']>>>
+    }
+  }
+  'occurrences.sense': {
+    methods: ["PUT"]
+    pattern: '/occurrences/:id/sense'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/reading').chooseSenseValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/reading').chooseSenseValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/occurrences_controller').default['chooseSense']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/occurrences_controller').default['chooseSense']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/occurrences_controller').default['chooseSense']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'occurrences.suggestion': {
+    methods: ["POST"]
+    pattern: '/occurrences/:id/suggestion'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/occurrences_controller').default['acceptSuggestion']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/occurrences_controller').default['acceptSuggestion']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/occurrences_controller').default['acceptSuggestion']>>>
+    }
+  }
+  'decks.index': {
+    methods: ["GET","HEAD"]
+    pattern: '/decks'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: ExtractQueryForGet<InferInput<(typeof import('#validators/reading').listDecksValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/decks_controller').default['index']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/decks_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/decks_controller').default['index']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'cards.archive': {
+    methods: ["POST"]
+    pattern: '/cards/:id/archive'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/cards_controller').default['archive']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/cards_controller').default['archive']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/cards_controller').default['archive']>>>
+    }
+  }
   'audio.show': {
     methods: ["GET","HEAD"]
     pattern: '/audio'
