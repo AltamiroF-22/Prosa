@@ -29,7 +29,8 @@ prosa/
     app/services/review/   motor de revisão (código puro: FSRS + degrau)
     app/services/study/    fila do dia, criar e responder cards
     app/services/dictionary/  parsers e importador do dicionário
-    app/services/reading/  fontes, leitor (marcar, ajuda, progresso) e TextAnalyzer
+    app/services/reading/  fontes, leitor (marcar, desmarcar, sentido, ajuda, progresso), baralhos e TextAnalyzer
+    app/services/ai/       IA fora do core: AiProvider, Anthropic, análise de sentidos e a fila dela
     app/services/audio/    áudio gerado (fora do core): TtsProvider, ElevenLabs, cache, BYOK e limites
     app/models/mixins/owned_by_user.ts  o filtro por usuário (ver regra 2)
     providers/language_provider.ts  liga o jieba ao LanguageAdapter do mandarim
@@ -159,10 +160,12 @@ compile o shared antes.
   - **O termo:** o servidor recorta o termo do texto original e ajusta às bordas das palavras.
     Uma palavra vira lexema do tipo `word`; várias viram `phrase`.
   - **O lexema:** vem de `Lexeme.visibleTo`. Se não existir, nasce um lexema do usuário.
-  - **O card:** é criado só se ainda não existe, com `example` igual à frase de origem.
+  - **O card:** a ocorrência entra no card "a definir" da palavra, e a análise do sentido a põe
+    no card do sentido (ver "Leitura por contexto" abaixo).
   - **A ocorrência:** guarda a frase de origem (`sentenceAround`, com `Intl.Segmenter` no locale
     do adapter) e a posição no texto. Marcar o mesmo lugar de novo não duplica.
-  - **Resultado:** a mesma palavra em dois textos dá um card e duas ocorrências.
+  - **Resultado:** o mesmo SENTIDO em dois textos dá um card e duas ocorrências; outro sentido
+    da mesma palavra é outro card.
 - **Ajuda sob pedido.** O painel da marca (`MarkView`) **não traz** a leitura nem a tradução, só
   diz se elas existem.
   - Elas chegam por `POST /cards/:id/reveal` (`reading` ou `translation`), e cada pedido soma 1
@@ -170,15 +173,19 @@ compile o shared antes.
   - A definição no próprio idioma do lexema (inglês explicado em inglês) aparece direto. A
     tradução (zh→en, en→pt) é pedida.
   - O IPA também fica escondido até o pedido.
-- **Cores no texto**, por `wordState` do card:
-  - `dom`: degrau ≥ 5, sem cor;
+- **Cores no texto**, por `wordState` do card do sentido marcado NESTE texto:
   - `trava`: lapses ≥ 2;
   - `alvo`: degrau ≥ 3;
   - `user`: tem card.
 
+  Não existe "dominada" por palavra: o domínio é do sentido, no histórico do card. Uma palavra sem
+  marca neste texto, mas com card (ativo) de algum sentido, ganha o estado `estudada`: só um
+  sublinhado leve e neutro, com a dica "você já estudou um sentido desta palavra".
+
   Nos textos em mandarim, só os caracteres aparecem, sem pinyin sobre o texto.
-- **Cobertura.** É a % das palavras do texto, contando repetições, com card no degrau ≥ 3. É
-  calculada ao salvar e recalculada ao abrir o texto no leitor.
+- **Cobertura aproximada.** É a % das palavras do texto, contando repetições, cuja palavra tem
+  algum card ativo no degrau ≥ 3. É aproximada porque uma palavra sem marca não diz em que
+  sentido foi usada. É calculada ao salvar e recalculada ao abrir o texto no leitor.
 - **Progresso.** `PATCH /texts/:id/progress` registra até onde a pessoa leu, e o valor só aumenta.
 - **Endpoints** (todos com login, filtrados pelo usuário):
   - `GET /sources?language=` e `POST /sources`;
@@ -192,10 +199,69 @@ compile o shared antes.
   - `pages/leitor.vue?texto=ID`: o texto, o painel das marcas da sessão e a barra de leitura.
     Sem `texto`, abre o último lido.
   - `components/ReaderProse.vue`: clique e arraste com pointer events, então funciona com mouse e
-    com toque.
+    com toque. Esc cancela um arrastar no meio; clique numa marca já feita abre o painel dela.
+  - `components/MarkPanelItem.vue`: o painel da marca (sentido, "não é esse", sugestão, ajuda,
+    ouvir, desmarcar). Depois de marcar, um aviso com "Desfazer" fica 6 segundos.
+  - `pages/baralhos.vue`: um baralho por texto, cada card com o sentido e as frases.
   - **Fonte chinesa:** entra por `:lang(zh)` no CSS, com o atributo `lang` igual ao locale do
     adapter.
   - **Voz:** sai do `useAudio` (ver "Áudio" abaixo). A voz do navegador é só o último recurso.
+
+## Leitura por contexto e baralho
+
+A unidade de estudo é a palavra NUM SENTIDO, vista num contexto, nunca a palavra solta. "like"
+(gostar) e "like" (parecido) são dois cards; 行 xíng e 行 háng também.
+
+- **Sentidos** (`senses`).
+  - Do dicionário: `dictionary:import-senses` (entra no `db:dictionary`, idempotente). No
+    mandarim, cada significado de cada leitura do HSK (CC-CEDICT) vira um sentido com `reading`;
+    no inglês, cada sentido do WordNet, com a classe gramatical.
+  - Criado pela IA para um usuário: `owner_user_id` preenchido e `source = 'ia'`, só dele até
+    o admin promover. Quais sentidos alguém enxerga é decidido em `Sense.visibleTo(user)`.
+- **Card.** Um por (usuário, sentido): `sense_id` nulo é "sentido a definir", no máximo um por
+  palavra. `archived_at`: saiu da fila (`QueueService` ignora) e mantém o histórico.
+- **Ocorrência.** `status`: `analisando`, `resolvida` ou `sem_analise`. `sense_chosen_by`:
+  `ia` ou `usuario`. **A escolha do usuário sempre vence**: a IA nunca troca um sentido que ele
+  escolheu. Quando o usuário troca o sentido da IA, a explicação e a leitura daquele sentido saem.
+- **Regras do card** (`OccurrenceService`):
+  - marcar é instantâneo e não chama a IA: nasce `analisando` (ou `sem_analise`, sem IA) no
+    card "a definir";
+  - pôr no sentido: se o card "a definir" só tem esta ocorrência, ele mesmo vira o card do sentido
+    (o histórico fica); senão a ocorrência muda para o card do sentido, criado ou desarquivado;
+  - card que fica sem ocorrência: sem revisão é apagado; com revisão é arquivado.
+- **A IA por baixo** (`app/services/ai`, fora do core; o motor não sabe que ela existe).
+  - `AiProvider` (JSON por saída estruturada) e `AnthropicProvider`: SDK oficial, chave
+    `ANTHROPIC_API_KEY` do `.env`, modelo `AI_MODEL` (`claude-sonnet-5-5`), effort
+    `AI_EFFORT` (`medium`), fallback do servidor (`fallbacks: "default"`) ligado.
+  - `output_config.format` com json_schema; **nunca tool_choice forçado** (dá 400 nos modelos
+    atuais). A resposta é validada com VineJS.
+  - `SenseAnalysisService` junta as marcas `analisando` de um texto em UMA chamada por lote:
+    parágrafo, frase, trecho, sentidos candidatos (até 40) e leituras do dicionário.
+  - O servidor confere o que a IA não decide (`sense_analysis.ts`, puro): trecho idêntico ao
+    texto, `sense_id` da lista da marca, leitura do dicionário (e a do sentido, quando ele tem),
+    trecho sugerido existente e cobrindo a marca. Falhou: tenta mais uma vez; depois
+    `sem_analise`.
+  - Sem chave, sem crédito, com erro ou no limite de gasto: nada trava, a marca fica
+    `sem_analise` e o usuário escolhe à mão.
+  - O trecho maior sugerido nunca é aplicado sem o usuário aceitar.
+- **A fila da análise** (`AnalysisQueue`). Sem Redis nem pacote: a tabela `occurrences` é a
+  fila, e o agendador roda dentro do processo da API (espera 1,5 s para juntar as marcas do mesmo
+  texto, um texto por vez). `providers/analysis_provider.ts` retoma o que ficou `analisando`
+  quando a API sobe. Nos testes a fila fica desligada.
+- **Gasto da IA.** `ai_calls` registra cada chamada (usuário, modelo, tokens, custo, status),
+  inclusive as que falharam. Limites em dólar no `.env`: `AI_USER_DAILY_USD` (0,5, dia de
+  estudo) e `AI_MONTHLY_USD` (10, o app inteiro). Uma análise de uma marca custou ~US$ 0,006.
+- **Ajuda.** O painel mostra direto só o que está no idioma do texto (definição e explicação em
+  inglês num texto em inglês). Tradução, explicação em português e a leitura escolhida vêm pelo
+  reveal (com `occurrenceId`), contado. No mandarim, abrir "não é esse" também conta.
+- **Endpoints** (todos com login):
+  - `GET` e `DELETE /occurrences/:id` (painel; desmarcar e "Desfazer");
+  - `GET /occurrences/:id/senses` e `PUT /occurrences/:id/sense` (`senseId`);
+  - `POST /occurrences/:id/suggestion` (aceitar o trecho maior);
+  - `GET /decks?language=` e `POST /cards/:id/archive`.
+- **Testes.** `FakeAiProvider` (`tests/fakes`) com `app.container.swap(Ai, () => Ai.with(...))`;
+  nenhum teste chama a Anthropic. O `.env.test` deixa `ANTHROPIC_API_KEY` e
+  `ELEVENLABS_API_KEY` vazias. Há um teste sem trocar classes do container.
 
 ## Áudio
 
@@ -284,8 +350,8 @@ segundo provedor entrar.
     `ON CONFLICT` vai à mão;
   - as leituras dos lexemas importados são substituídas;
   - os significados de uma importação só substituem os da mesma `source`.
-- **Mandarim** (`dictionary:import-zh`): o arquivo é `data/zh/hsk`, com o HSK 3.0 níveis 1 a 3
-  (`--max-level` muda), que dá 2.209 palavras.
+- **Mandarim** (`dictionary:import-zh`): o arquivo é `data/zh/hsk`, com o HSK 3.0 inteiro, níveis
+  1 a 7–9 (`--max-level` muda), que dá 10.969 palavras.
   - Pinyin, nível e frequência vêm do arquivo; os significados em inglês vêm do CC-CEDICT.
   - Não viram leitura as formas que só dizem "variant of…" nem as de nome próprio, com pinyin
     maiúsculo. Assim 了 fica com `le` e `liǎo`.
@@ -351,6 +417,12 @@ parser) ficam em `tests/unit` e os que usam banco ou HTTP em `tests/functional`.
 carga usam os arquivos reais de `data/`.
 
 Mais cuidados nos testes:
+- O pre-commit hook roda o lint na árvore de trabalho inteira, não só no que está no stage:
+  para commitar uma parte, o resto também precisa passar no lint (ou vai para um `git stash`).
+- Num `alterTable`, o knex não preenche o nome da coluna num `check` (`??`): escreva o
+  `ALTER TABLE … ADD CONSTRAINT … CHECK` à mão.
+- O pnpm só instala versões publicadas há mais de 1 dia (`minimumReleaseAge`). Não acrescente
+  exceção em `pnpm-workspace.yaml`: escolha uma versão mais antiga.
 - `testUtils.db().truncate()` limpa na **saída** do teste: ele devolve a função de limpeza.
   Num `group.setup`, devolva essa função, ou os dados vazam para o arquivo seguinte.
 - O teste de tela do front (`apps/web/test/nuxt/reading_flow.spec.ts`) troca o `useReadingApi`
@@ -386,13 +458,17 @@ Mais cuidados nos testes:
   - cobertura e progresso;
   - o jieba no servidor e as definições do WordNet;
   - as telas Fontes e Leitor.
-- **Etapa 3**: o prompt da etapa de áudio diz que está pronta, mas ela **não está neste
-  repositório**: as telas Revisão e Sessão continuam vazias. Confira de onde ela vem antes de
-  seguir.
+- **Etapa 3**: ainda não feita (as telas Revisão e Sessão continuam vazias). A etapa de leitura
+  por contexto foi pedida antes dela.
 - **Etapa de áudio**, concluída menos a escolha das vozes. Entregou:
   - o áudio gerado no servidor (ElevenLabs), com cache por usuário em disco ou bucket;
   - a chave do próprio usuário (BYOK) e a tela Configurações;
   - os limites de gasto e o registro de cada geração;
   - o `useAudio` no lugar do `useSpeech`, com a opção lenta.
+- **Leitura por contexto e baralho** (pedida antes da etapa 3), concluída. Entregou:
+  - os sentidos do dicionário e a palavra num sentido como unidade de estudo;
+  - a análise do sentido pelo Claude, em lote, conferida pelo servidor;
+  - desmarcar, desfazer, arquivar, "não é esse" e a escolha manual;
+  - a tela Baralhos.
 - **Próxima (etapa 4)**: ainda não definida aqui. Sem o `docs/plano.md`, ela vem do prompt
   de cada etapa.
