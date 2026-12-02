@@ -7,6 +7,51 @@
 import { BaseModel, column } from '@adonisjs/lucid/orm'
 import { DateTime } from 'luxon'
 
+export class AiCallSchema extends BaseModel {
+  static $columns = [
+    'costUsd',
+    'createdAt',
+    'id',
+    'inputTokens',
+    'items',
+    'language',
+    'model',
+    'outputTokens',
+    'provider',
+    'purpose',
+    'status',
+    'textId',
+    'userId',
+  ] as const
+  $columns = AiCallSchema.$columns
+  @column()
+  declare costUsd: string
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare inputTokens: number
+  @column()
+  declare items: number
+  @column()
+  declare language: string
+  @column()
+  declare model: string
+  @column()
+  declare outputTokens: number
+  @column()
+  declare provider: string
+  @column()
+  declare purpose: string
+  @column()
+  declare status: string
+  @column()
+  declare textId: number | null
+  @column()
+  declare userId: number
+}
+
 export class AttemptSchema extends BaseModel {
   static $columns = [
     'answer',
@@ -171,6 +216,7 @@ export class AuthAccessTokenSchema extends BaseModel {
 
 export class CardSchema extends BaseModel {
   static $columns = [
+    'archivedAt',
     'createdAt',
     'difficulty',
     'due',
@@ -185,6 +231,7 @@ export class CardSchema extends BaseModel {
     'reps',
     'scheduleStatus',
     'scheduledDays',
+    'senseId',
     'stability',
     'stabilityFast',
     'state',
@@ -193,6 +240,8 @@ export class CardSchema extends BaseModel {
     'userId',
   ] as const
   $columns = CardSchema.$columns
+  @column.dateTime()
+  declare archivedAt: DateTime | null
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
   @column()
@@ -221,6 +270,8 @@ export class CardSchema extends BaseModel {
   declare scheduleStatus: string
   @column()
   declare scheduledDays: number
+  @column()
+  declare senseId: number | null
   @column()
   declare stability: number
   @column()
@@ -377,17 +428,30 @@ export class LexemeSchema extends BaseModel {
 
 export class OccurrenceSchema extends BaseModel {
   static $columns = [
+    'analysisAttempts',
     'cardId',
     'charEnd',
     'charStart',
     'createdAt',
+    'dictionaryForm',
+    'explanationEn',
+    'explanationPt',
     'id',
     'language',
+    'reading',
+    'register',
+    'senseChosenBy',
+    'senseId',
     'sentence',
+    'status',
+    'suggestedEnd',
+    'suggestedStart',
     'textId',
     'userId',
   ] as const
   $columns = OccurrenceSchema.$columns
+  @column()
+  declare analysisAttempts: number
   @column()
   declare cardId: number
   @column()
@@ -396,12 +460,32 @@ export class OccurrenceSchema extends BaseModel {
   declare charStart: number
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
+  @column()
+  declare dictionaryForm: string | null
+  @column()
+  declare explanationEn: string | null
+  @column()
+  declare explanationPt: string | null
   @column({ isPrimary: true })
   declare id: number
   @column()
   declare language: string
   @column()
+  declare reading: string | null
+  @column()
+  declare register: string | null
+  @column()
+  declare senseChosenBy: string | null
+  @column()
+  declare senseId: number | null
+  @column()
   declare sentence: string
+  @column()
+  declare status: string
+  @column()
+  declare suggestedEnd: number | null
+  @column()
+  declare suggestedStart: number | null
   @column()
   declare textId: number
   @column()
@@ -417,6 +501,51 @@ export class RateLimitSchema extends BaseModel {
   declare key: string
   @column()
   declare points: number
+}
+
+export class SenseSchema extends BaseModel {
+  static $columns = [
+    'createdAt',
+    'glossEn',
+    'glossPt',
+    'id',
+    'language',
+    'lexemeId',
+    'ownerUserId',
+    'partOfSpeech',
+    'position',
+    'reading',
+    'source',
+    'sourceRef',
+    'updatedAt',
+  ] as const
+  $columns = SenseSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare glossEn: string | null
+  @column()
+  declare glossPt: string | null
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare language: string
+  @column()
+  declare lexemeId: number
+  @column()
+  declare ownerUserId: number | null
+  @column()
+  declare partOfSpeech: string | null
+  @column()
+  declare position: number
+  @column()
+  declare reading: string | null
+  @column()
+  declare source: string
+  @column()
+  declare sourceRef: string | null
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
 }
 
 export class SourceSchema extends BaseModel {

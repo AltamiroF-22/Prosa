@@ -128,6 +128,82 @@ export default class DictionaryImporter {
   }
 
   /**
+   * Os sentidos de uma fonte para os lexemas do dicionário compartilhado,
+   * um por linha do arquivo. Idempotente:
+   * - upsert por (lexema, fonte, source_ref): o id do sentido não muda, e os
+   *   cards que apontam para ele continuam apontando;
+   * - sentido que saiu do arquivo é apagado só se nenhum card ou
+   *   ocorrência usa; senão fica (com o texto da última importação).
+   * Lexema que não está no dicionário é ignorado, e sentidos criados pela
+   * IA para um usuário (owner_user_id) nunca são tocados.
+   */
+  async replaceSenses(
+    language: LanguageCode,
+    source: 'cc-cedict' | 'oewn',
+    sensesFor: (term: string) => {
+      reading: string | null
+      partOfSpeech: string | null
+      glossEn: string
+      sourceRef: string
+    }[]
+  ): Promise<{ lexemes: number; senses: number; removed: number }> {
+    const now = new Date()
+
+    return db.transaction(async (trx) => {
+      const lexemes: { id: number; term: string }[] = await trx
+        .from('lexemes')
+        .where('language', language)
+        .whereNull('owner_user_id')
+        .select('id', 'term')
+
+      const rows = lexemes.flatMap((lexeme) =>
+        sensesFor(lexeme.term).map((sense, position) => ({
+          lexeme_id: lexeme.id,
+          language,
+          reading: sense.reading,
+          part_of_speech: sense.partOfSpeech,
+          gloss_en: sense.glossEn,
+          source,
+          source_ref: sense.sourceRef,
+          position,
+          created_at: now,
+          updated_at: now,
+        }))
+      )
+
+      for (const part of chunks(rows)) {
+        const insert = trx.table('senses').insert(part).toSQL()
+        // alvo do conflito: o índice parcial do dicionário (owner_user_id nulo)
+        await trx.rawQuery(
+          `${insert.sql} ON CONFLICT (lexeme_id, source, source_ref) WHERE owner_user_id IS NULL
+           DO UPDATE SET reading = EXCLUDED.reading, part_of_speech = EXCLUDED.part_of_speech,
+             gloss_en = EXCLUDED.gloss_en, position = EXCLUDED.position,
+             updated_at = EXCLUDED.updated_at`,
+          insert.bindings as any[]
+        )
+      }
+
+      // o que não veio nesta importação (updated_at antigo) e ninguém usa
+      const removed = await trx
+        .from('senses')
+        .where({ language, source })
+        .whereNull('owner_user_id')
+        .where('updated_at', '<', now)
+        .whereNotExists((query) => query.from('cards').whereRaw('cards.sense_id = senses.id'))
+        .whereNotExists((query) =>
+          query.from('occurrences').whereRaw('occurrences.sense_id = senses.id')
+        )
+        .delete()
+
+      return {
+        lexemes: new Set(rows.map((row) => row.lexeme_id)).size,
+        senses: rows.length,
+        removed: Number(removed),
+      }
+    })
+  }
+
+  /**
    * Significados de uma fonte para lexemas que já existem no dicionário
    * compartilhado (ex.: definições do WordNet para as palavras do CEFR-J).
    * Idempotente: só os significados desta `source` são substituídos, e

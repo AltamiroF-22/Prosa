@@ -61,3 +61,37 @@ export function definitionsFor(wordnet: Wordnet, term: string, max = 3): string[
 
   return definitions
 }
+
+/**
+ * Todos os sentidos de um termo no WordNet, um por sentido do arquivo, na
+ * mesma ordem de definitionsFor: o mais comum de cada classe gramatical
+ * primeiro. `sourceRef` é a chave do sentido no WordNet (like%2:37:05::).
+ */
+export function sensesFor(
+  wordnet: Wordnet,
+  term: string
+): { partOfSpeech: string; glossEn: string; sourceRef: string }[] {
+  const entry = wordnet.entries.get(term) ?? wordnet.entries.get(term.toLowerCase())
+  if (!entry) return []
+
+  const byPartOfSpeech = Object.entries(entry).map(([partOfSpeech, pos]) => ({
+    partOfSpeech,
+    senses: (pos.sense ?? []) as { synset: string; id?: string }[],
+  }))
+  const longest = Math.max(0, ...byPartOfSpeech.map((pos) => pos.senses.length))
+  const out: { partOfSpeech: string; glossEn: string; sourceRef: string }[] = []
+  const seen = new Set<string>()
+
+  for (let i = 0; i < longest; i++) {
+    for (const { partOfSpeech, senses } of byPartOfSpeech) {
+      const sense = senses[i]
+      const glossEn = sense && wordnet.synsets.get(sense.synset)?.definition?.[0]?.trim()
+      const sourceRef = sense?.id ?? sense?.synset
+      if (!glossEn || !sourceRef || seen.has(sourceRef)) continue
+      seen.add(sourceRef)
+      out.push({ partOfSpeech, glossEn, sourceRef })
+    }
+  }
+
+  return out
+}

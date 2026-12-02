@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { DictionaryEntry } from '#services/dictionary/dictionary_importer'
 
 /**
@@ -79,4 +80,54 @@ export function parseHsk(entries: HskEntry[], maxLevel: number): DictionaryEntry
       },
     ]
   })
+}
+
+/** Um sentido do dicionário, pronto para gravar em `senses`. */
+export interface DictionarySense {
+  reading: string | null
+  partOfSpeech: string | null
+  glossEn: string
+  /** Identifica a linha no arquivo: a importação é idempotente por ela. */
+  sourceRef: string
+}
+
+/**
+ * Notas do CC-CEDICT que não são sentido: classificador (CL:…), variante
+ * de grafia, pronúncia de Taiwan e "também escrito".
+ */
+const NOT_A_SENSE = /^(CL:|([a-z]+ )?variant of |Taiwan pr.|also (pr.|written) )/i
+
+/**
+ * Os sentidos de cada palavra do HSK 3.0 até `maxLevel`, como estão no
+ * arquivo: cada significado de cada leitura vira um sentido (行 háng "row"
+ * e 行 xíng "to walk" são sentidos diferentes). Nada é gerado.
+ */
+export function parseHskSenses(
+  entries: HskEntry[],
+  maxLevel: number
+): Map<string, DictionarySense[]> {
+  const byTerm = new Map<string, DictionarySense[]>()
+
+  for (const entry of entries) {
+    const level = hsk3Level(entry)
+    if (level === null || level > maxLevel) continue
+
+    const senses: DictionarySense[] = []
+    const seen = new Set<string>()
+    for (const form of usableForms(entry)) {
+      const reading = form.transcriptions.pinyin
+      for (const meaning of form.meanings) {
+        const gloss = meaning.trim()
+        // leitura + hash curto do significado: estável entre importações e sem
+        // caractere que o Postgres recusa
+        const key = `${reading}|${createHash('sha1').update(gloss).digest('hex').slice(0, 16)}`
+        if (!gloss || NOT_A_SENSE.test(gloss) || seen.has(key)) continue
+        seen.add(key)
+        senses.push({ reading, partOfSpeech: null, glossEn: gloss, sourceRef: key })
+      }
+    }
+    if (senses.length > 0) byTerm.set(entry.simplified, senses)
+  }
+
+  return byTerm
 }
