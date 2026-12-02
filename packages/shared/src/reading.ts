@@ -1,6 +1,6 @@
 import type { GlossLang, LexemeKind } from './dictionary.js'
 import type { LanguageCode, Token } from './language/adapter.js'
-import type { SourceKind, WordState } from './study.js'
+import type { OccurrenceStatus, SourceKind, TokenState, WordState } from './study.js'
 
 /**
  * Respostas da API de fontes e do leitor. A API e o front usam os mesmos
@@ -17,17 +17,22 @@ export interface SourceSummary {
   createdAt: string
   textId: number
   wordCount: number
-  /** % das palavras do texto com card no degrau ≥ 3. */
+  /** Cobertura aproximada: % das palavras do texto com card no degrau ≥ 3. */
   coverage: number
   /** % lido. */
   progress: number
 }
 
-/** Um token do texto, ligado ao lexema e ao card do usuário. */
+/**
+ * Um token do texto, ligado ao lexema. `state` vem da marca deste texto
+ * que cobre o token (o card do sentido marcado), ou é `estudada` quando a
+ * palavra não está marcada aqui mas tem card de algum sentido.
+ */
 export interface AnalyzedToken extends Token {
   lexemeId: number | null
-  cardId: number | null
-  state: WordState | null
+  /** A marca (ocorrência) deste texto que é exatamente este token. */
+  markId: number | null
+  state: TokenState | null
 }
 
 /** Uma marca já feita neste texto (para pintar trechos). */
@@ -38,6 +43,7 @@ export interface TextMark {
   end: number
   kind: LexemeKind
   state: WordState
+  status: OccurrenceStatus
 }
 
 /** GET /texts/:id */
@@ -54,6 +60,7 @@ export interface TextView {
     body: string
     wordCount: number
     progress: number
+    /** Cobertura aproximada (%): a palavra sem marca conta pelo melhor card dela. */
     coverage: number
   }
   tokens: AnalyzedToken[]
@@ -61,12 +68,52 @@ export interface TextView {
 }
 
 /**
- * Painel de uma marca (POST /texts/:id/marks). A leitura e as traduções
- * não vêm aqui: só pelo pedido de ajuda (reveal), que é contado.
+ * Um sentido de uma palavra. `gloss` é a definição no próprio idioma da
+ * palavra (inglês explicado em inglês), que aparece direto; a tradução
+ * vem só pelo reveal, que é contado.
+ */
+export interface SenseView {
+  id: number
+  partOfSpeech: string | null
+  /** Definição no idioma da palavra, ou null (mandarim: só há tradução). */
+  gloss: string | null
+  /** Sentido criado pela IA para este usuário (o dicionário não tinha). */
+  isOwn: boolean
+}
+
+/**
+ * O que a IA disse sobre o sentido neste texto. A explicação no idioma do
+ * texto aparece direto; a em português, pelo reveal.
+ */
+export interface MarkAnalysis {
+  /** Forma de dicionário (societies → society). */
+  dictionaryForm: string | null
+  register: string | null
+  /** Explicação em contexto no idioma do texto, se houver (inglês). */
+  explanation: string | null
+  /** Trecho maior sugerido: nunca é aplicado sem o usuário aceitar. */
+  suggestion: { start: number; end: number; text: string } | null
+}
+
+/**
+ * Painel de uma marca (POST /texts/:id/marks e GET /occurrences/:id). A
+ * leitura e as traduções não vêm aqui: só pelo pedido de ajuda (reveal),
+ * que é contado.
  */
 export interface MarkView {
-  occurrence: { id: number; start: number; end: number; sentence: string }
-  card: { id: number; step: number; state: WordState; helpReveals: number }
+  occurrence: {
+    id: number
+    start: number
+    end: number
+    sentence: string
+    status: OccurrenceStatus
+    /** Quem escolheu o sentido: a escolha do usuário sempre vence a da IA. */
+    senseChosenBy: 'ia' | 'usuario' | null
+  }
+  /** O sentido neste texto; null = "sentido a definir". */
+  sense: SenseView | null
+  analysis: MarkAnalysis | null
+  card: { id: number; step: number; state: WordState; helpReveals: number; archived: boolean }
   lexeme: {
     id: number
     term: string
@@ -90,4 +137,40 @@ export interface RevealResult {
   what: HelpKind
   readings: { reading: string; isPrimary: boolean }[]
   translations: { lang: GlossLang; definition: string }[]
+  /** A explicação em contexto em outro idioma (em português; no mandarim, também em inglês). */
+  explanations: { lang: GlossLang; text: string }[]
+}
+
+/** GET /occurrences/:id/senses: os sentidos possíveis da palavra marcada. */
+export interface SenseChoice extends SenseView {
+  reading: string | null
+  /** A tradução do sentido (en no mandarim, pt quando houver). */
+  translation: string | null
+  current: boolean
+}
+
+/** DELETE /occurrences/:id: o que aconteceu com o card. */
+export interface UnmarkResult {
+  occurrenceId: number
+  /** deleted: sem outra ocorrência e sem revisão; archived: tinha revisão; kept: ainda tem ocorrências. */
+  card: 'deleted' | 'archived' | 'kept'
+}
+
+/** Um card na tela Baralhos: o sentido e as frases onde apareceu. */
+export interface DeckCardView {
+  card: { id: number; step: number; state: WordState; archived: boolean; reps: number }
+  lexeme: { id: number; term: string; kind: LexemeKind }
+  sense: SenseView | null
+  /** Tradução do sentido, para a tela de baralhos (não é leitura). */
+  translation: string | null
+  occurrences: { id: number; textId: number; sentence: string; status: OccurrenceStatus }[]
+}
+
+/** GET /decks?language=: um baralho por texto. */
+export interface DeckView {
+  id: number
+  textId: number
+  name: string
+  language: LanguageCode
+  cards: DeckCardView[]
 }

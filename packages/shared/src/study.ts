@@ -3,12 +3,26 @@ export const SOURCE_KINDS = ['texto', 'conversa', 'legenda'] as const
 export type SourceKind = (typeof SOURCE_KINDS)[number]
 
 /**
- * Como uma palavra aparece no leitor, pelo estado do card do usuário:
- * marcada (tem card), alvo do treino (degrau ≥ 3), onde travou
- * (lapses ≥ 2) e dominada (degrau ≥ 5, sem cor).
+ * Como uma marca aparece no leitor, pelo card do sentido marcado: marcada
+ * (tem card), alvo do treino (degrau ≥ 3) e onde travou (lapses ≥ 2). Não
+ * existe "dominada" por palavra: o domínio é do sentido, no histórico do
+ * card.
  */
-export const WORD_STATES = ['user', 'alvo', 'trava', 'dom'] as const
+export const WORD_STATES = ['user', 'alvo', 'trava'] as const
 export type WordState = (typeof WORD_STATES)[number]
+
+/**
+ * Uma palavra sem marca neste texto, mas com card de algum sentido: só um
+ * sublinhado leve e neutro ("você já estudou um sentido desta palavra").
+ */
+export type TokenState = WordState | 'estudada'
+
+/**
+ * A análise de uma ocorrência: esperando a IA, com sentido, ou sem
+ * análise (sem IA, ou a IA falhou: o usuário escolhe).
+ */
+export const OCCURRENCE_STATUSES = ['analisando', 'resolvida', 'sem_analise'] as const
+export type OccurrenceStatus = (typeof OCCURRENCE_STATUSES)[number]
 
 /**
  * As três respostas que o usuário pode dar a um card.
