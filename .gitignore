@@ -20,6 +20,8 @@ tmp/
 
 # AdonisJS
 apps/api/tmp/*
+# arquivos gerados (áudio) em desenvolvimento; em produção ficam no bucket
+apps/api/storage/
 !apps/api/tmp/.gitkeep
 
 # Nuxt

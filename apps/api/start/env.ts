@@ -44,4 +44,30 @@ export default await Env.create(new URL('../', import.meta.url), {
   |----------------------------------------------------------
   */
   ANTHROPIC_API_KEY: Env.schema.secret.optional(),
+
+  /*
+  |----------------------------------------------------------
+  | Áudio. A chave da ElevenLabs aqui é a do app, de reserva: cada
+  | usuário pode cadastrar a dele. Tudo opcional: sem chave, o front
+  | usa a gravação humana e a voz do navegador.
+  |----------------------------------------------------------
+  */
+  ELEVENLABS_API_KEY: Env.schema.secret.optional(),
+  ELEVENLABS_USD_PER_1K_CHARS: Env.schema.number.optional(),
+  TTS_USER_DAILY_CHARS: Env.schema.number.optional(),
+  TTS_MONTHLY_CHARS: Env.schema.number.optional(),
+  TTS_MAX_TEXT_CHARS: Env.schema.number.optional(),
+
+  /*
+  |----------------------------------------------------------
+  | Arquivos (Drive): "fs" em desenvolvimento, "s3" em produção
+  | (R2 ou o bucket do Railway)
+  |----------------------------------------------------------
+  */
+  DRIVE_DISK: Env.schema.enum.optional(['fs', 's3'] as const),
+  S3_ENDPOINT: Env.schema.string.optional({ format: 'url', tld: false }),
+  S3_REGION: Env.schema.string.optional(),
+  S3_BUCKET: Env.schema.string.optional(),
+  S3_ACCESS_KEY_ID: Env.schema.string.optional(),
+  S3_SECRET_ACCESS_KEY: Env.schema.secret.optional(),
 })
