@@ -13,7 +13,7 @@ const props = defineProps<{
 }>()
 
 const reading = useReadingApi()
-const speech = useSpeech()
+const audio = useAudio()
 const toast = useToast()
 
 const revealed = reactive<Partial<Record<HelpKind, RevealResult>>>({})
@@ -45,12 +45,16 @@ async function toggle(what: HelpKind) {
   }
 }
 
-async function listen() {
-  // palavra solta: a gravação humana, se houver; senão a voz do navegador
-  const result = await speech.speakWord(props.mark.lexeme.term, props.adapter)
-  if (result === 'no-voice' || result === 'unsupported') {
-    toast.add({ title: speech.noVoiceMessage(props.adapter, result), color: 'neutral' })
-  }
+async function listen(slow = false) {
+  // palavra solta: a gravação humana, se houver; senão o áudio gerado, e por
+  // último a voz do navegador. Um trecho vai direto ao áudio gerado.
+  const { term, kind } = props.mark.lexeme
+  const result =
+    kind === 'phrase'
+      ? await audio.play(term, props.adapter, { slow })
+      : await audio.playWord(term, props.adapter, { slow })
+  const message = audio.notice(props.adapter, result)
+  if (message) toast.add({ title: message, color: 'neutral' })
 }
 </script>
 
@@ -109,8 +113,11 @@ async function listen() {
     </div>
 
     <div class="acts">
-      <UButton size="sm" @click="listen">
+      <UButton size="sm" @click="listen()">
         Ouvir
+      </UButton>
+      <UButton size="sm" variant="outline" @click="listen(true)">
+        Devagar
       </UButton>
     </div>
   </article>

@@ -6,7 +6,7 @@ useHead({ title: 'Leitor — Prosa' })
 const route = useRoute()
 const preferences = usePreferencesStore()
 const reading = useReadingApi()
-const speech = useSpeech()
+const audio = useAudio()
 const toast = useToast()
 
 const LAST_TEXT_KEY = 'prosa.leitor.ultimo'
@@ -78,10 +78,10 @@ function onDominated() {
 
 async function listenAll() {
   if (!view.value) return
-  const result = await speech.speak(view.value.text.body, adapter.value)
-  if (result === 'no-voice' || result === 'unsupported') {
-    toast.add({ title: speech.noVoiceMessage(adapter.value, result), color: 'neutral' })
-  }
+  // frase a frase: cada uma com o próprio cache no servidor
+  const result = await audio.playLong(view.value.text.body, adapter.value)
+  const message = audio.notice(adapter.value, result)
+  if (message) toast.add({ title: message, color: 'neutral' })
 }
 
 /* ---------- progresso de leitura ---------- */
@@ -124,7 +124,7 @@ watch(view, (current, previous) => {
 onMounted(() => window.addEventListener('scroll', measure, { passive: true }))
 onBeforeUnmount(() => {
   window.removeEventListener('scroll', measure)
-  speech.stop()
+  audio.stop()
 })
 
 const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' } as const
