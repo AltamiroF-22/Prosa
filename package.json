@@ -11,6 +11,13 @@
     "dev": "pnpm db:up && pnpm db:migrate && pnpm build:shared && pnpm -r --parallel dev",
     "test": "pnpm db:up && pnpm build:shared && pnpm -r --workspace-concurrency=1 test",
     "lint": "pnpm build:shared && pnpm -r lint",
-    "build": "pnpm -r build"
+    "build": "pnpm -r build",
+    "prepare": "simple-git-hooks"
+  },
+  "devDependencies": {
+    "simple-git-hooks": "^2.14.0"
+  },
+  "simple-git-hooks": {
+    "pre-commit": "pnpm lint"
   }
 }
