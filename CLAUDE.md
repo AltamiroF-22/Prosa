@@ -30,10 +30,12 @@ prosa/
     app/services/study/    fila do dia, criar e responder cards
     app/services/dictionary/  parsers e importador do dicionário
     app/services/reading/  fontes, leitor (marcar, ajuda, progresso) e TextAnalyzer
+    app/services/audio/    áudio gerado (fora do core): TtsProvider, ElevenLabs, cache, BYOK e limites
     app/models/mixins/owned_by_user.ts  o filtro por usuário (ver regra 2)
     providers/language_provider.ts  liga o jieba ao LanguageAdapter do mandarim
   apps/web         Nuxt: app/pages, app/layouts, app/stores (Pinia), app/assets/css/main.css (tokens)
     app/composables/useReadingApi.ts  todas as chamadas de fontes, leitor e fila
+    app/composables/useAudio.ts       todo áudio do app (gravação → servidor → navegador)
   packages/shared  tipos compartilhados (usuário, sessão, dicionário, estudo, respostas do leitor)
                    e a interface LanguageAdapter
   data/            fontes do dicionário, byte a byte como vieram, cada uma com licença e SOURCE.md
@@ -193,7 +195,67 @@ compile o shared antes.
     com toque.
   - **Fonte chinesa:** entra por `:lang(zh)` no CSS, com o atributo `lang` igual ao locale do
     adapter.
-  - **Voz:** é a do navegador (`useSpeech`), com o locale e o `speechRate` do adapter.
+  - **Voz:** sai do `useAudio` (ver "Áudio" abaixo). A voz do navegador é só o último recurso.
+
+## Áudio
+
+- **Fora do core.** O áudio é um serviço próprio na API (`app/services/audio`). O motor de revisão
+  não sabe que ele existe.
+- **Ordem**, decidida pelo `useAudio` no front e pelo `AudioService` na API:
+  1. mandarim, palavra solta: a gravação humana do audio-cmn (`adapter.wordAudioPath`), no front;
+  2. o arquivo já gerado para esse usuário, texto e voz (não gasta nada);
+  3. cada provedor de `TtsProviders`, na ordem. Hoje só a ElevenLabs. Em cada um, primeiro a chave
+     do próprio usuário e depois a chave do app;
+  4. a voz do navegador, com um aviso discreto: uma vez por motivo e por sessão. Quando não há voz
+     do idioma no navegador, o aviso aparece sempre.
+- **Provedores.** Cada um implementa `TtsProvider` (`tts_provider.ts`): vozes, `synthesize` e
+  `checkKey`. Os erros viram `TtsError` com um código. A ElevenLabs responde "sem crédito" com
+  401, o mesmo código da chave errada, e o `detail.status` do corpo separa os dois.
+  `voz_indisponivel` faz tentar a próxima voz candidata com a mesma chave. Os outros códigos passam
+  para a próxima chave ou o próximo provedor; `provedor_fora` pula as outras chaves do mesmo provedor.
+  - voice.ai **não** serve como segundo provedor: a API pública não tem mandarim.
+- **BYOK.** Cada usuário pode cadastrar a própria chave da ElevenLabs na tela Conta (`/conta`, pelo
+  nome na barra lateral).
+  - A chave é conferida no provedor, guardada cifrada com a APP_KEY em `user_audio_keys` e nunca
+    volta inteira: a tela vê só os 4 últimos caracteres.
+  - A chave do `.env` (`ELEVENLABS_API_KEY`) é a reserva: vale para quem não tem chave, ou quando a
+    chave do usuário falha.
+- **Cache.** Cada arquivo é do usuário (`audio_clips`, com `ownedByUser`): um usuário não
+  reaproveita o áudio de outro.
+  - A chave do cache é o sha256 de (provedor, voz, modelo, idioma, texto). O texto entra
+    normalizado (NFC, sem espaços nas pontas).
+  - Pedidos iguais ao mesmo tempo esperam a mesma geração.
+  - O nome do arquivo é aleatório, e o link é assinado e expira em 1 hora.
+- **Arquivos (Drive).** `DRIVE_DISK=fs` em desenvolvimento (`apps/api/storage`, servido em `/files`).
+  - Em produção é `s3`: o disco do Railway é apagado a cada deploy, então os arquivos vão para um
+    bucket S3-compatível (Cloudflare R2 ou o bucket do Railway), configurado pelas variáveis `S3_*`.
+  - O bucket não precisa ser público.
+- **Gasto.** `audio_generations` registra cada geração: usuário, provedor, de quem era a chave
+  (`user` ou `app`), caracteres e custo estimado.
+  - Os limites valem só para a chave do app e somam só `key_owner = 'app'`.
+  - O limite do dia por usuário é `TTS_USER_DAILY_CHARS`, e o dia vira à meia-noite de Brasília.
+  - O teto do mês, somando todos os usuários, é `TTS_MONTHLY_CHARS`.
+  - O áudio que vem do cache não conta.
+- **Endpoints** (todos com login):
+  - `GET /audio?text=&language=&voice=f|m` devolve `{ url, cached, provider }`. Sem áudio, responde
+    429 (limites) ou 503 (crédito, provedor, configuração) com `{ code, message, attempts }`
+    (`AudioUnavailable`, no shared). O rate limit é de 60 pedidos por minuto por usuário;
+  - `GET /audio/settings`, `PUT` e `DELETE /audio/keys/:provider`.
+- **Texto longo.** O "Ouvir tudo" do leitor corta o texto em frases (`splitForSpeech`, até 280
+  caracteres) e toca uma por vez. O máximo por pedido é `TTS_MAX_TEXT_CHARS`.
+- **Lento (ditado).** `{ slow: true }` toca o mesmo arquivo com `playbackRate` 0,75
+  (`AUDIO_SLOW_RATE`), sem gerar outro.
+- **Vozes.** São uma feminina e uma masculina por idioma, nativas (no mandarim, o padrão da China
+  continental), em `config/audio.ts`.
+  - **Ainda não foram escolhidas.** Sem voz, o idioma responde `nao_configurado`.
+  - `node ace audio:voices --language=zh` lista as opções da biblioteca.
+  - A biblioteca não está disponível pela API no plano gratuito. Por isso cada lista pode terminar
+    numa voz padrão, que toda conta tem.
+- **Testes.** Nenhum chama a ElevenLabs.
+  - A API troca os provedores com `app.container.swap(TtsProviders, …)` e `FakeTtsProvider`
+    (`tests/fakes`), e usa o `drive.fake('fs')`.
+  - O provedor da ElevenLabs é testado com um `fetch` falso.
+  - O front troca o `useAudioApi` com `mockNuxtImport`.
 
 ## Dicionário (etapa 1)
 
@@ -236,7 +298,8 @@ compile o shared antes.
 - Rotas do front são protegidas por padrão (`middleware/auth.global.ts`). Uma tela pública declara
   `definePageMeta({ public: true })`.
 - O front fala com a API por `useApi()`, que põe o token da sessão no header `Authorization`.
-- Commits pequenos, em português, um assunto por commit.
+- Commits pequenos, em português, um assunto por commit. O pre-commit hook (simple-git-hooks,
+  instalado no `pnpm install`) roda `pnpm lint` antes de cada commit.
 
 ## Como rodar
 
@@ -248,6 +311,9 @@ npm run dev    # ou pnpm dev, num terminal só: db:up (Postgres na 5433), db:mig
                # shared em watch, API em :3333 e front em :3000. Precisa do Docker Desktop aberto.
 npm run db:dictionary   # uma vez (e quando data/ mudar): HSK, inglês e definições do WordNet
 ```
+
+Áudio gerado: preencha `ELEVENLABS_API_KEY` no `apps/api/.env` (opcional) e escolha as vozes em
+`config/audio.ts` com `node ace audio:voices --language=zh` (e `en`).
 
 Scripts da raiz: `dev`, `test`, `lint`, `build`, `db:up`, `db:down`, `db:migrate`,
 `db:dictionary`, `build:shared`.
@@ -267,7 +333,7 @@ testes o rate limit usa memória (`LIMITER_STORE=memory`). Os testes de unidade 
 parser) ficam em `tests/unit` e os que usam banco ou HTTP em `tests/functional`. Os testes de
 carga usam os arquivos reais de `data/`.
 
-Mais três cuidados nos testes:
+Mais cuidados nos testes:
 - `testUtils.db().truncate()` limpa na **saída** do teste: ele devolve a função de limpeza.
   Num `group.setup`, devolva essa função, ou os dados vazam para o arquivo seguinte.
 - O teste de tela do front (`apps/web/test/nuxt/reading_flow.spec.ts`) troca o `useReadingApi`
@@ -275,6 +341,10 @@ Mais três cuidados nos testes:
   está em `apps/api/tests/functional/reading_api.spec.ts`.
 - Em comandos encadeados com `|` antes de um commit, use `set -o pipefail`. Senão um lint que
   falha passa despercebido.
+- `created_at` de tabela com limite por dia ou por mês vem do `Clock`, nunca do `autoCreate`. Senão
+  o `FixedClock` dos testes não enxerga as linhas.
+- Coluna terminada em número vira snake_case com `_` antes do número (`last4` → `last_4`). Dê
+  nome sem número no fim.
 
 ## Etapas
 
@@ -295,5 +365,13 @@ Mais três cuidados nos testes:
   - cobertura e progresso;
   - o jieba no servidor e as definições do WordNet;
   - as telas Fontes e Leitor.
-- **Próxima (etapa 3)**: ainda não definida aqui. Sem o `docs/plano.md`, ela vem do prompt
+- **Etapa 3**: o prompt da etapa de áudio diz que está pronta, mas ela **não está neste
+  repositório**: as telas Revisão e Sessão continuam vazias. Confira de onde ela vem antes de
+  seguir.
+- **Etapa de áudio**, concluída menos a escolha das vozes. Entregou:
+  - o áudio gerado no servidor (ElevenLabs), com cache por usuário em disco ou bucket;
+  - a chave do próprio usuário (BYOK) e a tela Conta;
+  - os limites de gasto e o registro de cada geração;
+  - o `useAudio` no lugar do `useSpeech`, com a opção lenta.
+- **Próxima (etapa 4)**: ainda não definida aqui. Sem o `docs/plano.md`, ela vem do prompt
   de cada etapa.
