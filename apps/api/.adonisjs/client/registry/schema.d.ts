@@ -8,6 +8,19 @@ import type { routes } from './index.ts'
 export type ParamValue = string | number | bigint | boolean
 
 export interface Registry {
+  'drive.fs.serve': {
+    methods: ["GET","HEAD"]
+    pattern: '/files/*'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { '*': ParamValue[] }
+      query: {}
+      response: unknown
+      errorResponse: unknown
+      rawResponse: ExtractRawResponse<unknown>
+    }
+  }
   'health': {
     methods: ["GET","HEAD"]
     pattern: '/health'
@@ -188,6 +201,58 @@ export interface Registry {
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/texts_controller').default['progress']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/texts_controller').default['progress']>>> | { status: 422; response: { errors: SimpleError[] } }
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/texts_controller').default['progress']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'audio.show': {
+    methods: ["GET","HEAD"]
+    pattern: '/audio'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: ExtractQueryForGet<InferInput<(typeof import('#validators/audio').audioValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['show']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'audio.settings': {
+    methods: ["GET","HEAD"]
+    pattern: '/audio/settings'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['settings']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['settings']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['settings']>>>
+    }
+  }
+  'audio.keys.save': {
+    methods: ["PUT"]
+    pattern: '/audio/keys/:provider'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/audio').audioKeyValidator)>>
+      paramsTuple: [ParamValue]
+      params: { provider: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/audio').audioKeyValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['saveKey']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['saveKey']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['saveKey']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'audio.keys.delete': {
+    methods: ["DELETE"]
+    pattern: '/audio/keys/:provider'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { provider: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['deleteKey']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['deleteKey']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['deleteKey']>>>
     }
   }
 }

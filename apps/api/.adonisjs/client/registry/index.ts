@@ -8,6 +8,12 @@ export type { Route, Path } from './schema.d.ts'
 const placeholder: any = {}
 
 const routes = {
+  'drive.fs.serve': {
+    methods: ["GET","HEAD"],
+    pattern: '/files/*',
+    tokens: [[0,"files"],[2,"*"]],
+    types: placeholder as Registry['drive.fs.serve']['types'],
+  },
   'health': {
     methods: ["GET","HEAD"],
     pattern: '/health',
@@ -91,6 +97,30 @@ const routes = {
     pattern: '/texts/:id/progress',
     tokens: [[0,"texts"],[1,"id"],[0,"progress"]],
     types: placeholder as Registry['texts.progress']['types'],
+  },
+  'audio.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/audio',
+    tokens: [[0,"audio"]],
+    types: placeholder as Registry['audio.show']['types'],
+  },
+  'audio.settings': {
+    methods: ["GET","HEAD"],
+    pattern: '/audio/settings',
+    tokens: [[0,"audio"],[0,"settings"]],
+    types: placeholder as Registry['audio.settings']['types'],
+  },
+  'audio.keys.save': {
+    methods: ["PUT"],
+    pattern: '/audio/keys/:provider',
+    tokens: [[0,"audio"],[0,"keys"],[1,"provider"]],
+    types: placeholder as Registry['audio.keys.save']['types'],
+  },
+  'audio.keys.delete': {
+    methods: ["DELETE"],
+    pattern: '/audio/keys/:provider',
+    tokens: [[0,"audio"],[0,"keys"],[1,"provider"]],
+    types: placeholder as Registry['audio.keys.delete']['types'],
   },
 } as const satisfies Record<string, AdonisEndpoint>
 

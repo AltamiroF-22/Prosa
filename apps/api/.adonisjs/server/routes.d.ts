@@ -4,6 +4,7 @@ type ParamValue = string | number | bigint | boolean
 
 export type ScannedRoutes = {
   ALL: {
+    'drive.fs.serve': { paramsTuple: [...ParamValue[]]; params: {'*': ParamValue[]} }
     'health': { paramsTuple?: []; params?: {} }
     'auth.signup': { paramsTuple?: []; params?: {} }
     'auth.login': { paramsTuple?: []; params?: {} }
@@ -18,20 +19,30 @@ export type ScannedRoutes = {
     'texts.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'texts.mark': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'texts.progress': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'audio.show': { paramsTuple?: []; params?: {} }
+    'audio.settings': { paramsTuple?: []; params?: {} }
+    'audio.keys.save': { paramsTuple: [ParamValue]; params: {'provider': ParamValue} }
+    'audio.keys.delete': { paramsTuple: [ParamValue]; params: {'provider': ParamValue} }
   }
   GET: {
+    'drive.fs.serve': { paramsTuple: [...ParamValue[]]; params: {'*': ParamValue[]} }
     'health': { paramsTuple?: []; params?: {} }
     'auth.me': { paramsTuple?: []; params?: {} }
     'queue': { paramsTuple?: []; params?: {} }
     'sources.index': { paramsTuple?: []; params?: {} }
     'texts.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'audio.show': { paramsTuple?: []; params?: {} }
+    'audio.settings': { paramsTuple?: []; params?: {} }
   }
   HEAD: {
+    'drive.fs.serve': { paramsTuple: [...ParamValue[]]; params: {'*': ParamValue[]} }
     'health': { paramsTuple?: []; params?: {} }
     'auth.me': { paramsTuple?: []; params?: {} }
     'queue': { paramsTuple?: []; params?: {} }
     'sources.index': { paramsTuple?: []; params?: {} }
     'texts.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'audio.show': { paramsTuple?: []; params?: {} }
+    'audio.settings': { paramsTuple?: []; params?: {} }
   }
   POST: {
     'auth.signup': { paramsTuple?: []; params?: {} }
@@ -45,6 +56,12 @@ export type ScannedRoutes = {
   }
   PATCH: {
     'texts.progress': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+  }
+  PUT: {
+    'audio.keys.save': { paramsTuple: [ParamValue]; params: {'provider': ParamValue} }
+  }
+  DELETE: {
+    'audio.keys.delete': { paramsTuple: [ParamValue]; params: {'provider': ParamValue} }
   }
 }
 declare module '@adonisjs/core/types/http' {

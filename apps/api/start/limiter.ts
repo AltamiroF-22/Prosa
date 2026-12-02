@@ -13,6 +13,7 @@ import limiter from '@adonisjs/limiter/services/main'
 
 export const LOGIN_ATTEMPTS = 5
 export const SIGNUP_ATTEMPTS = 5
+export const AUDIO_REQUESTS = 60
 
 const TOO_MANY_ATTEMPTS = 'Muitas tentativas. Aguarde um pouco e tente de novo.'
 
@@ -38,5 +39,18 @@ export const throttleSignup = limiter.define('signup', (ctx) => {
     .allowRequests(SIGNUP_ATTEMPTS)
     .every('15 minutes')
     .usingKey(`signup_${ctx.request.ip()}`)
+    .limitExceeded((error) => error.setMessage(TOO_MANY_ATTEMPTS))
+})
+
+/**
+ * Áudio: 60 pedidos por minuto por usuário. O gasto de verdade é
+ * controlado pelos limites de caracteres (config/audio.ts); isto só
+ * segura um laço descontrolado.
+ */
+export const throttleAudio = limiter.define('audio', (ctx) => {
+  return limiter
+    .allowRequests(AUDIO_REQUESTS)
+    .every('1 minute')
+    .usingKey(`audio_${ctx.auth.user?.id ?? ctx.request.ip()}`)
     .limitExceeded((error) => error.setMessage(TOO_MANY_ATTEMPTS))
 })

@@ -2,6 +2,11 @@
 import type { routes } from './index.ts'
 
 export interface ApiDefinition {
+  drive: {
+    fs: {
+      serve: typeof routes['drive.fs.serve']
+    }
+  }
   health: typeof routes['health']
   auth: {
     signup: typeof routes['auth.signup']
@@ -23,5 +28,13 @@ export interface ApiDefinition {
     show: typeof routes['texts.show']
     mark: typeof routes['texts.mark']
     progress: typeof routes['texts.progress']
+  }
+  audio: {
+    show: typeof routes['audio.show']
+    settings: typeof routes['audio.settings']
+    keys: {
+      save: typeof routes['audio.keys.save']
+      delete: typeof routes['audio.keys.delete']
+    }
   }
 }

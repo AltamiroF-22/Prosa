@@ -8,7 +8,7 @@
 */
 
 import { middleware } from '#start/kernel'
-import { throttleLogin, throttleSignup } from '#start/limiter'
+import { throttleAudio, throttleLogin, throttleSignup } from '#start/limiter'
 import router from '@adonisjs/core/services/router'
 import { controllers } from '#generated/controllers'
 
@@ -60,5 +60,20 @@ router
       .patch('texts/:id/progress', [controllers.Texts, 'progress'])
       .where('id', router.matchers.number())
       .as('texts.progress')
+  })
+  .use(middleware.auth())
+
+/**
+ * Áudio gerado no servidor (fora do core) e a chave de voz do usuário.
+ */
+router
+  .group(() => {
+    router.get('audio', [controllers.Audio, 'show']).as('audio.show').use(throttleAudio)
+    router.get('audio/settings', [controllers.Audio, 'settings']).as('audio.settings')
+    router
+      .put('audio/keys/:provider', [controllers.Audio, 'saveKey'])
+      .as('audio.keys.save')
+      .use(throttleAudio)
+    router.delete('audio/keys/:provider', [controllers.Audio, 'deleteKey']).as('audio.keys.delete')
   })
   .use(middleware.auth())
