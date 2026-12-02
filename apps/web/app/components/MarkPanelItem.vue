@@ -1,15 +1,33 @@
 <script setup lang="ts">
-import type { HelpKind, LanguageAdapter, MarkView, RevealResult } from '@prosa/shared'
+import type {
+  HelpKind,
+  LanguageAdapter,
+  MarkView,
+  RevealResult,
+  SenseChoice,
+  UnmarkResult,
+} from '@prosa/shared'
 
 /**
- * Uma marca no painel lateral do leitor. A leitura (IPA ou pinyin) e a
- * tradução ficam escondidas: o primeiro pedido busca na API e soma um em
- * help_reveals do card; depois disso, mostrar e esconder não conta de novo.
- * A definição no próprio idioma (inglês explicado em inglês) aparece direto.
+ * Uma marca no painel lateral do leitor.
+ *
+ * - O sentido neste texto: a definição no próprio idioma (inglês explicado
+ *   em inglês) e a explicação em contexto aparecem direto; a tradução e a
+ *   explicação em português vêm pelo "ver significado", que é contado.
+ * - "Não é esse" lista os outros sentidos; sem análise, o usuário escolhe.
+ *   A escolha dele sempre vence a da IA.
+ * - A leitura (IPA ou pinyin) fica escondida: o primeiro pedido busca na API
+ *   e soma um em help_reveals do card.
  */
 const props = defineProps<{
   mark: MarkView
   adapter: LanguageAdapter
+}>()
+
+const emit = defineEmits<{
+  updated: [mark: MarkView]
+  replaced: [old: number, mark: MarkView]
+  removed: [occurrenceId: number, result: UnmarkResult]
 }>()
 
 const reading = useReadingApi()
@@ -18,31 +36,75 @@ const toast = useToast()
 
 const revealed = reactive<Partial<Record<HelpKind, RevealResult>>>({})
 const open = reactive<Record<HelpKind, boolean>>({ reading: false, translation: false })
-const busy = ref<HelpKind | null>(null)
+const busy = ref<string | null>(null)
+const choices = ref<SenseChoice[] | null>(null)
 
+const status = computed(() => props.mark.occurrence.status)
 const readingLabel = computed(() =>
   props.adapter.readingSystem === 'pinyin' ? 'pinyin' : 'pronúncia (IPA)'
 )
 const translationLabel = computed(() =>
-  props.mark.lexeme.definitions.length > 0
+  props.mark.sense?.gloss || props.mark.lexeme.definitions.length > 0
     ? 'ainda não sacou? ver em português'
     : 'ainda não sacou? ver significado'
 )
+
+async function run<T>(key: string, action: () => Promise<T>): Promise<T | undefined> {
+  busy.value = key
+  try {
+    return await action()
+  } catch (cause) {
+    toast.add({ title: apiErrorMessage(cause), color: 'error' })
+    return undefined
+  } finally {
+    busy.value = null
+  }
+}
 
 async function toggle(what: HelpKind) {
   if (revealed[what]) {
     open[what] = !open[what]
     return
   }
-  busy.value = what
-  try {
-    revealed[what] = await reading.reveal(props.mark.card.id, what)
+  const result = await run(what, () =>
+    reading.reveal(props.mark.card.id, what, props.mark.occurrence.id)
+  )
+  if (result) {
+    revealed[what] = result
     open[what] = true
-  } catch (cause) {
-    toast.add({ title: apiErrorMessage(cause), color: 'error' })
-  } finally {
-    busy.value = null
   }
+}
+
+async function toggleChoices() {
+  if (choices.value) {
+    choices.value = null
+    return
+  }
+  const list = await run('senses', () => reading.senses(props.mark.occurrence.id))
+  if (list) choices.value = list
+}
+
+async function choose(senseId: number) {
+  const updated = await run('choose', () => reading.chooseSense(props.mark.occurrence.id, senseId))
+  if (updated) {
+    choices.value = null
+    // o sentido mudou: a leitura e a tradução reveladas eram do outro
+    delete revealed.reading
+    delete revealed.translation
+    emit('updated', updated)
+  }
+}
+
+async function acceptSuggestion() {
+  const replaced = await run('suggestion', () =>
+    reading.acceptSuggestion(props.mark.occurrence.id)
+  )
+  if (replaced) emit('replaced', props.mark.occurrence.id, replaced)
+}
+
+async function unmark() {
+  const result = await run('unmark', () => reading.unmark(props.mark.occurrence.id))
+  if (result) emit('removed', props.mark.occurrence.id, result)
 }
 
 async function listen(slow = false) {
@@ -68,7 +130,81 @@ async function listen(slow = false) {
       {{ mark.lexeme.term }}
     </div>
 
-    <ol v-if="mark.lexeme.definitions.length" class="def">
+    <!-- o sentido neste texto -->
+    <section class="sense" aria-live="polite">
+      <template v-if="status === 'analisando'">
+        <span class="lbl">sentido neste texto</span>
+        <p class="pending">analisando o sentido…</p>
+      </template>
+
+      <template v-else-if="mark.sense">
+        <span class="lbl">
+          sentido neste texto
+          <span class="who">· {{ mark.occurrence.senseChosenBy === 'usuario' ? 'escolhido por você' : 'pela IA' }}</span>
+        </span>
+        <p v-if="mark.sense.gloss" class="gloss">
+          {{ mark.sense.gloss }}
+        </p>
+        <p v-else class="none">
+          a tradução vem pelo “ver significado”
+        </p>
+        <p v-if="mark.analysis?.explanation" class="explain">
+          {{ mark.analysis.explanation }}
+        </p>
+        <p v-if="mark.analysis?.dictionaryForm || mark.analysis?.register" class="meta">
+          <span v-if="mark.analysis?.dictionaryForm && mark.analysis.dictionaryForm !== mark.lexeme.term" :lang="adapter.locale">
+            forma de dicionário: {{ mark.analysis.dictionaryForm }}
+          </span>
+          <span v-if="mark.analysis?.register && mark.analysis.register !== 'neutro'">registro {{ mark.analysis.register }}</span>
+        </p>
+      </template>
+
+      <template v-else>
+        <span class="lbl">sentido a definir</span>
+        <p class="none">
+          {{ status === 'sem_analise' ? 'sem análise automática: escolha o sentido' : 'ainda sem sentido' }}
+        </p>
+      </template>
+
+      <button
+        v-if="status !== 'analisando'"
+        type="button"
+        class="toggle"
+        :disabled="busy === 'senses'"
+        @click="toggleChoices"
+      >
+        {{ choices ? 'fechar a lista' : mark.sense ? 'não é esse' : 'escolher o sentido' }}
+      </button>
+
+      <ul v-if="choices" class="choices">
+        <li v-if="choices.length === 0" class="none">
+          o dicionário não tem sentidos desta palavra
+        </li>
+        <li v-for="choice in choices" :key="choice.id">
+          <button
+            type="button"
+            class="choice"
+            :class="{ current: choice.current }"
+            :disabled="choice.current || busy === 'choose'"
+            @click="choose(choice.id)"
+          >
+            <span v-if="choice.partOfSpeech" class="pos">{{ choice.partOfSpeech }}</span>
+            <span v-if="choice.reading" class="pos">{{ choice.reading }}</span>
+            {{ choice.gloss ?? choice.translation }}
+            <span v-if="choice.isOwn" class="pos">· criado para você</span>
+          </button>
+        </li>
+      </ul>
+    </section>
+
+    <div v-if="mark.analysis?.suggestion" class="suggest">
+      <span :lang="adapter.locale">Marcar “{{ mark.analysis.suggestion.text }}” inteiro?</span>
+      <UButton size="xs" variant="outline" :loading="busy === 'suggestion'" @click="acceptSuggestion">
+        Aceitar
+      </UButton>
+    </div>
+
+    <ol v-if="!mark.sense && mark.lexeme.definitions.length" class="def">
       <li v-for="definition in mark.lexeme.definitions" :key="definition">
         {{ definition }}
       </li>
@@ -103,6 +239,9 @@ async function listen(slow = false) {
           <p v-for="item in revealed.translation.translations" :key="item.definition">
             <b>{{ item.definition }}</b>
           </p>
+          <p v-for="item in revealed.translation.explanations" :key="item.text">
+            {{ item.text }}
+          </p>
         </div>
       </template>
       <span v-else class="none">sem tradução no dicionário ainda</span>
@@ -118,6 +257,9 @@ async function listen(slow = false) {
       </UButton>
       <UButton size="sm" variant="outline" @click="listen(true)">
         Devagar
+      </UButton>
+      <UButton size="sm" variant="ghost" class="unmark" :loading="busy === 'unmark'" @click="unmark">
+        Desmarcar
       </UButton>
     </div>
   </article>
@@ -137,6 +279,32 @@ async function listen(slow = false) {
 .own { letter-spacing: .06em; }
 .term { font-weight: 500; font-size: 1rem; letter-spacing: -.02em; }
 .term:lang(zh) { font-size: 1.9rem; line-height: 1.2; }
+
+.sense { margin-top: 11px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.sense .lbl { font-size: 0.5938rem; }
+.who { letter-spacing: .04em; text-transform: none; }
+.gloss { font-size: 0.8438rem; line-height: 1.5; color: var(--tinta); }
+.explain { font-size: 0.7812rem; line-height: 1.5; color: var(--fumaca); }
+.meta { font-family: var(--font-mono); font-size: 0.6562rem; color: var(--cinza); display: flex; gap: 8px; flex-wrap: wrap; }
+.pending { font-size: 0.7812rem; color: var(--cinza); animation: pend 1.4s ease-in-out infinite; }
+@keyframes pend { 50% { opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { .pending { animation: none; } }
+
+.choices { list-style: none; margin: 4px 0 0; padding: 0; align-self: stretch; display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow-y: auto; }
+.choice {
+  width: 100%; text-align: left; border: 1px solid var(--nevoa); border-radius: 8px; padding: 7px 9px;
+  background: var(--papel); color: var(--tinta); font: inherit; font-size: 0.7812rem; line-height: 1.45; cursor: pointer;
+}
+.choice:hover:not(:disabled) { border-color: var(--chumbo); }
+.choice.current { border-color: var(--tinta); cursor: default; }
+.choice:disabled:not(.current) { opacity: .6; cursor: wait; }
+.pos { font-family: var(--font-mono); font-size: 0.625rem; color: var(--cinza); margin-right: 4px; }
+
+.suggest {
+  margin-top: 11px; padding: 8px 10px; border: 1px dashed var(--nevoa); border-radius: 9px;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.7812rem; color: var(--fumaca);
+}
+
 .def { margin: 11px 0 0; padding-left: 1.1em; font-size: 0.8438rem; line-height: 1.55; color: var(--tinta); }
 .def li + li { margin-top: 4px; }
 .help { display: flex; flex-direction: column; align-items: flex-start; }
@@ -145,9 +313,11 @@ async function listen(slow = false) {
   font-size: 0.6562rem; letter-spacing: .06em; color: var(--cinza); cursor: pointer;
   text-decoration: underline; text-underline-offset: 3px;
 }
+.sense .toggle { margin-top: 4px; }
 .toggle:hover { color: var(--tinta); }
 .toggle:disabled { opacity: .5; cursor: wait; }
 .none { margin-top: 11px; font-family: var(--font-mono); font-size: 0.6562rem; color: var(--cinza); }
+.sense .none { margin-top: 0; }
 .revealed {
   margin-top: 9px; padding: 9px 11px; background: var(--papel); border: 1px solid var(--nevoa);
   border-radius: 9px; font-size: 0.8125rem; color: var(--fumaca); align-self: stretch;
@@ -160,4 +330,5 @@ async function listen(slow = false) {
 }
 .ctx:lang(zh) { font-size: 1rem; }
 .acts { display: flex; gap: 6px; margin-top: 13px; flex-wrap: wrap; }
+.unmark { margin-left: auto; }
 </style>

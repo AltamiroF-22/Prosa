@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import { getLanguageAdapter, isLanguageCode, type MarkView, type TextView } from '@prosa/shared'
+import {
+  getLanguageAdapter,
+  isLanguageCode,
+  type MarkView,
+  type TextView,
+  type UnmarkResult,
+} from '@prosa/shared'
 
 useHead({ title: 'Leitor — Prosa' })
 
@@ -10,11 +16,16 @@ const audio = useAudio()
 const toast = useToast()
 
 const LAST_TEXT_KEY = 'prosa.leitor.ultimo'
+/** Por quanto tempo o "Desfazer" fica na tela depois de marcar. */
+const UNDO_MS = 6000
+/** De quanto em quanto tempo o painel pergunta se a análise do sentido terminou. */
+const POLL_MS = 2000
+const POLL_MAX = 45
 
 const view = ref<TextView | null>(null)
 const loading = ref(false)
 const error = ref('')
-/** Marcas feitas desde que o texto foi aberto, da mais nova para a mais antiga. */
+/** Marcas feitas (ou abertas) desde que o texto foi aberto, da mais nova para a mais antiga. */
 const sessionMarks = ref<MarkView[]>([])
 const marking = ref(false)
 
@@ -52,19 +63,35 @@ async function load(id: number, { keepSession = false } = {}) {
 
 watch(textId, (id) => id && load(id), { immediate: true })
 
-/* ---------- marcar ---------- */
+/* ---------- marcar, abrir, desmarcar ---------- */
+function reload() {
+  // recarrega para as cores (e as junções do dicionário) ficarem em dia
+  if (view.value) return load(view.value.text.id, { keepSession: true })
+}
+
+/** Põe a marca no topo do painel (ou atualiza, se já está lá). */
+function show(mark: MarkView) {
+  sessionMarks.value = [
+    mark,
+    ...sessionMarks.value.filter((item) => item.occurrence.id !== mark.occurrence.id),
+  ]
+}
+
 async function onMark(range: { start: number; end: number }) {
   if (!view.value || marking.value) return
   marking.value = true
   try {
     const mark = await reading.mark(view.value.text.id, range.start, range.end)
-    if (sessionMarks.value.some((item) => item.occurrence.id === mark.occurrence.id)) {
-      toast.add({ title: mark.lexeme.kind === 'phrase' ? 'Trecho já marcado.' : 'Já está marcada.' })
-    } else {
-      sessionMarks.value.unshift(mark)
-    }
-    // recarrega para as cores (e as junções do dicionário) ficarem em dia
-    await load(view.value.text.id, { keepSession: true })
+    show(mark)
+    await reload()
+    // marcar é instantâneo; dá para voltar atrás por alguns segundos
+    toast.add({
+      title: mark.lexeme.kind === 'phrase' ? 'Trecho marcado.' : 'Palavra marcada.',
+      duration: UNDO_MS,
+      actions: [
+        { label: 'Desfazer', size: 'xs', variant: 'outline', onClick: () => undo(mark.occurrence.id) },
+      ],
+    })
   } catch (cause) {
     toast.add({ title: apiErrorMessage(cause), color: 'error' })
   } finally {
@@ -72,9 +99,80 @@ async function onMark(range: { start: number; end: number }) {
   }
 }
 
-function onDominated() {
-  toast.add({ title: 'Essa você já domina.' })
+async function undo(occurrenceId: number) {
+  try {
+    await reading.unmark(occurrenceId)
+    sessionMarks.value = sessionMarks.value.filter((item) => item.occurrence.id !== occurrenceId)
+    await reload()
+  } catch (cause) {
+    toast.add({ title: apiErrorMessage(cause), color: 'error' })
+  }
 }
+
+/** Clique numa marca do texto: abre o painel dela. */
+async function onOpen(markId: number) {
+  try {
+    show(await reading.getMark(markId))
+  } catch (cause) {
+    toast.add({ title: apiErrorMessage(cause), color: 'error' })
+  }
+}
+
+function onUpdated(mark: MarkView) {
+  show(mark)
+  void reload()
+}
+
+function onReplaced(old: number, mark: MarkView) {
+  sessionMarks.value = sessionMarks.value.filter((item) => item.occurrence.id !== old)
+  show(mark)
+  void reload()
+}
+
+const UNMARK_MESSAGES: Record<UnmarkResult['card'], string> = {
+  deleted: 'Desmarcada.',
+  kept: 'Desmarcada. O card continua, pelas outras frases onde apareceu.',
+  archived: 'Desmarcada. O card tinha revisões: foi arquivado, com o histórico.',
+}
+
+function onRemoved(occurrenceId: number, result: UnmarkResult) {
+  sessionMarks.value = sessionMarks.value.filter((item) => item.occurrence.id !== occurrenceId)
+  toast.add({ title: UNMARK_MESSAGES[result.card] })
+  void reload()
+}
+
+/* ---------- a análise do sentido, que chega depois ---------- */
+const polls = new Map<number, number>()
+let pollTimer: ReturnType<typeof setInterval> | undefined
+
+async function poll() {
+  const pending = sessionMarks.value.filter((mark) => mark.occurrence.status === 'analisando')
+  if (pending.length === 0) return
+  let changed = false
+  for (const mark of pending) {
+    const id = mark.occurrence.id
+    const tries = (polls.get(id) ?? 0) + 1
+    polls.set(id, tries)
+    if (tries > POLL_MAX) continue
+    try {
+      const fresh = await reading.getMark(id)
+      if (fresh.occurrence.status !== 'analisando') {
+        sessionMarks.value = sessionMarks.value.map((item) =>
+          item.occurrence.id === id ? fresh : item
+        )
+        changed = true
+      }
+    } catch {
+      // sem rede ou a marca saiu: tenta na próxima volta
+    }
+  }
+  if (changed) await reload()
+}
+
+onMounted(() => {
+  pollTimer = setInterval(() => void poll(), POLL_MS)
+})
+onBeforeUnmount(() => clearInterval(pollTimer))
 
 async function listenAll() {
   if (!view.value) return
@@ -140,7 +238,7 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
         </h1>
         <p v-if="view" class="meta">
           {{ KIND_LABELS[view.text.kind] }} · {{ view.text.wordCount }} palavras ·
-          {{ view.text.coverage }}% conhecido
+          <span title="A palavra sem marca conta pelo melhor card dela: o domínio é do sentido">{{ view.text.coverage }}% cobertura aproximada</span>
           <template v-if="view.text.url">
             · <a :href="view.text.url" target="_blank" rel="noopener noreferrer">origem</a>
           </template>
@@ -191,16 +289,16 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
           :marks="view.marks"
           :locale="adapter.locale"
           @mark="onMark"
-          @dominated="onDominated"
+          @open="onOpen"
         />
 
         <div class="reader-hint">
-          Clique = palavra · arraste = trecho
+          Clique = palavra · arraste = trecho · Esc cancela · clique numa marca abre o painel
           <div class="legend">
             <span><i style="background: var(--mk-user)" />marcada por você</span>
             <span><i style="background: var(--mk-alvo)" />alvo do treino</span>
             <span><i style="background: var(--mk-trava)" />onde travou</span>
-            <span><i style="background: transparent" />já dominada — sem cor</span>
+            <span><i class="studied" />já estudou um sentido desta palavra</span>
           </div>
         </div>
       </div>
@@ -218,6 +316,9 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
           :key="mark.occurrence.id"
           :mark="mark"
           :adapter="adapter"
+          @updated="onUpdated"
+          @replaced="onReplaced"
+          @removed="onRemoved"
         />
       </aside>
     </div>
@@ -246,6 +347,7 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
   display: inline-block; width: 11px; height: 11px; border-radius: 3px; vertical-align: -1px;
   margin-right: 5px; border: 1px solid var(--nevoa);
 }
+.legend i.studied { border: 0; border-bottom: 1px solid var(--cinza); border-radius: 0; height: 9px; }
 
 .panel { position: sticky; top: 26px; }
 .panel-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }

@@ -1,11 +1,14 @@
 import type {
+  DeckView,
   HelpKind,
   LanguageCode,
   MarkView,
   RevealResult,
+  SenseChoice,
   SourceKind,
   SourceSummary,
   TextView,
+  UnmarkResult,
 } from '@prosa/shared'
 
 export interface NewSource {
@@ -57,12 +60,57 @@ export function useReadingApi() {
       return response.data
     },
 
-    async reveal(cardId: number, what: HelpKind) {
+    /** Com a marca, a leitura é a escolhida naquele texto e vem a explicação em contexto. */
+    async reveal(cardId: number, what: HelpKind, occurrenceId?: number) {
       const response = await api<{ data: RevealResult }>(`/cards/${cardId}/reveal`, {
         method: 'POST',
-        body: { what },
+        body: { what, occurrenceId },
       })
       return response.data
+    },
+
+    /** O painel de uma marca (também para saber se a análise do sentido terminou). */
+    async getMark(occurrenceId: number) {
+      const response = await api<{ data: MarkView }>(`/occurrences/${occurrenceId}`)
+      return response.data
+    },
+
+    /** Desmarcar (e o "Desfazer" logo depois de marcar). */
+    async unmark(occurrenceId: number) {
+      const response = await api<{ data: UnmarkResult }>(`/occurrences/${occurrenceId}`, {
+        method: 'DELETE',
+      })
+      return response.data
+    },
+
+    /** Os sentidos possíveis da palavra marcada ("não é esse"). */
+    async senses(occurrenceId: number) {
+      const response = await api<{ data: SenseChoice[] }>(`/occurrences/${occurrenceId}/senses`)
+      return response.data
+    },
+
+    async chooseSense(occurrenceId: number, senseId: number) {
+      const response = await api<{ data: MarkView }>(`/occurrences/${occurrenceId}/sense`, {
+        method: 'PUT',
+        body: { senseId },
+      })
+      return response.data
+    },
+
+    async acceptSuggestion(occurrenceId: number) {
+      const response = await api<{ data: MarkView }>(`/occurrences/${occurrenceId}/suggestion`, {
+        method: 'POST',
+      })
+      return response.data
+    },
+
+    async decks(language: LanguageCode) {
+      const response = await api<{ data: DeckView[] }>('/decks', { query: { language } })
+      return response.data
+    },
+
+    async archiveCard(cardId: number) {
+      await api(`/cards/${cardId}/archive`, { method: 'POST' })
     },
 
     async saveProgress(textId: number, progress: number) {

@@ -4,10 +4,14 @@ import type { AnalyzedToken, TextMark } from '@prosa/shared'
 /**
  * O texto no leitor, do jeito que foi colado (quebras de linha e espaços
  * preservados). Clique numa palavra = marca a palavra; arrastar sobre
- * várias = marca o trecho. Funciona com mouse e com toque.
+ * várias = marca o trecho; Esc cancela um arrastar no meio. Clique numa
+ * marca já feita abre o painel dela. Funciona com mouse e com toque.
  *
- * Cores do protótipo: marcada por você, alvo do treino, onde travou;
- * dominada fica sem cor. Trechos marcados ganham a faixa de "marcada".
+ * Cores do protótipo, pelo card do sentido marcado neste texto: marcada
+ * por você, alvo do treino, onde travou. Não existe "dominada" por
+ * palavra: palavra sem marca aqui, mas com card de algum sentido, ganha só
+ * um sublinhado leve e neutro. Trechos marcados ganham a faixa de
+ * "marcada"; marca esperando a análise do sentido pulsa de leve.
  */
 const props = defineProps<{
   tokens: AnalyzedToken[]
@@ -17,33 +21,41 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   mark: [range: { start: number; end: number }]
-  dominated: []
+  open: [markId: number]
 }>()
+
+const STUDIED_TITLE = 'Você já estudou um sentido desta palavra'
 
 const selection = reactive({ active: false, from: -1, to: -1 })
 
 const low = computed(() => Math.min(selection.from, selection.to))
 const high = computed(() => Math.max(selection.from, selection.to))
 
-/** Índices (em tokens) cobertos por um trecho marcado. */
-const inPhrase = computed(() => {
-  const covered = new Set<number>()
+/** Para cada token coberto por um trecho marcado, a marca do trecho. */
+const phraseOf = computed(() => {
+  const covered = new Map<number, number>()
   const phrases = props.marks.filter((mark) => mark.kind === 'phrase')
   props.tokens.forEach((token, index) => {
-    if (
-      token.isWord &&
-      phrases.some((mark) => token.start >= mark.start && token.end <= mark.end)
-    ) {
-      covered.add(index)
-    }
+    const phrase = token.isWord
+      ? phrases.find((mark) => token.start >= mark.start && token.end <= mark.end)
+      : undefined
+    if (phrase) covered.set(index, phrase.id)
   })
   return covered
 })
 
+const analyzing = computed(
+  () => new Set(props.marks.filter((mark) => mark.status === 'analisando').map((mark) => mark.id))
+)
+
 function classes(token: AnalyzedToken, index: number) {
+  const ownMark = token.markId !== null
+  const phrase = phraseOf.value.get(index)
+  const state = token.state === 'estudada' && phrase !== undefined ? null : token.state
   return {
-    [token.state ?? '']: token.state !== null,
-    phr: token.state === null && inPhrase.value.has(index),
+    [state ?? '']: state !== null,
+    phr: !ownMark && phrase !== undefined,
+    pend: analyzing.value.has(token.markId ?? phrase ?? -1),
     sel: selection.active && index >= low.value && index <= high.value && token.isWord,
   }
 }
@@ -72,19 +84,30 @@ function finish() {
   const last = props.tokens[high.value]
   if (!first || !last) return
 
-  if (low.value === high.value && first.state === 'dom') {
-    emit('dominated')
-    return
+  // clique numa marca já feita: abre o painel dela
+  if (low.value === high.value) {
+    const markId = first.markId ?? phraseOf.value.get(low.value)
+    if (markId !== undefined && markId !== null) {
+      emit('open', markId)
+      return
+    }
   }
   emit('mark', { start: first.start, end: last.end })
+}
+
+/** Esc cancela um arrastar no meio, sem marcar nada. */
+function cancel(event: KeyboardEvent) {
+  if (event.key === 'Escape' && selection.active) selection.active = false
 }
 
 onMounted(() => {
   document.addEventListener('pointermove', move)
   document.addEventListener('pointerup', finish)
   document.addEventListener('pointercancel', finish)
+  document.addEventListener('keydown', cancel)
 })
 onBeforeUnmount(() => {
+  document.removeEventListener('keydown', cancel)
   document.removeEventListener('pointermove', move)
   document.removeEventListener('pointerup', finish)
   document.removeEventListener('pointercancel', finish)
@@ -95,12 +118,12 @@ onBeforeUnmount(() => {
   <!-- Um span por token, cada um numa linha só: com white-space: pre-wrap,
        qualquer espaço a mais no template apareceria no meio do texto. -->
   <div class="prose" :lang="locale">
-    <span v-for="(token, index) in tokens" :key="token.start" :class="token.isWord ? ['w', classes(token, index)] : undefined" :data-i="token.isWord ? index : undefined" @pointerdown="token.isWord && start($event, index)">{{ token.text }}</span>
+    <span v-for="(token, index) in tokens" :key="token.start" :class="token.isWord ? ['w', classes(token, index)] : undefined" :data-i="token.isWord ? index : undefined" :title="token.state === 'estudada' ? STUDIED_TITLE : undefined" @pointerdown="token.isWord && start($event, index)">{{ token.text }}</span>
   </div>
 </template>
 
 <style scoped>
-/* Leitor do protótipo (.prose e as marcas w.user, w.alvo, w.trava, w.dom, w.phr) */
+/* Leitor do protótipo (.prose e as marcas w.user, w.alvo, w.trava, w.phr) */
 .prose {
   font-size: clamp(1rem, 1.15vw, 1.3rem); line-height: 1.78; max-width: 62ch;
   white-space: pre-wrap; overflow-wrap: anywhere;
@@ -129,7 +152,13 @@ onBeforeUnmount(() => {
   box-shadow: -.22em 0 0 var(--mk-trava), .22em 0 0 var(--mk-trava);
   text-decoration: underline dashed 1px; text-decoration-color: var(--mk-ink); text-underline-offset: 3px;
 }
-/* já dominada: sem cor */
-.w.dom { color: inherit; }
+/* já estudou um sentido desta palavra (sem marca aqui): só um sublinhado leve e neutro */
+.w.estudada {
+  text-decoration: underline solid 1px; text-decoration-color: var(--cinza); text-underline-offset: 4px;
+}
+/* esperando a análise do sentido */
+.w.pend { animation: pend 1.4s ease-in-out infinite; }
+@keyframes pend { 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .w.pend { animation: none; opacity: .7; } }
 .w.sel { color: inherit; }
 </style>

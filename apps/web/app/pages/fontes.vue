@@ -182,7 +182,7 @@ async function save() {
           <UButton size="sm" :to="{ path: '/leitor', query: { texto: source.textId } }">
             Abrir no leitor
           </UButton>
-          <span class="lbl">{{ source.coverage }}% conhecido</span>
+          <span class="lbl" title="A palavra sem marca conta pelo melhor card dela: o domínio é do sentido">{{ source.coverage }}% · cobertura aproximada</span>
         </div>
       </article>
     </div>

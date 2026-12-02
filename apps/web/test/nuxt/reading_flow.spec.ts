@@ -6,19 +6,32 @@ import FontesPage from '~/pages/fontes.vue'
 import LeitorPage from '~/pages/leitor.vue'
 
 /**
- * Teste de tela do ciclo da etapa 2: colar um texto em Fontes, abrir no
- * Leitor, marcar uma palavra e ver o card na fila. A API é uma versão em
- * memória (o mesmo fluxo com a API e o banco de verdade está nos testes
- * Japa da API, em reading_api.spec.ts).
+ * Teste de tela do ciclo do leitor: colar um texto em Fontes, abrir no
+ * Leitor, marcar uma palavra, escolher o sentido, desmarcar e ver o card
+ * na fila. A API é uma versão em memória, sem IA (as marcas ficam "sem
+ * análise"); o mesmo fluxo com a API e o banco de verdade está nos testes
+ * Japa da API (reading_api.spec.ts e senses_api.spec.ts).
  */
 const fake = vi.hoisted(() => {
   const state = {
     sources: [] as { summary: SourceSummary; body: string }[],
     cards: [] as { id: number; term: string; helpReveals: number }[],
-    marks: [] as { textId: number; start: number; end: number }[],
+    marks: [] as {
+      id: number
+      textId: number
+      start: number
+      end: number
+      cardId: number
+      senseId: number | null
+    }[],
     navigations: [] as unknown[],
   }
-  return { state }
+  /** Os sentidos de "trust" no dicionário falso. */
+  const senses = [
+    { id: 1, gloss: 'have confidence or faith in' },
+    { id: 2, gloss: 'a trustworthy state or quality' },
+  ]
+  return { state, senses }
 })
 
 mockNuxtImport('navigateTo', () => (to: unknown) => {
@@ -27,8 +40,36 @@ mockNuxtImport('navigateTo', () => (to: unknown) => {
 })
 
 mockNuxtImport('useReadingApi', () => () => {
-  const { state } = fake
+  const { state, senses } = fake
   const en = getLanguageAdapter('en')
+
+  function markView(id: number): MarkView {
+    const mark = state.marks.find((item) => item.id === id)!
+    const card = state.cards.find((item) => item.id === mark.cardId)!
+    const sense = senses.find((item) => item.id === mark.senseId)
+    return {
+      occurrence: {
+        id: mark.id,
+        start: mark.start,
+        end: mark.end,
+        sentence: 'Trust is built slowly.',
+        status: sense ? 'resolvida' : 'sem_analise',
+        senseChosenBy: sense ? 'usuario' : null,
+      },
+      sense: sense ? { id: sense.id, partOfSpeech: 'v', gloss: sense.gloss, isOwn: false } : null,
+      analysis: null,
+      card: { id: card.id, step: 1, state: 'user', helpReveals: card.helpReveals, archived: false },
+      lexeme: {
+        id: 100 + card.id,
+        term: card.term,
+        kind: 'word',
+        isOwn: false,
+        definitions: ['have confidence or faith in'],
+        hasReading: true,
+        hasTranslation: true,
+      },
+    }
+  }
 
   return {
     async listSources() {
@@ -68,15 +109,27 @@ mockNuxtImport('useReadingApi', () => () => {
           coverage: 0,
         },
         tokens: en.tokenize(source.body).map((token) => {
-          const card = state.cards.find((item) => item.term === en.normalize(token.text))
+          const mark = state.marks.find(
+            (item) => item.textId === textId && item.start === token.start && item.end === token.end
+          )
           return {
             ...token,
             lexemeId: null,
-            cardId: card?.id ?? null,
-            state: card && token.isWord ? ('user' as const) : null,
+            markId: mark?.id ?? null,
+            state: mark && token.isWord ? ('user' as const) : null,
           }
         }),
-        marks: [],
+        marks: state.marks
+          .filter((item) => item.textId === textId)
+          .map((item) => ({
+            id: item.id,
+            cardId: item.cardId,
+            start: item.start,
+            end: item.end,
+            kind: 'word' as const,
+            state: 'user' as const,
+            status: item.senseId ? ('resolvida' as const) : ('sem_analise' as const),
+          })),
       }
     },
     async mark(textId: number, start: number, end: number): Promise<MarkView> {
@@ -87,20 +140,32 @@ mockNuxtImport('useReadingApi', () => () => {
         card = { id: state.cards.length + 1, term, helpReveals: 0 }
         state.cards.push(card)
       }
-      state.marks.push({ textId, start, end })
-      return {
-        occurrence: { id: state.marks.length, start, end, sentence: 'Trust is built slowly.' },
-        card: { id: card.id, step: 1, state: 'user', helpReveals: card.helpReveals },
-        lexeme: {
-          id: 100 + card.id,
-          term,
-          kind: 'word',
-          isOwn: false,
-          definitions: ['have confidence or faith in'],
-          hasReading: true,
-          hasTranslation: true,
-        },
-      }
+      const id = Math.max(0, ...state.marks.map((item) => item.id)) + 1
+      state.marks.push({ id, textId, start, end, cardId: card.id, senseId: null })
+      return markView(id)
+    },
+    async getMark(id: number) {
+      return markView(id)
+    },
+    async unmark(id: number) {
+      state.marks = state.marks.filter((item) => item.id !== id)
+      return { occurrenceId: id, card: 'deleted' as const }
+    },
+    async senses(id: number) {
+      const mark = state.marks.find((item) => item.id === id)!
+      return senses.map((sense) => ({
+        id: sense.id,
+        partOfSpeech: 'v',
+        gloss: sense.gloss,
+        isOwn: false,
+        reading: null,
+        translation: null,
+        current: sense.id === mark.senseId,
+      }))
+    },
+    async chooseSense(id: number, senseId: number) {
+      state.marks.find((item) => item.id === id)!.senseId = senseId
+      return markView(id)
     },
     async reveal(cardId: number, what: 'reading' | 'translation') {
       const card = state.cards.find((item) => item.id === cardId)!
@@ -111,6 +176,7 @@ mockNuxtImport('useReadingApi', () => () => {
         what,
         readings: what === 'reading' ? [{ reading: '/ˈtɹəst/', isPrimary: true }] : [],
         translations: [],
+        explanations: [],
       }
     },
     async saveProgress() {},
@@ -135,7 +201,7 @@ describe('Fontes → Leitor → fila', () => {
     usePreferencesStore().setLanguage('en')
   })
 
-  it('cola um texto, marca uma palavra no leitor e o card aparece na fila', async () => {
+  it('cola um texto, marca, escolhe o sentido, desmarca, e o card aparece na fila', async () => {
     // 1. Fontes: colar o texto
     const fontes = await mountSuspended(FontesPage, { route: '/fontes' })
     await flushPromises()
@@ -164,7 +230,7 @@ describe('Fontes → Leitor → fila', () => {
     document.dispatchEvent(new Event('pointerup'))
     await flushPromises()
 
-    expect(fake.state.marks).toEqual([
+    expect(fake.state.marks).toMatchObject([
       { textId: 1, start: BODY.indexOf('Trust'), end: BODY.indexOf('Trust') + 5 },
     ])
     const panel = leitor.find('aside')
@@ -186,5 +252,42 @@ describe('Fontes → Leitor → fila', () => {
     // 5. O card está na fila do dia
     const queue = await useReadingApi().queue('en')
     expect(queue.map((item) => item.card.lexeme.term)).toEqual(['trust'])
+
+    // 6. Sem IA, o sentido fica a definir e o usuário escolhe
+    expect(panel.text()).toContain('sentido a definir')
+    const chooseButton = panel.findAll('button').find((button) => button.text() === 'escolher o sentido')!
+    await chooseButton.trigger('click')
+    await flushPromises()
+    const option = panel
+      .findAll('button')
+      .find((button) => button.text().includes('a trustworthy state or quality'))!
+    await option.trigger('click')
+    await flushPromises()
+    expect(panel.text()).toContain('sentido neste texto')
+    expect(panel.text()).toContain('escolhido por você')
+    expect(panel.text()).toContain('a trustworthy state or quality')
+
+    // 7. Clicar na marca abre o painel (não marca de novo)
+    const marked = leitor.findAll('.w').find((word) => word.text() === 'Trust')!
+    await marked.trigger('pointerdown', { button: 0 })
+    document.dispatchEvent(new Event('pointerup'))
+    await flushPromises()
+    expect(fake.state.marks).toHaveLength(1)
+
+    // 8. Esc cancela um arrastar no meio
+    const people = leitor.findAll('.w').find((word) => word.text() === 'People')!
+    await people.trigger('pointerdown', { button: 0 })
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    document.dispatchEvent(new Event('pointerup'))
+    await flushPromises()
+    expect(fake.state.marks).toHaveLength(1)
+
+    // 9. Desmarcar tira a marca e o painel
+    const unmark = panel.findAll('button').find((button) => button.text() === 'Desmarcar')!
+    await unmark.trigger('click')
+    await flushPromises()
+    expect(fake.state.marks).toEqual([])
+    expect(leitor.find('aside').text()).toContain('Nada marcado ainda')
+    expect(leitor.findAll('.w.user')).toHaveLength(0)
   })
 })
