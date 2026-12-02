@@ -50,9 +50,9 @@ async function logout() {
 
       <div class="rail-foot">
         <div class="account">
-          <span class="who" :title="session.user?.email">
+          <NuxtLink to="/conta" class="who" title="Conta: chave de voz e configurações">
             {{ session.user?.fullName || session.user?.email }}
-          </span>
+          </NuxtLink>
           <button type="button" class="out" @click="logout">
             Sair
           </button>
@@ -92,7 +92,11 @@ async function logout() {
 
 .rail-foot { margin-top: auto; padding: 14px 11px 0; border-top: 1px solid var(--nevoa); }
 .account { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
-.who { font-size: 0.75rem; color: var(--fumaca); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.who {
+  font-size: 0.75rem; color: var(--fumaca); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  text-decoration: none;
+}
+.who:hover, .who.router-link-active { color: var(--tinta); }
 .out {
   flex: 0 0 auto; border: 0; background: none; padding: 0; color: var(--tinta); font-family: inherit;
   font-size: 0.75rem; font-weight: 500; cursor: pointer; text-decoration: underline; text-underline-offset: 3px;
