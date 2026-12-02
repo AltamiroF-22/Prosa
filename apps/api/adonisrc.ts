@@ -50,6 +50,7 @@ export default defineConfig({
     () => import('@adonisjs/limiter/limiter_provider'),
     () => import('#providers/language_provider'),
     () => import('@adonisjs/drive/drive_provider'),
+    { file: () => import('#providers/analysis_provider'), environment: ['web'] },
   ],
 
   /*

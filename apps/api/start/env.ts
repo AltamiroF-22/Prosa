@@ -47,6 +47,19 @@ export default await Env.create(new URL('../', import.meta.url), {
 
   /*
   |----------------------------------------------------------
+  | IA (fora do core): análise do sentido das marcas. Sem
+  | ANTHROPIC_API_KEY, as marcas ficam "sem análise".
+  |----------------------------------------------------------
+  */
+  AI_MODEL: Env.schema.string.optional(),
+  AI_EFFORT: Env.schema.enum.optional(['low', 'medium', 'high', 'xhigh', 'max'] as const),
+  AI_USD_PER_MTOK_INPUT: Env.schema.number.optional(),
+  AI_USD_PER_MTOK_OUTPUT: Env.schema.number.optional(),
+  AI_USER_DAILY_USD: Env.schema.number.optional(),
+  AI_MONTHLY_USD: Env.schema.number.optional(),
+
+  /*
+  |----------------------------------------------------------
   | Áudio. A chave da ElevenLabs aqui é a do app, de reserva: cada
   | usuário pode cadastrar a dele. Tudo opcional: sem chave, o front
   | usa a gravação humana e a voz do navegador.
