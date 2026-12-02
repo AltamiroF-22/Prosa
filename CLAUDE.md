@@ -362,6 +362,10 @@ Mais cuidados nos testes:
   o `FixedClock` dos testes não enxerga as linhas.
 - Coluna terminada em número vira snake_case com `_` antes do número (`last4` → `last_4`). Dê
   nome sem número no fim.
+- Classe que o container cria (por `@inject()`) não pode ter parâmetro no construtor sem ela
+  mesma ter `@inject()`; senão toda rota que a usa dá 500. Quem é trocado nos testes com
+  `container.swap` precisa de pelo menos um teste **sem** a troca, ou o erro só aparece no
+  navegador (foi o caso do `TtsProviders`).
 
 ## Etapas
 

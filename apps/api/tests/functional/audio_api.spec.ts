@@ -20,7 +20,7 @@ type Client = ApiClient
 
 /** Troca os provedores de voz pelos simulados, na ordem dada. */
 function useProviders(...providers: FakeTtsProvider[]) {
-  app.container.swap(TtsProviders, () => new TtsProviders(providers))
+  app.container.swap(TtsProviders, () => TtsProviders.with(providers))
   return providers
 }
 
@@ -82,6 +82,24 @@ test.group('API de áudio', (group) => {
       app.container.restore(TtsProviders)
       drive.restore('fs')
     }
+  })
+
+  test('com os provedores de verdade, o container monta o serviço (sem 500)', async ({
+    client,
+    assert,
+  }) => {
+    // Bug encontrado no navegador: o container não conseguia criar o
+    // TtsProviders (construtor com parâmetro) e todo GET /audio dava 500.
+    // Aqui não há troca de provedores; sem vozes escolhidas, a resposta
+    // esperada é nao_configurado, sem chamar a ElevenLabs.
+    const ana = await createUser('ana@prosa.test')
+
+    const response = await getAudio(client, ana, 'hello')
+    const settings = await client.get('/audio/settings').loginAs(ana)
+
+    response.assertStatus(503)
+    assert.equal(body(response).code, 'nao_configurado')
+    settings.assertStatus(200)
   })
 
   test('tudo exige login', async ({ client }) => {
