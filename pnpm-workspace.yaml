@@ -5,3 +5,5 @@ allowBuilds:
   '@swc/core': true
   esbuild: true
   vue-demi: false
+  # o hook é instalado pelo prepare da raiz; o postinstall do pacote não precisa rodar
+  simple-git-hooks: false
