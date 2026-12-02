@@ -21,6 +21,12 @@ export default class Clock {
     const start = DateTime.fromJSDate(at, { zone: STUDY_TIMEZONE }).startOf('day')
     return { start: start.toJSDate(), end: start.plus({ days: 1 }).toJSDate() }
   }
+
+  /** Início (inclusive) e fim (exclusivo) do mês, no mesmo fuso do dia de estudo. */
+  studyMonth(at: Date = this.now()): { start: Date; end: Date } {
+    const start = DateTime.fromJSDate(at, { zone: STUDY_TIMEZONE }).startOf('month')
+    return { start: start.toJSDate(), end: start.plus({ months: 1 }).toJSDate() }
+  }
 }
 
 /** Relógio parado em um instante, para testes. */
