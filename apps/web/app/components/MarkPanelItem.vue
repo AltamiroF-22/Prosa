@@ -91,6 +91,8 @@ async function choose(senseId: number) {
     // o sentido mudou: a leitura e a tradução reveladas eram do outro
     delete revealed.reading
     delete revealed.translation
+    open.reading = false
+    open.translation = false
     emit('updated', updated)
   }
 }

@@ -265,6 +265,9 @@ describe('Fontes → Leitor → fila', () => {
     await flushPromises()
     expect(panel.text()).toContain('sentido neste texto')
     expect(panel.text()).toContain('escolhido por você')
+    // a pronúncia revelada era do outro sentido: some, e o botão volta a "ver"
+    expect(panel.text()).not.toContain('/ˈtɹəst/')
+    expect(panel.text()).toContain('ver pronúncia')
     expect(panel.text()).toContain('a trustworthy state or quality')
 
     // 7. Clicar na marca abre o painel (não marca de novo)

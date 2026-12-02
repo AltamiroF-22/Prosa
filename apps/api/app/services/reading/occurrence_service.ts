@@ -183,11 +183,20 @@ export default class OccurrenceService {
       if (target.archivedAt) target.archivedAt = null
       await target.save()
 
+      // O usuário trocou o sentido que a IA tinha dado: a explicação e a
+      // leitura eram daquele sentido (行 háng ≠ xíng) e saem. A leitura passa
+      // a ser a do sentido escolhido, quando ele tem uma.
+      const replacedAnalysis =
+        chosenBy === 'usuario' && occurrence.senseId !== null && occurrence.senseId !== sense.id
+          ? { explanationPt: null, explanationEn: null, reading: sense.reading }
+          : {}
+
       occurrence.merge({
         cardId: target.id,
         senseId: sense.id,
         status: 'resolvida',
         senseChosenBy: chosenBy,
+        ...replacedAnalysis,
         ...analysis,
       })
       await occurrence.save()

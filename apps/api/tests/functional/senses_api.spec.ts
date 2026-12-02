@@ -432,6 +432,45 @@ test.group('Sentidos: marcar, analisar e montar o baralho', (group) => {
     assert.equal(translation.helpReveals, 2)
   })
 
+  test('o usuário troca o sentido da IA: a explicação e a leitura daquele sentido saem', async ({
+    client,
+    assert,
+  }) => {
+    const ana = await createUser('ana@prosa.test')
+    const { senses } = await word(
+      'zh',
+      '行',
+      [
+        { gloss: 'row', reading: 'háng' },
+        { gloss: 'to walk', reading: 'xíng' },
+      ],
+      ['háng', 'xíng']
+    )
+    useAi(new FakeAiProvider(() => ({ sense_id: senses[1].id, reading: 'xíng' })))
+
+    const body = '你说：行！'
+    const textId = await paste(client, ana, 'zh', body)
+    const marked = await mark(client, ana, textId, body, '行')
+    await analyze(ana, textId)
+
+    const chosen = await client
+      .put(`/occurrences/${marked.occurrence.id}/sense`)
+      .json({ senseId: senses[0].id })
+      .loginAs(ana)
+    chosen.assertStatus(200)
+
+    const reveal = (what: 'reading' | 'translation') =>
+      client
+        .post(`/cards/${data(chosen).card.id}/reveal`)
+        .json({ what, occurrenceId: marked.occurrence.id })
+        .loginAs(ana)
+    // bug visto nas capturas: ficava a leitura xíng e a explicação do outro sentido
+    assert.deepEqual(data(await reveal('reading')).readings, [{ reading: 'háng', isPrimary: true }])
+    const translation = data(await reveal('translation'))
+    assert.deepEqual(translation.translations, [{ lang: 'en', definition: 'row' }])
+    assert.deepEqual(translation.explanations, [])
+  })
+
   test('trecho maior sugerido pela IA só vale se o usuário aceitar', async ({ client, assert }) => {
     const ana = await createUser('ana@prosa.test')
     useAi(
@@ -481,7 +520,8 @@ test.group('Sentidos: marcar, analisar e montar o baralho', (group) => {
     const decks = data(await client.get('/decks').qs({ language: 'en' }).loginAs(ana))
     assert.lengthOf(decks, 1)
     assert.equal(decks[0].textId, textId)
-    assert.sameMembers(
+    // na ordem em que aparecem no texto
+    assert.deepEqual(
       decks[0].cards.map((card: any) => card.sense.gloss),
       ['find enjoyable', 'similar']
     )

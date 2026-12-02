@@ -24,7 +24,10 @@ export default class DeckService {
         'text_id',
         decks.map((deck) => deck.textId)
       )
-      .select('card_id', 'text_id')
+      .select('card_id', 'text_id', 'char_start')
+      // os cards na ordem em que aparecem no texto (e a tela não muda a ordem ao trocar o sentido)
+      .orderBy('char_start')
+      .orderBy('id')
     const cardIds = [...new Set(inDecks.map((occurrence) => occurrence.cardId))]
 
     // todas as ocorrências desses cards, inclusive em outros textos
