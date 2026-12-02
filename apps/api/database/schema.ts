@@ -55,6 +55,84 @@ export class AttemptSchema extends BaseModel {
   declare userId: number
 }
 
+export class AudioClipSchema extends BaseModel {
+  static $columns = [
+    'cacheKey',
+    'chars',
+    'createdAt',
+    'id',
+    'language',
+    'model',
+    'path',
+    'provider',
+    'text',
+    'userId',
+    'voiceId',
+  ] as const
+  $columns = AudioClipSchema.$columns
+  @column()
+  declare cacheKey: string
+  @column()
+  declare chars: number
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare language: string
+  @column()
+  declare model: string
+  @column()
+  declare path: string
+  @column()
+  declare provider: string
+  @column()
+  declare text: string
+  @column()
+  declare userId: number
+  @column()
+  declare voiceId: string
+}
+
+export class AudioGenerationSchema extends BaseModel {
+  static $columns = [
+    'audioClipId',
+    'chars',
+    'costUsd',
+    'createdAt',
+    'id',
+    'keyOwner',
+    'language',
+    'model',
+    'provider',
+    'userId',
+    'voiceId',
+  ] as const
+  $columns = AudioGenerationSchema.$columns
+  @column()
+  declare audioClipId: number | null
+  @column()
+  declare chars: number
+  @column()
+  declare costUsd: string
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare keyOwner: string
+  @column()
+  declare language: string
+  @column()
+  declare model: string
+  @column()
+  declare provider: string
+  @column()
+  declare userId: number
+  @column()
+  declare voiceId: string
+}
+
 export class AuthAccessTokenSchema extends BaseModel {
   static $columns = [
     'abilities',
@@ -408,6 +486,33 @@ export class TextSchema extends BaseModel {
   declare userId: number
   @column()
   declare wordCount: number
+}
+
+export class UserAudioKeySchema extends BaseModel {
+  static $columns = [
+    'apiKeyEncrypted',
+    'createdAt',
+    'id',
+    'keySuffix',
+    'provider',
+    'updatedAt',
+    'userId',
+  ] as const
+  $columns = UserAudioKeySchema.$columns
+  @column()
+  declare apiKeyEncrypted: string
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare keySuffix: string
+  @column()
+  declare provider: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+  @column()
+  declare userId: number
 }
 
 export class UserLanguageSettingSchema extends BaseModel {
