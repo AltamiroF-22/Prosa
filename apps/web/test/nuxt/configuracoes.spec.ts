@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import type { AudioSettingsView } from '@prosa/shared'
-import ContaPage from '~/pages/conta.vue'
+import ConfiguracoesPage from '~/pages/configuracoes.vue'
 
-/** Tela Conta: cadastrar, trocar e remover a chave da ElevenLabs (BYOK). */
+/** Tela Configurações: cadastrar, trocar e remover a chave da ElevenLabs (BYOK). */
 const fake = vi.hoisted(() => {
   const empty = () => ({
     elevenlabs: { hasKey: false, last4: null, updatedAt: null },
@@ -34,14 +34,14 @@ mockNuxtImport('useAudioApi', () => () => ({
   },
 }))
 
-describe('Conta: chave de voz', () => {
+describe('Configurações: chave de voz', () => {
   beforeEach(() => {
     fake.settings = fake.empty()
     fake.saved = []
   })
 
   it('sem chave: mostra o limite do app e o gasto de hoje', async () => {
-    const page = await mountSuspended(ContaPage)
+    const page = await mountSuspended(ConfiguracoesPage)
     await flushPromises()
 
     expect(page.text()).toContain('5.000')
@@ -50,7 +50,7 @@ describe('Conta: chave de voz', () => {
   })
 
   it('salva a chave e depois só mostra os 4 últimos caracteres', async () => {
-    const page = await mountSuspended(ContaPage)
+    const page = await mountSuspended(ConfiguracoesPage)
     await flushPromises()
 
     await page.find('input[type="password"]').setValue('sk_minha_chave_9876')

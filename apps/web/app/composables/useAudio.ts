@@ -35,13 +35,13 @@ const CHUNK_CHARS = 280
 const VOICES_TIMEOUT_MS = 1500
 
 const REASONS: Record<AudioFallbackReason, string> = {
-  sem_credito: 'a chave de voz está sem crédito. Dá para cadastrar a sua em Conta.',
+  sem_credito: 'a chave de voz está sem crédito. Dá para cadastrar a sua em Configurações.',
   limite_provedor: 'o provedor de voz está ocupado.',
   provedor_fora: 'o provedor de voz não respondeu.',
   nao_configurado: 'ainda não há voz gerada para este idioma.',
-  chave_invalida: 'o provedor recusou a chave de voz. Confira em Conta.',
-  limite_usuario: 'você chegou ao limite de áudio gerado de hoje. Dá para cadastrar a sua chave em Conta.',
-  teto_mensal: 'o app chegou ao teto de áudio do mês. Dá para cadastrar a sua chave em Conta.',
+  chave_invalida: 'o provedor recusou a chave de voz. Confira em Configurações.',
+  limite_usuario: 'você chegou ao limite de áudio gerado de hoje. Dá para cadastrar a sua chave em Configurações.',
+  teto_mensal: 'o app chegou ao teto de áudio do mês. Dá para cadastrar a sua chave em Configurações.',
   rede: 'não deu para falar com o servidor.',
 }
 

@@ -49,10 +49,15 @@ async function logout() {
       </nav>
 
       <div class="rail-foot">
+        <NuxtLink to="/configuracoes" class="settings" title="Configurações da conta">
+          <ProsaIcon class="ic" name="config" />
+          <span>Configurações</span>
+        </NuxtLink>
+
         <div class="account">
-          <NuxtLink to="/conta" class="who" title="Conta: chave de voz e configurações">
+          <span class="who" :title="session.user?.email">
             {{ session.user?.fullName || session.user?.email }}
-          </NuxtLink>
+          </span>
           <button type="button" class="out" @click="logout">
             Sair
           </button>
@@ -92,11 +97,15 @@ async function logout() {
 
 .rail-foot { margin-top: auto; padding: 14px 11px 0; border-top: 1px solid var(--nevoa); }
 .account { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
-.who {
-  font-size: 0.75rem; color: var(--fumaca); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  text-decoration: none;
+.settings {
+  display: flex; align-items: center; gap: 11px; width: 100%; padding: 9px 11px; margin-bottom: 12px;
+  border-radius: 10px; color: var(--fumaca); font-size: 0.875rem; text-decoration: none;
+  transition: background .15s, color .15s;
 }
-.who:hover, .who.router-link-active { color: var(--tinta); }
+.settings:hover { background: var(--nevoa); color: var(--tinta); }
+.settings.router-link-exact-active { background: var(--tinta); color: var(--papel); }
+.settings .ic { width: 16px; height: 16px; flex: 0 0 auto; }
+.who { font-size: 0.75rem; color: var(--fumaca); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .out {
   flex: 0 0 auto; border: 0; background: none; padding: 0; color: var(--tinta); font-family: inherit;
   font-size: 0.75rem; font-weight: 500; cursor: pointer; text-decoration: underline; text-underline-offset: 3px;
@@ -112,8 +121,8 @@ async function logout() {
   .app { --rail: 60px; }
   .rail { padding: 22px 8px; }
   .brand { justify-content: center; padding: 0 0 22px; }
-  .brand span, .nav a span, .who { display: none; }
-  .nav a { justify-content: center; padding: 11px; }
+  .brand span, .nav a span, .settings span, .who { display: none; }
+  .nav a, .settings { justify-content: center; padding: 11px; }
   .rail-foot { padding: 14px 0 0; }
   .account { justify-content: center; }
   .main { padding: 22px 18px 60px; }

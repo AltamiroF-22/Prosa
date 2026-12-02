@@ -7,7 +7,7 @@ export type IconName =
   | 'video'
   | 'revisao'
   | 'baralhos'
-  | 'dados'
+  | 'config'
 
 export interface MenuItem {
   label: string
@@ -26,5 +26,4 @@ export const MENU: MenuItem[] = [
   { label: 'Revisão', to: '/revisao', icon: 'revisao' },
   { label: 'Cenários', to: '/cenarios', icon: 'sessao' },
   { label: 'Baralhos', to: '/baralhos', icon: 'baralhos' },
-  { label: 'Dados', to: '/dados', icon: 'dados' },
 ]

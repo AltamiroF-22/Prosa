@@ -214,8 +214,8 @@ compile o shared antes.
   `voz_indisponivel` faz tentar a próxima voz candidata com a mesma chave. Os outros códigos passam
   para a próxima chave ou o próximo provedor; `provedor_fora` pula as outras chaves do mesmo provedor.
   - voice.ai **não** serve como segundo provedor: a API pública não tem mandarim.
-- **BYOK.** Cada usuário pode cadastrar a própria chave da ElevenLabs na tela Conta (`/conta`, pelo
-  nome na barra lateral).
+- **BYOK.** Cada usuário pode cadastrar a própria chave da ElevenLabs na tela Configurações
+  (`/configuracoes`, no rodapé da barra lateral).
   - A chave é conferida no provedor, guardada cifrada com a APP_KEY em `user_audio_keys` e nunca
     volta inteira: a tela vê só os 4 últimos caracteres.
   - A chave do `.env` (`ELEVENLABS_API_KEY`) é a reserva: vale para quem não tem chave, ou quando a
@@ -259,7 +259,7 @@ compile o shared antes.
 
 ## Chaves dos provedores (BYOK): planejado
 
-Cada usuário vai cadastrar as próprias chaves na tela Conta, um cartão por provedor:
+Cada usuário vai cadastrar as próprias chaves na tela Configurações, um cartão por provedor:
 
 - **ElevenLabs:** voz (já existe, ver "Áudio");
 - **ChatGPT (OpenAI)** e **Claude (Anthropic):** traduções e explicações;
@@ -391,7 +391,7 @@ Mais cuidados nos testes:
   seguir.
 - **Etapa de áudio**, concluída menos a escolha das vozes. Entregou:
   - o áudio gerado no servidor (ElevenLabs), com cache por usuário em disco ou bucket;
-  - a chave do próprio usuário (BYOK) e a tela Conta;
+  - a chave do próprio usuário (BYOK) e a tela Configurações;
   - os limites de gasto e o registro de cada geração;
   - o `useAudio` no lugar do `useSpeech`, com a opção lenta.
 - **Próxima (etapa 4)**: ainda não definida aqui. Sem o `docs/plano.md`, ela vem do prompt

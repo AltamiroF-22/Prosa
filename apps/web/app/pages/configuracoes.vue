@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AudioSettingsView } from '@prosa/shared'
 
-useHead({ title: 'Conta — Prosa' })
+useHead({ title: 'Configurações — Prosa' })
 
 const session = useSessionStore()
 const audioApi = useAudioApi()
@@ -62,7 +62,7 @@ async function remove() {
 
 <template>
   <section>
-    <PageHead label="Conta" :title="session.user?.fullName || session.user?.email || 'Conta'">
+    <PageHead label="Configurações" :title="session.user?.fullName || session.user?.email || 'Sua conta'">
       Suas configurações. O que fica aqui vale para todos os idiomas.
     </PageHead>
 

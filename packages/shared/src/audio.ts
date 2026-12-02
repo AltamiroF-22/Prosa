@@ -2,7 +2,7 @@ import type { LanguageAdapter } from './language/adapter.js'
 
 /**
  * Áudio gerado no servidor (GET /audio) e a chave de voz de cada usuário
- * (tela Conta). A API e o front usam os mesmos tipos.
+ * (tela Configurações). A API e o front usam os mesmos tipos.
  */
 
 /** Voz feminina (`f`) ou masculina (`m`), nativa do idioma. */
