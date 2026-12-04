@@ -274,8 +274,8 @@ A unidade de estudo é a palavra NUM SENTIDO, vista num contexto, nunca a palavr
      do próprio usuário e depois a chave do app;
   4. a voz do navegador, com um aviso discreto: uma vez por motivo e por sessão. Quando não há voz
      do idioma no navegador, o aviso aparece sempre.
-- **Provedores.** Cada um implementa `TtsProvider` (`tts_provider.ts`): vozes, `synthesize` e
-  `checkKey`. Os erros viram `TtsError` com um código. A ElevenLabs responde "sem crédito" com
+- **Provedores.** Cada um implementa `TtsProvider` (`tts_provider.ts`): `defaultVoices`,
+  `listVoices`, `synthesize` e `checkKey`. Os erros viram `TtsError` com um código. A ElevenLabs responde "sem crédito" com
   401, o mesmo código da chave errada, e o `detail.status` do corpo separa os dois.
   `voz_indisponivel` faz tentar a próxima voz candidata com a mesma chave. Os outros códigos passam
   para a próxima chave ou o próximo provedor; `provedor_fora` pula as outras chaves do mesmo provedor.
@@ -303,20 +303,30 @@ A unidade de estudo é a palavra NUM SENTIDO, vista num contexto, nunca a palavr
   - O teto do mês, somando todos os usuários, é `TTS_MONTHLY_CHARS`.
   - O áudio que vem do cache não conta.
 - **Endpoints** (todos com login):
-  - `GET /audio?text=&language=&voice=f|m` devolve `{ url, cached, provider }`. Sem áudio, responde
+  - `GET /audio?text=&language=` devolve `{ url, cached, provider }`. Sem áudio, responde
     429 (limites) ou 503 (crédito, provedor, configuração) com `{ code, message, attempts }`
-    (`AudioUnavailable`, no shared). O rate limit é de 60 pedidos por minuto por usuário;
-  - `GET /audio/settings`, `PUT` e `DELETE /audio/keys/:provider`.
+    (`AudioUnavailable`, no shared). O rate limit é de 60 pedidos por minuto por usuário. Com
+    `provider` e `voiceId`, usa só aquela voz (a amostra em Configurações);
+  - `GET /audio/settings`, `PUT` e `DELETE /audio/keys/:provider`;
+  - `GET /audio/voices?language=` (`AudioVoicesView`), `PUT /audio/voices/:language` (`voiceId`)
+    e `DELETE /audio/voices/:language` (volta para a padrão).
 - **Texto longo.** O "Ouvir tudo" do leitor corta o texto em frases (`splitForSpeech`, até 280
   caracteres) e toca uma por vez. O máximo por pedido é `TTS_MAX_TEXT_CHARS`.
 - **Lento (ditado).** `{ slow: true }` toca o mesmo arquivo com `playbackRate` 0,75
   (`AUDIO_SLOW_RATE`), sem gerar outro.
-- **Vozes.** São uma feminina e uma masculina por idioma, nativas (no mandarim, o padrão da China
-  continental), em `config/audio.ts`.
-  - **Ainda não foram escolhidas.** Sem voz, o idioma responde `nao_configurado`.
-  - `node ace audio:voices --language=zh` lista as opções da biblioteca.
-  - A biblioteca não está disponível pela API no plano gratuito. Por isso cada lista pode terminar
-    numa voz padrão, que toda conta tem.
+- **Vozes.** Cada usuário escolhe a voz de cada idioma em Configurações (`VoiceChoice.vue`,
+  `VoiceChoiceService`, tabela `user_voices`).
+  - A lista vem da conta da chave em uso: a do usuário, se ele cadastrou, ou a do app
+    (`GET /v2/voices` da ElevenLabs: as vozes padrão e as que a pessoa adicionou à conta). As
+    nativas do idioma vêm primeiro, depois as verificadas nele, depois as outras.
+  - Só se escolhe uma voz da lista. "Ouvir" gera a `adapter.voiceSample` com a voz do seletor
+    (passa pelo cache e pelos limites).
+  - No `AudioService`, a voz escolhida vem antes das padrão, inclusive no cache: o arquivo da voz
+    padrão só toca quando a escolhida não está salva nem dá para gerar com ela.
+  - Quem não escolheu ouve a voz padrão do app, em `config/audio.ts` (hoje a Sarah, uma voz
+    padrão da ElevenLabs verificada em inglês e em mandarim).
+  - Voz nativa da biblioteca: a pessoa adiciona à conta dela no site da ElevenLabs, e ela aparece
+    na lista. `node ace audio:voices --language=zh` lista as nativas da biblioteca.
 - **Testes.** Nenhum chama a ElevenLabs.
   - A API troca os provedores com `app.container.swap(TtsProviders, …)` e `FakeTtsProvider`
     (`tests/fakes`), e usa o `drive.fake('fs')`.
@@ -395,8 +405,8 @@ npm run dev    # ou pnpm dev, num terminal só: db:up (Postgres na 5433), db:mig
 npm run db:dictionary   # uma vez (e quando data/ mudar): HSK, inglês e definições do WordNet
 ```
 
-Áudio gerado: preencha `ELEVENLABS_API_KEY` no `apps/api/.env` (opcional) e escolha as vozes em
-`config/audio.ts` com `node ace audio:voices --language=zh` (e `en`).
+Áudio gerado: preencha `ELEVENLABS_API_KEY` no `apps/api/.env` (opcional). A voz de cada idioma
+se escolhe na tela Configurações.
 
 Scripts da raiz: `dev`, `test`, `lint`, `build`, `db:up`, `db:down`, `db:migrate`,
 `db:dictionary`, `build:shared`.
@@ -460,9 +470,9 @@ Mais cuidados nos testes:
   - as telas Fontes e Leitor.
 - **Etapa 3**: ainda não feita (as telas Revisão e Sessão continuam vazias). A etapa de leitura
   por contexto foi pedida antes dela.
-- **Etapa de áudio**, concluída menos a escolha das vozes. Entregou:
+- **Etapa de áudio**, concluída. Entregou:
   - o áudio gerado no servidor (ElevenLabs), com cache por usuário em disco ou bucket;
-  - a chave do próprio usuário (BYOK) e a tela Configurações;
+  - a chave do próprio usuário (BYOK) e a tela Configurações, com a voz de cada idioma;
   - os limites de gasto e o registro de cada geração;
   - o `useAudio` no lugar do `useSpeech`, com a opção lenta.
 - **Leitura por contexto e baralho** (pedida antes da etapa 3), concluída. Entregou:
