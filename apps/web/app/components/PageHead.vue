@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Cabeçalho de tela do protótipo (.head).
+// Cabeçalho de tela do protótipo (.head). O slot aside fica à direita (ex.: a posição na fila).
 defineProps<{
   label: string
   title: string
@@ -13,6 +13,7 @@ defineProps<{
       <h1>{{ title }}</h1>
       <p><slot /></p>
     </div>
+    <slot name="aside" />
   </header>
 </template>
 
