@@ -30,7 +30,8 @@ prosa/
     app/services/study/    fila do dia, criar e responder cards
     app/services/dictionary/  parsers e importador do dicionário
     app/services/reading/  fontes, leitor (marcar, desmarcar, sentido, ajuda, progresso), baralhos e TextAnalyzer
-    app/services/ai/       IA fora do core: AiProvider, Anthropic, análise de sentidos e a fila dela
+    app/services/ai/       IA fora do core: AiProvider, Anthropic, OpenAI, a IA de cada usuário, análise de sentidos e a fila
+    app/services/keys/     as chaves que cada usuário traz (BYOK), de todos os provedores
     app/services/audio/    áudio gerado (fora do core): TtsProvider, ElevenLabs, cache, BYOK e limites
     app/models/mixins/owned_by_user.ts  o filtro por usuário (ver regra 2)
     providers/language_provider.ts  liga o jieba ao LanguageAdapter do mandarim
@@ -230,11 +231,24 @@ A unidade de estudo é a palavra NUM SENTIDO, vista num contexto, nunca a palavr
     (o histórico fica); senão a ocorrência muda para o card do sentido, criado ou desarquivado;
   - card que fica sem ocorrência: sem revisão é apagado; com revisão é arquivado.
 - **A IA por baixo** (`app/services/ai`, fora do core; o motor não sabe que ela existe).
-  - `AiProvider` (JSON por saída estruturada) e `AnthropicProvider`: SDK oficial, chave
-    `ANTHROPIC_API_KEY` do `.env`, modelo `AI_MODEL` (`claude-sonnet-5-5`), effort
-    `AI_EFFORT` (`medium`), fallback do servidor (`fallbacks: "default"`) ligado.
-  - `output_config.format` com json_schema; **nunca tool_choice forçado** (dá 400 nos modelos
-    atuais). A resposta é validada com VineJS.
+  - `AiProvider` (JSON por saída estruturada, a chave entra em cada chamada) com dois provedores
+    em `Ai.providers`, nesta ordem (o primeiro é o padrão de quem não escolheu):
+    - `AnthropicProvider`: SDK oficial, chave do app `ANTHROPIC_API_KEY`, modelo `AI_MODEL`
+      (`claude-sonnet-5-5`), effort `AI_EFFORT` (`medium`), fallback do servidor
+      (`fallbacks: "default"`) ligado. `output_config.format` com json_schema; **nunca
+      tool_choice forçado** (dá 400 nos modelos atuais);
+    - `OpenAiProvider`: Responses API por `fetch` (sem SDK), chave do app `OPENAI_API_KEY`,
+      modelo `OPENAI_MODEL` (`gpt-6.2-sol`), `text.format` json_schema com `strict: true`. A
+      recusa vem como pedaço `refusal` e a resposta cortada como `status: incomplete`; crédito
+      esgotado é 429 `insufficient_quota`.
+
+    A resposta é validada com VineJS. `checkKey` confere a chave listando os modelos (sem gastar
+    tokens).
+  - **A IA e a chave de cada usuário** (`AiKeyService`, tela Configurações): ele escolhe a IA
+    (`user_ai_settings`) e pode cadastrar a chave de cada uma. A ordem das chaves é decidida só
+    em `AiKeyService.keys`: as do usuário (a IA escolhida primeiro) e depois as do app (a
+    escolhida primeiro). Uma chave que falha (recusada, sem crédito, provedor fora) passa a vez
+    para a próxima sem gastar a tentativa.
   - `SenseAnalysisService` junta as marcas `analisando` de um texto em UMA chamada por lote:
     parágrafo, frase, trecho, sentidos candidatos (até 40) e leituras do dicionário.
   - O servidor confere o que a IA não decide (`sense_analysis.ts`, puro): trecho idêntico ao
@@ -248,9 +262,11 @@ A unidade de estudo é a palavra NUM SENTIDO, vista num contexto, nunca a palavr
   fila, e o agendador roda dentro do processo da API (espera 1,5 s para juntar as marcas do mesmo
   texto, um texto por vez). `providers/analysis_provider.ts` retoma o que ficou `analisando`
   quando a API sobe. Nos testes a fila fica desligada.
-- **Gasto da IA.** `ai_calls` registra cada chamada (usuário, modelo, tokens, custo, status),
-  inclusive as que falharam. Limites em dólar no `.env`: `AI_USER_DAILY_USD` (0,5, dia de
-  estudo) e `AI_MONTHLY_USD` (10, o app inteiro). Uma análise de uma marca custou ~US$ 0,006.
+- **Gasto da IA.** `ai_calls` registra cada chamada (usuário, provedor, modelo, de quem era a
+  chave em `key_owner`, tokens, custo, status), inclusive as que falharam. Limites em dólar no
+  `.env`: `AI_USER_DAILY_USD` (0,5, dia de estudo) e `AI_MONTHLY_USD` (10, o app inteiro). Os
+  limites valem só para as chaves do app e somam só `key_owner = 'app'`. Uma análise de uma
+  marca custou ~US$ 0,006.
 - **Ajuda.** O painel mostra direto só o que está no idioma do texto (definição e explicação em
   inglês num texto em inglês). Tradução, explicação em português e a leitura escolhida vêm pelo
   reveal (com `occurrenceId`), contado. No mandarim, abrir "não é esse" também conta.
@@ -258,10 +274,14 @@ A unidade de estudo é a palavra NUM SENTIDO, vista num contexto, nunca a palavr
   - `GET` e `DELETE /occurrences/:id` (painel; desmarcar e "Desfazer");
   - `GET /occurrences/:id/senses` e `PUT /occurrences/:id/sense` (`senseId`);
   - `POST /occurrences/:id/suggestion` (aceitar o trecho maior);
-  - `GET /decks?language=` e `POST /cards/:id/archive`.
+  - `GET /decks?language=` e `POST /cards/:id/archive`;
+  - `GET /ai/settings` (`AiSettingsView`), `PUT /ai/provider` (`provider`), `PUT` e
+    `DELETE /ai/keys/:provider`.
 - **Testes.** `FakeAiProvider` (`tests/fakes`) com `app.container.swap(Ai, () => Ai.with(...))`;
-  nenhum teste chama a Anthropic. O `.env.test` deixa `ANTHROPIC_API_KEY` e
-  `ELEVENLABS_API_KEY` vazias. Há um teste sem trocar classes do container.
+  para dois provedores, `new FakeAiProvider().named('claude')`. Nenhum teste chama a Anthropic
+  nem a OpenAI; o `OpenAiProvider` é testado com um `fetch` falso. O `.env.test` deixa
+  `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` e `ELEVENLABS_API_KEY` vazias. Há um teste sem trocar
+  classes do container.
 
 ## Áudio
 
@@ -282,8 +302,8 @@ A unidade de estudo é a palavra NUM SENTIDO, vista num contexto, nunca a palavr
   - voice.ai **não** serve como segundo provedor: a API pública não tem mandarim.
 - **BYOK.** Cada usuário pode cadastrar a própria chave da ElevenLabs na tela Configurações
   (`/configuracoes`, no rodapé da barra lateral).
-  - A chave é conferida no provedor, guardada cifrada com a APP_KEY em `user_audio_keys` e nunca
-    volta inteira: a tela vê só os 4 últimos caracteres.
+  - A chave é conferida no provedor, guardada cifrada com a APP_KEY em `user_api_keys` (ver
+    "Chaves dos provedores") e nunca volta inteira: a tela vê só os 4 últimos caracteres.
   - A chave do `.env` (`ELEVENLABS_API_KEY`) é a reserva: vale para quem não tem chave, ou quando a
     chave do usuário falha.
 - **Cache.** Cada arquivo é do usuário (`audio_clips`, com `ownedByUser`): um usuário não
@@ -333,22 +353,27 @@ A unidade de estudo é a palavra NUM SENTIDO, vista num contexto, nunca a palavr
   - O provedor da ElevenLabs é testado com um `fetch` falso.
   - O front troca o `useAudioApi` com `mockNuxtImport`.
 
-## Chaves dos provedores (BYOK): planejado
+## Chaves dos provedores (BYOK)
 
-Cada usuário vai cadastrar as próprias chaves na tela Configurações, um cartão por provedor:
+Cada usuário cadastra as próprias chaves na tela Configurações (`ProviderKeyCard.vue`), um cartão
+por provedor, e escolhe a IA que o app usa:
 
-- **ElevenLabs:** voz (já existe, ver "Áudio");
-- **ChatGPT (OpenAI)** e **Claude (Anthropic):** traduções e explicações;
-- **Mandarim:** uma IA mais treinada em mandarim, ainda não definida, com fallback no ChatGPT.
+- **ElevenLabs:** voz (ver "Áudio");
+- **Claude (Anthropic)** e **ChatGPT (OpenAI):** a análise do sentido, com explicação e tradução
+  (ver "Leitura por contexto"). A pessoa escolhe qual usa; sem chave dela, vale a do app;
+- **Mandarim (planejado):** uma IA mais treinada em mandarim, ainda não definida, com fallback
+  no ChatGPT.
 - Outros provedores podem entrar no futuro, mas não agora.
 
-As regras valem para todas, como já valem para a ElevenLabs:
-- a chave fica cifrada no banco e nunca volta inteira;
+As regras valem para todas:
+- a chave é conferida no provedor antes de guardar, fica cifrada no banco e nunca volta inteira;
 - só o servidor chama o provedor;
+- a chave do usuário vem antes da do app, e os limites de gasto valem só para a do app;
 - a IA fica fora do core e nunca decide data nem degrau (regra 7).
 
-Hoje a tabela é `user_audio_keys`. Ela vira uma tabela de chaves de todos os provedores quando o
-segundo provedor entrar.
+Todas ficam em `user_api_keys` (uma por usuário e provedor), lidas e gravadas só pelo
+`ApiKeyStore` (`app/services/keys`). Quem confere a chave é o serviço de cada tipo
+(`AudioKeyService`, `AiKeyService`), e cada rota só apaga chave do próprio tipo.
 
 ## Dicionário (etapa 1)
 
@@ -407,6 +432,9 @@ npm run db:dictionary   # uma vez (e quando data/ mudar): HSK, inglês e defini�
 
 Áudio gerado: preencha `ELEVENLABS_API_KEY` no `apps/api/.env` (opcional). A voz de cada idioma
 se escolhe na tela Configurações.
+
+IA: preencha `ANTHROPIC_API_KEY` e/ou `OPENAI_API_KEY` no `apps/api/.env` (opcionais; são a reserva de
+quem não cadastrou a própria chave). Cada pessoa escolhe a IA e cola as chaves dela em Configurações.
 
 Scripts da raiz: `dev`, `test`, `lint`, `build`, `db:up`, `db:down`, `db:migrate`,
 `db:dictionary`, `build:shared`.
