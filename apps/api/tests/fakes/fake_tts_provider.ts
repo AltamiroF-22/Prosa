@@ -1,4 +1,4 @@
-import type { AudioVoice, LanguageCode } from '@prosa/shared'
+import type { LanguageCode, VoiceOption } from '@prosa/shared'
 import {
   TtsError,
   type SynthesisRequest,
@@ -8,8 +8,10 @@ import {
 
 export interface FakeTtsOptions {
   appKey?: string | null
-  /** Vozes por idioma (as mesmas para f e m), na ordem. */
+  /** Vozes padrão por idioma, na ordem. */
   voices?: Partial<Record<LanguageCode, string[]>>
+  /** As vozes da conta, por chave (padrão: duas vozes, iguais para toda chave). */
+  account?: (apiKey: string) => VoiceOption[]
   usdPer1kChars?: number
   /** Decide se o pedido falha, e com qual código. */
   fail?: (request: SynthesisRequest) => TtsErrorCode | null
@@ -26,6 +28,8 @@ export default class FakeTtsProvider implements TtsProvider {
   readonly usdPer1kChars: number
   readonly appKey: string | null
   readonly calls: SynthesisRequest[] = []
+  /** As chaves com que listVoices foi chamado. */
+  readonly listed: string[] = []
   fail: FakeTtsOptions['fail']
 
   constructor(
@@ -37,8 +41,20 @@ export default class FakeTtsProvider implements TtsProvider {
     this.fail = options.fail
   }
 
-  voices(language: LanguageCode, _voice: AudioVoice) {
+  defaultVoices(language: LanguageCode) {
     return this.options.voices?.[language] ?? [`${this.name}-voz-${language}`]
+  }
+
+  async listVoices(apiKey: string, language: LanguageCode) {
+    this.listed.push(apiKey)
+    const code = this.fail?.({ text: '', language, voiceId: '', apiKey })
+    if (code) throw new TtsError(code, `${this.name} falhou: ${code}`)
+    return (
+      this.options.account?.(apiKey) ?? [
+        { id: 'nativa-1', name: 'Mei', gender: 'female', accent: 'standard', fit: 'nativa' },
+        { id: 'outra-1', name: 'Sarah', gender: 'female', accent: 'american', fit: 'outra' },
+      ]
+    )
   }
 
   async synthesize(request: SynthesisRequest) {

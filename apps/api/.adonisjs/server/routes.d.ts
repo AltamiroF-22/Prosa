@@ -30,6 +30,9 @@ export type ScannedRoutes = {
     'audio.settings': { paramsTuple?: []; params?: {} }
     'audio.keys.save': { paramsTuple: [ParamValue]; params: {'provider': ParamValue} }
     'audio.keys.delete': { paramsTuple: [ParamValue]; params: {'provider': ParamValue} }
+    'audio.voices': { paramsTuple?: []; params?: {} }
+    'audio.voices.save': { paramsTuple: [ParamValue]; params: {'language': ParamValue} }
+    'audio.voices.delete': { paramsTuple: [ParamValue]; params: {'language': ParamValue} }
   }
   GET: {
     'drive.fs.serve': { paramsTuple: [...ParamValue[]]; params: {'*': ParamValue[]} }
@@ -43,6 +46,7 @@ export type ScannedRoutes = {
     'decks.index': { paramsTuple?: []; params?: {} }
     'audio.show': { paramsTuple?: []; params?: {} }
     'audio.settings': { paramsTuple?: []; params?: {} }
+    'audio.voices': { paramsTuple?: []; params?: {} }
   }
   HEAD: {
     'drive.fs.serve': { paramsTuple: [...ParamValue[]]; params: {'*': ParamValue[]} }
@@ -56,6 +60,7 @@ export type ScannedRoutes = {
     'decks.index': { paramsTuple?: []; params?: {} }
     'audio.show': { paramsTuple?: []; params?: {} }
     'audio.settings': { paramsTuple?: []; params?: {} }
+    'audio.voices': { paramsTuple?: []; params?: {} }
   }
   POST: {
     'auth.signup': { paramsTuple?: []; params?: {} }
@@ -75,10 +80,12 @@ export type ScannedRoutes = {
   DELETE: {
     'occurrences.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'audio.keys.delete': { paramsTuple: [ParamValue]; params: {'provider': ParamValue} }
+    'audio.voices.delete': { paramsTuple: [ParamValue]; params: {'language': ParamValue} }
   }
   PUT: {
     'occurrences.sense': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'audio.keys.save': { paramsTuple: [ParamValue]; params: {'provider': ParamValue} }
+    'audio.voices.save': { paramsTuple: [ParamValue]; params: {'language': ParamValue} }
   }
 }
 declare module '@adonisjs/core/types/http' {

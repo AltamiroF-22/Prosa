@@ -661,6 +661,36 @@ export class UserLanguageSettingSchema extends BaseModel {
   declare userId: number
 }
 
+export class UserVoiceSchema extends BaseModel {
+  static $columns = [
+    'createdAt',
+    'id',
+    'language',
+    'provider',
+    'updatedAt',
+    'userId',
+    'voiceId',
+    'voiceName',
+  ] as const
+  $columns = UserVoiceSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare language: string
+  @column()
+  declare provider: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+  @column()
+  declare userId: number
+  @column()
+  declare voiceId: string
+  @column()
+  declare voiceName: string
+}
+
 export class UserSchema extends BaseModel {
   static $columns = [
     'createdAt',

@@ -1,8 +1,8 @@
 import env from '#start/env'
-import type { AudioVoice, LanguageCode } from '@prosa/shared'
+import type { LanguageCode } from '@prosa/shared'
 
-/** Vozes candidatas, na ordem: se a primeira não está disponível na conta, tenta a próxima. */
-export type VoiceTable = Record<LanguageCode, Record<AudioVoice, readonly string[]>>
+/** Vozes padrão do app por idioma, na ordem: se a primeira não serve com a chave, tenta a próxima. */
+export type VoiceTable = Record<LanguageCode, readonly string[]>
 
 /**
  * Áudio gerado no servidor. Fica fora do core: o motor de revisão não
@@ -26,17 +26,16 @@ const audioConfig = {
     usdPer1kChars: env.get('ELEVENLABS_USD_PER_1K_CHARS') ?? 0.08,
 
     /**
-     * Uma voz feminina e uma masculina por idioma, nativas (no mandarim, o
-     * padrão da China continental). As da biblioteca vêm primeiro; a
-     * biblioteca não está disponível pela API no plano gratuito, então
-     * cada lista pode terminar numa voz padrão, que toda conta tem.
+     * A voz padrão, para quem ainda não escolheu a sua em Configurações.
+     * Cada usuário escolhe a voz de cada idioma entre as da conta da chave
+     * em uso (a dele ou a do app); ver VoiceChoiceService.
      *
-     * Para ver as opções: node ace audio:voices --language=zh
-     * (ainda não escolhidas: sem voz, o idioma responde "nao_configurado")
+     * Sarah (EXAVITQu4vr4xnSDxMaL) é uma voz padrão da ElevenLabs, que toda
+     * conta tem, verificada pela ElevenLabs em inglês e em mandarim.
      */
     voices: {
-      en: { f: [], m: [] },
-      zh: { f: [], m: [] },
+      en: ['EXAVITQu4vr4xnSDxMaL'],
+      zh: ['EXAVITQu4vr4xnSDxMaL'],
     } satisfies VoiceTable as VoiceTable,
   },
 }

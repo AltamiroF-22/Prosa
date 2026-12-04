@@ -93,7 +93,8 @@ router
   .use(middleware.auth())
 
 /**
- * Áudio gerado no servidor (fora do core) e a chave de voz do usuário.
+ * Áudio gerado no servidor (fora do core), a chave de voz do usuário e a voz
+ * que ele escolhe por idioma.
  */
 router
   .group(() => {
@@ -104,5 +105,13 @@ router
       .as('audio.keys.save')
       .use(throttleAudio)
     router.delete('audio/keys/:provider', [controllers.Audio, 'deleteKey']).as('audio.keys.delete')
+    router.get('audio/voices', [controllers.Audio, 'voices']).as('audio.voices')
+    router
+      .put('audio/voices/:language', [controllers.Audio, 'saveVoice'])
+      .as('audio.voices.save')
+      .use(throttleAudio)
+    router
+      .delete('audio/voices/:language', [controllers.Audio, 'deleteVoice'])
+      .as('audio.voices.delete')
   })
   .use(middleware.auth())

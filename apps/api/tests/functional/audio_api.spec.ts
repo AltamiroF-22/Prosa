@@ -8,6 +8,7 @@ import audioConfig from '#config/audio'
 import AudioClip from '#models/audio_clip'
 import AudioGeneration from '#models/audio_generation'
 import UserAudioKey from '#models/user_audio_key'
+import UserVoice from '#models/user_voice'
 import Clock, { FixedClock } from '#services/clock'
 import TtsProviders from '#services/audio/tts_providers'
 import FakeTtsProvider from '#tests/fakes/fake_tts_provider'
@@ -200,12 +201,27 @@ test.group('API de áudio', (group) => {
     const [provider] = useProviders(new FakeTtsProvider('a'))
 
     await getAudio(client, ana, 'hello')
-    await client.get('/audio').qs({ text: 'hello', language: 'en', voice: 'm' }).loginAs(ana)
-    // mesma voz falsa para f e m: o segundo pedido é cache
+    await getAudio(client, ana, 'hello')
     assert.lengthOf(provider.calls, 1)
 
     await getAudio(client, ana, 'hello', 'zh')
     assert.lengthOf(provider.calls, 2)
+
+    // a amostra de uma voz (Configurações): só aquela voz, em outro arquivo
+    const sample = await client
+      .get('/audio')
+      .qs({ text: 'hello', language: 'en', provider: 'a', voiceId: 'outra-voz' })
+      .loginAs(ana)
+    sample.assertStatus(200)
+    assert.isFalse(body(sample).data.cached)
+    assert.equal(provider.calls[2].voiceId, 'outra-voz')
+
+    // provider sem voiceId não vale
+    const half = await client
+      .get('/audio')
+      .qs({ text: 'hello', language: 'en', provider: 'a' })
+      .loginAs(ana)
+    half.assertStatus(422)
   })
 
   test('ordem: cada falha do primeiro provedor passa para o segundo', async ({
@@ -468,5 +484,201 @@ test.group('API de áudio', (group) => {
       appKeyDailyLimit: audioConfig.userDailyChars,
       maxTextChars: audioConfig.maxTextChars,
     })
+  })
+})
+
+test.group('API de áudio: a voz escolhida', (group) => {
+  group.each.setup(() => testUtils.db().truncate())
+  group.each.setup(() => {
+    app.container.swap(Clock, () => new FixedClock(NOON))
+    drive.fake('fs')
+    return () => {
+      app.container.restore(Clock)
+      app.container.restore(TtsProviders)
+      drive.restore('fs')
+    }
+  })
+
+  function chooseVoice(
+    client: Client,
+    user: Awaited<ReturnType<typeof createUser>>,
+    voiceId: string,
+    language: LanguageCode = 'zh'
+  ) {
+    return client.put(`/audio/voices/${language}`).json({ voiceId }).loginAs(user)
+  }
+
+  test('tudo exige login', async ({ client }) => {
+    const list = await client.get('/audio/voices').qs({ language: 'zh' })
+    const save = await client.put('/audio/voices/zh').json({ voiceId: 'nativa-1' })
+    const remove = await client.delete('/audio/voices/zh')
+
+    list.assertStatus(401)
+    save.assertStatus(401)
+    remove.assertStatus(401)
+  })
+
+  test('com os provedores de verdade e sem chave: lista vazia, sem 500', async ({
+    client,
+    assert,
+  }) => {
+    // sem troca do container: o .env.test não tem ELEVENLABS_API_KEY
+    const ana = await createUser('ana@prosa.test')
+
+    const response = await client.get('/audio/voices').qs({ language: 'zh' }).loginAs(ana)
+
+    response.assertStatus(200)
+    assert.deepInclude(body(response).data, {
+      provider: 'elevenlabs',
+      keyOwner: null,
+      voices: [],
+      selected: null,
+      error: 'nao_configurado',
+    })
+    assert.isString(body(response).data.defaultVoiceId)
+  })
+
+  test('lista as vozes da conta da chave em uso: a do usuário antes da do app', async ({
+    client,
+    assert,
+  }) => {
+    const ana = await createUser('ana@prosa.test')
+    const [provider] = useProviders(
+      new FakeTtsProvider('a', {
+        account: (apiKey) => [
+          { id: `voz-${apiKey}`, name: 'Mei', gender: 'female', accent: null, fit: 'nativa' },
+        ],
+      })
+    )
+
+    const fromApp = await client.get('/audio/voices').qs({ language: 'zh' }).loginAs(ana)
+    assert.deepInclude(body(fromApp).data, {
+      language: 'zh',
+      provider: 'a',
+      keyOwner: 'app',
+      selected: null,
+      defaultVoiceId: 'a-voz-zh',
+      error: null,
+    })
+    assert.equal(body(fromApp).data.voices[0].id, 'voz-chave-do-app')
+
+    await client.put('/audio/keys/a').json({ apiKey: 'sk_da_ana_1234' }).loginAs(ana)
+    const fromUser = await client.get('/audio/voices').qs({ language: 'zh' }).loginAs(ana)
+    assert.equal(body(fromUser).data.keyOwner, 'user')
+    assert.equal(body(fromUser).data.voices[0].id, 'voz-sk_da_ana_1234')
+    assert.deepEqual(provider.listed, ['chave-do-app', 'sk_da_ana_1234'])
+  })
+
+  test('a chave recusada ou o provedor fora: a lista vem vazia, com o motivo', async ({
+    client,
+    assert,
+  }) => {
+    const ana = await createUser('ana@prosa.test')
+    useProviders(new FakeTtsProvider('a', { fail: () => 'chave_invalida' }))
+
+    const list = await client.get('/audio/voices').qs({ language: 'zh' }).loginAs(ana)
+    const save = await chooseVoice(client, ana, 'nativa-1')
+
+    list.assertStatus(200)
+    assert.deepInclude(body(list).data, { voices: [], error: 'chave_invalida' })
+    save.assertStatus(503)
+    assert.equal(body(save).code, 'chave_invalida')
+  })
+
+  test('escolhe só uma voz da lista, e cada idioma tem a sua', async ({ client, assert }) => {
+    const ana = await createUser('ana@prosa.test')
+    useProviders(new FakeTtsProvider('a'))
+
+    const unknown = await chooseVoice(client, ana, 'nao-existe')
+    unknown.assertStatus(422)
+    unknown.assertBodyContains({ errors: [{ field: 'voiceId' }] })
+
+    const language = await client.put('/audio/voices/xx').json({ voiceId: 'nativa-1' }).loginAs(ana)
+    language.assertStatus(422)
+
+    const saved = await chooseVoice(client, ana, 'nativa-1')
+    saved.assertStatus(200)
+    assert.deepEqual(body(saved).data.selected, { id: 'nativa-1', name: 'Mei' })
+
+    // trocar não duplica
+    await chooseVoice(client, ana, 'outra-1')
+    const zh = await client.get('/audio/voices').qs({ language: 'zh' }).loginAs(ana)
+    const en = await client.get('/audio/voices').qs({ language: 'en' }).loginAs(ana)
+    assert.deepEqual(body(zh).data.selected, { id: 'outra-1', name: 'Sarah' })
+    assert.isNull(body(en).data.selected)
+    assert.lengthOf(await UserVoice.all(), 1)
+
+    const removed = await client.delete('/audio/voices/zh').loginAs(ana)
+    removed.assertStatus(200)
+    assert.isNull(body(removed).data.selected)
+    assert.lengthOf(await UserVoice.all(), 0)
+  })
+
+  test('o áudio sai na voz escolhida, mesmo com o da voz padrão já salvo', async ({
+    client,
+    assert,
+  }) => {
+    const ana = await createUser('ana@prosa.test')
+    const [provider] = useProviders(new FakeTtsProvider('a'))
+
+    await getAudio(client, ana, '你好', 'zh')
+    assert.equal(provider.calls[0].voiceId, 'a-voz-zh')
+
+    await chooseVoice(client, ana, 'nativa-1')
+    const chosen = await getAudio(client, ana, '你好', 'zh')
+    chosen.assertStatus(200)
+    assert.isFalse(body(chosen).data.cached)
+    assert.equal(provider.calls[1].voiceId, 'nativa-1')
+
+    // e daí em diante, o arquivo da voz escolhida
+    const again = await getAudio(client, ana, '你好', 'zh')
+    assert.isTrue(body(again).data.cached)
+    assert.lengthOf(provider.calls, 2)
+
+    // de volta à padrão: o arquivo antigo serve de novo
+    await client.delete('/audio/voices/zh').loginAs(ana)
+    const back = await getAudio(client, ana, '你好', 'zh')
+    assert.isTrue(body(back).data.cached)
+    assert.lengthOf(provider.calls, 2)
+  })
+
+  test('a voz escolhida não serve com a chave: cai para a voz padrão', async ({
+    client,
+    assert,
+  }) => {
+    const ana = await createUser('ana@prosa.test')
+    const [provider] = useProviders(
+      new FakeTtsProvider('a', {
+        fail: (request) => (request.voiceId === 'nativa-1' ? 'voz_indisponivel' : null),
+      })
+    )
+    await chooseVoice(client, ana, 'nativa-1')
+
+    const response = await getAudio(client, ana, '你好', 'zh')
+
+    response.assertStatus(200)
+    assert.deepEqual(
+      provider.calls.map((call) => call.voiceId),
+      ['nativa-1', 'a-voz-zh']
+    )
+  })
+
+  test('usuário B não enxerga nem altera a voz do usuário A', async ({ client, assert }) => {
+    const ana = await createUser('ana@prosa.test')
+    const bia = await createUser('bia@prosa.test')
+    const [provider] = useProviders(new FakeTtsProvider('a'))
+    await chooseVoice(client, ana, 'nativa-1')
+
+    const fromBia = await client.get('/audio/voices').qs({ language: 'zh' }).loginAs(bia)
+    assert.isNull(body(fromBia).data.selected)
+
+    // o áudio da Bia sai na voz padrão
+    await getAudio(client, bia, '你好', 'zh')
+    assert.equal(provider.calls[0].voiceId, 'a-voz-zh')
+
+    // apagar a escolha da Bia não apaga a da Ana
+    await client.delete('/audio/voices/zh').loginAs(bia)
+    const fromAna = await client.get('/audio/voices').qs({ language: 'zh' }).loginAs(ana)
+    assert.deepEqual(body(fromAna).data.selected, { id: 'nativa-1', name: 'Mei' })
   })
 })

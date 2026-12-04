@@ -164,6 +164,24 @@ const routes = {
     tokens: [[0,"audio"],[0,"keys"],[1,"provider"]],
     types: placeholder as Registry['audio.keys.delete']['types'],
   },
+  'audio.voices': {
+    methods: ["GET","HEAD"],
+    pattern: '/audio/voices',
+    tokens: [[0,"audio"],[0,"voices"]],
+    types: placeholder as Registry['audio.voices']['types'],
+  },
+  'audio.voices.save': {
+    methods: ["PUT"],
+    pattern: '/audio/voices/:language',
+    tokens: [[0,"audio"],[0,"voices"],[1,"language"]],
+    types: placeholder as Registry['audio.voices.save']['types'],
+  },
+  'audio.voices.delete': {
+    methods: ["DELETE"],
+    pattern: '/audio/voices/:language',
+    tokens: [[0,"audio"],[0,"voices"],[1,"language"]],
+    types: placeholder as Registry['audio.voices.delete']['types'],
+  },
 } as const satisfies Record<string, AdonisEndpoint>
 
 export { routes }

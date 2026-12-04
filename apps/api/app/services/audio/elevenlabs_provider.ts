@@ -1,4 +1,4 @@
-import type { AudioVoice, LanguageCode } from '@prosa/shared'
+import { VOICE_FITS, type LanguageCode, type VoiceFit, type VoiceOption } from '@prosa/shared'
 import type { VoiceTable } from '#config/audio'
 import {
   TtsError,
@@ -8,8 +8,10 @@ import {
   type TtsProvider,
 } from '#services/audio/tts_provider'
 
-const API = 'https://api.elevenlabs.io/v1'
+const API = 'https://api.elevenlabs.io'
 const TIMEOUT_MS = 30_000
+/** Páginas de 100 vozes; uma conta comum tem algumas dezenas. */
+const MAX_VOICE_PAGES = 5
 
 export interface ElevenLabsOptions {
   appKey: string | null
@@ -38,13 +40,35 @@ export default class ElevenLabsProvider implements TtsProvider {
     this.appKey = options.appKey
   }
 
-  voices(language: LanguageCode, voice: AudioVoice) {
-    return this.options.voices[language]?.[voice] ?? []
+  defaultVoices(language: LanguageCode) {
+    return this.options.voices[language] ?? []
+  }
+
+  /** As vozes da conta da chave ("My Voices": as padrão e as que a pessoa adicionou). */
+  async listVoices(apiKey: string, language: LanguageCode): Promise<VoiceOption[]> {
+    const voices: ElevenLabsVoice[] = []
+    let token: string | null = null
+
+    for (let page = 0; page < MAX_VOICE_PAGES; page++) {
+      const query = new URLSearchParams({ page_size: '100' })
+      if (token) query.set('next_page_token', token)
+      const response = await this.call(`/v2/voices?${query}`, {
+        headers: { 'xi-api-key': apiKey },
+      })
+      if (!response.ok) throw await elevenLabsError(response)
+
+      const body = (await response.json()) as ElevenLabsVoicesPage
+      voices.push(...(body.voices ?? []))
+      token = body.has_more ? (body.next_page_token ?? null) : null
+      if (!token) break
+    }
+
+    return voiceOptions(voices, language)
   }
 
   async synthesize({ text, voiceId, apiKey }: SynthesisRequest): Promise<SynthesizedAudio> {
     const response = await this.call(
-      `/text-to-speech/${encodeURIComponent(voiceId)}?output_format=mp3_44100_128`,
+      `/v1/text-to-speech/${encodeURIComponent(voiceId)}?output_format=mp3_44100_128`,
       {
         method: 'POST',
         headers: {
@@ -65,7 +89,7 @@ export default class ElevenLabsProvider implements TtsProvider {
   }
 
   async checkKey(apiKey: string) {
-    const response = await this.call('/user/subscription', { headers: { 'xi-api-key': apiKey } })
+    const response = await this.call('/v1/user/subscription', { headers: { 'xi-api-key': apiKey } })
     if (response.ok) return
 
     const error = await elevenLabsError(response)
@@ -85,6 +109,47 @@ export default class ElevenLabsProvider implements TtsProvider {
       throw new TtsError('provedor_fora', 'A ElevenLabs não respondeu.')
     }
   }
+}
+
+/** Uma voz como a ElevenLabs devolve em GET /v2/voices (só o que usamos). */
+export interface ElevenLabsVoice {
+  voice_id: string
+  name: string
+  labels?: { language?: string; accent?: string; gender?: string } | null
+  verified_languages?: { language?: string; accent?: string | null }[] | null
+}
+
+interface ElevenLabsVoicesPage {
+  voices?: ElevenLabsVoice[]
+  has_more?: boolean
+  next_page_token?: string | null
+}
+
+/**
+ * As vozes da conta como opções para o idioma: as nativas (o idioma da
+ * voz é este), depois as verificadas nele, depois as outras, que falam
+ * pelo modelo multilíngue com sotaque de fora. Dentro de cada grupo, a
+ * ordem da ElevenLabs.
+ */
+export function voiceOptions(voices: ElevenLabsVoice[], language: LanguageCode): VoiceOption[] {
+  const options = voices.map((voice): VoiceOption => {
+    const labels = voice.labels ?? {}
+    const verified = (voice.verified_languages ?? []).find((item) => item.language === language)
+    const fit: VoiceFit =
+      labels.language === language ? 'nativa' : verified ? 'verificada' : 'outra'
+    return {
+      id: voice.voice_id,
+      name: voice.name,
+      gender: labels.gender ?? null,
+      accent: (fit === 'verificada' ? verified?.accent : labels.accent) ?? null,
+      fit,
+    }
+  })
+  const rank = (option: VoiceOption) => VOICE_FITS.indexOf(option.fit)
+  return options
+    .map((option, index) => ({ option, index }))
+    .sort((a, b) => rank(a.option) - rank(b.option) || a.index - b.index)
+    .map(({ option }) => option)
 }
 
 /** Traduz a resposta de erro da ElevenLabs para um TtsError. */

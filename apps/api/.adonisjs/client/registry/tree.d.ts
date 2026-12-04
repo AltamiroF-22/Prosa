@@ -47,5 +47,9 @@ export interface ApiDefinition {
       save: typeof routes['audio.keys.save']
       delete: typeof routes['audio.keys.delete']
     }
+    voices: typeof routes['audio.voices'] & {
+      save: typeof routes['audio.voices.save']
+      delete: typeof routes['audio.voices.delete']
+    }
   }
 }

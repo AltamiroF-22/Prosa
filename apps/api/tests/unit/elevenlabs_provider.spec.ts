@@ -1,5 +1,8 @@
 import { test } from '@japa/runner'
-import ElevenLabsProvider, { classifyElevenLabsError } from '#services/audio/elevenlabs_provider'
+import ElevenLabsProvider, {
+  classifyElevenLabsError,
+  voiceOptions,
+} from '#services/audio/elevenlabs_provider'
 import { TtsError } from '#services/audio/tts_provider'
 
 /** Um fetch falso: devolve a resposta dada e guarda o pedido. Nada vai para a rede. */
@@ -21,7 +24,7 @@ function provider(fetcher: typeof fetch) {
       appKey: null,
       model: 'eleven_multilingual_v2',
       usdPer1kChars: 0.08,
-      voices: { en: { f: ['voz-f'], m: ['voz-m'] }, zh: { f: [], m: [] } },
+      voices: { en: ['voz-f', 'voz-m'], zh: [] },
     },
     fetcher
   )
@@ -57,11 +60,69 @@ test.group('ElevenLabsProvider', () => {
     })
   })
 
-  test('as vozes vêm da tabela do idioma', ({ assert }) => {
+  test('as vozes padrão vêm da tabela do idioma', ({ assert }) => {
     const elevenlabs = provider(fakeFetch(() => json(200, {})).fetcher)
 
-    assert.deepEqual(elevenlabs.voices('en', 'm'), ['voz-m'])
-    assert.deepEqual(elevenlabs.voices('zh', 'f'), [])
+    assert.deepEqual(elevenlabs.defaultVoices('en'), ['voz-f', 'voz-m'])
+    assert.deepEqual(elevenlabs.defaultVoices('zh'), [])
+  })
+
+  test('lista as vozes da conta: nativas, verificadas e as outras', ({ assert }) => {
+    const options = voiceOptions(
+      [
+        { voice_id: 'pt', name: 'Luna', labels: { language: 'pt' } },
+        {
+          voice_id: 'sarah',
+          name: 'Sarah',
+          labels: { language: 'en', accent: 'american', gender: 'female' },
+          verified_languages: [
+            { language: 'en', accent: 'american' },
+            { language: 'zh', accent: 'standard' },
+          ],
+        },
+        {
+          voice_id: 'mei',
+          name: 'Mei',
+          labels: { language: 'zh', accent: 'beijing', gender: 'female' },
+        },
+        { voice_id: 'sem-rotulo', name: 'Sem rótulo', labels: null, verified_languages: null },
+      ],
+      'zh'
+    )
+
+    assert.deepEqual(options, [
+      { id: 'mei', name: 'Mei', gender: 'female', accent: 'beijing', fit: 'nativa' },
+      { id: 'sarah', name: 'Sarah', gender: 'female', accent: 'standard', fit: 'verificada' },
+      { id: 'pt', name: 'Luna', gender: null, accent: null, fit: 'outra' },
+      { id: 'sem-rotulo', name: 'Sem rótulo', gender: null, accent: null, fit: 'outra' },
+    ])
+  })
+
+  test('listVoices segue as páginas e traduz os erros', async ({ assert }) => {
+    let page = 0
+    const pages = fakeFetch(() =>
+      json(
+        200,
+        page++ === 0
+          ? { voices: [{ voice_id: 'a', name: 'A' }], has_more: true, next_page_token: 'p2' }
+          : { voices: [{ voice_id: 'b', name: 'B' }], has_more: false }
+      )
+    )
+    const wrongKey = fakeFetch(() => json(401, { detail: { status: 'invalid_api_key' } }))
+
+    const voices = await provider(pages.fetcher).listVoices('chave', 'en')
+
+    assert.deepEqual(
+      voices.map((voice) => voice.id),
+      ['a', 'b']
+    )
+    assert.match(pages.calls[0].url, /\/v2\/voices\?page_size=100$/)
+    assert.match(pages.calls[1].url, /next_page_token=p2/)
+    assert.equal((pages.calls[0].init.headers as Record<string, string>)['xi-api-key'], 'chave')
+    assert.equal(
+      await failure(provider(wrongKey.fetcher).listVoices('chave', 'en')),
+      'chave_invalida'
+    )
   })
 
   test('sem crédito vem como 401 com quota_exceeded, e não é chave inválida', async ({

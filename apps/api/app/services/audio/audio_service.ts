@@ -9,8 +9,8 @@ import type {
   AudioErrorCode,
   AudioSettingsView,
   AudioUnavailable,
-  AudioVoice,
   LanguageCode,
+  VoiceRef,
 } from '@prosa/shared'
 import audioConfig from '#config/audio'
 import AudioClip from '#models/audio_clip'
@@ -20,6 +20,7 @@ import AudioUnavailableException from '#exceptions/audio_unavailable_exception'
 import Clock from '#services/clock'
 import AudioKeyService from '#services/audio/audio_key_service'
 import TtsProviders from '#services/audio/tts_providers'
+import VoiceChoiceService from '#services/audio/voice_choice_service'
 import {
   TtsError,
   type SynthesizedAudio,
@@ -30,7 +31,8 @@ import {
 export interface AudioRequest {
   text: string
   language: LanguageCode
-  voice: AudioVoice
+  /** Só esta voz, sem a escolhida nem a padrão (a amostra em Configurações). */
+  voice?: VoiceRef
 }
 
 /** A chave do cache: o mesmo texto com a mesma voz e o mesmo modelo é o mesmo arquivo. */
@@ -56,6 +58,12 @@ const countChars = (text: string) => [...text].length
 
 type Attempt = AudioUnavailable['attempts'][number]
 
+interface Candidate {
+  provider: TtsProvider
+  voiceId: string
+  cacheKey: string
+}
+
 /**
  * Áudio gerado no servidor, fora do core. Para cada pedido:
  *
@@ -65,6 +73,10 @@ type Attempt = AudioUnavailable['attempts'][number]
  *    dia por usuário e o teto do mês;
  * 3. nada deu: AudioUnavailableException com o motivo, e o front cai para
  *    a voz do navegador.
+ *
+ * A voz escolhida pelo usuário em Configurações vem antes das padrão: o
+ * arquivo de uma voz padrão só toca quando a escolhida não está salva nem
+ * dá para gerar com ela.
  *
  * A gravação humana do mandarim (palavra solta) vem antes disso, no front.
  */
@@ -76,12 +88,14 @@ export default class AudioService {
   constructor(
     private clock: Clock,
     private providers: TtsProviders,
-    private keys: AudioKeyService
+    private keys: AudioKeyService,
+    private choices: VoiceChoiceService
   ) {}
 
   async clip(user: Owner, request: AudioRequest): Promise<AudioClipView> {
     const text = normalizeSpeechText(request.text)
-    const flightKey = [user.id, request.language, request.voice, text].join('\u0000')
+    const voice = request.voice ? `${request.voice.provider}:${request.voice.voiceId}` : ''
+    const flightKey = [user.id, request.language, voice, text].join('\u0000')
 
     const pending = AudioService.inFlight.get(flightKey)
     if (pending) return pending
@@ -109,16 +123,46 @@ export default class AudioService {
   }
 
   private async resolve(user: Owner, { text, language, voice }: AudioRequest) {
-    const candidates = this.providers.list.flatMap((provider) =>
-      provider.voices(language, voice).map((voiceId) => ({
-        provider,
-        voiceId,
-        cacheKey: audioCacheKey(provider.name, voiceId, provider.model, language, text),
-      }))
-    )
-    if (candidates.length === 0) throw new AudioUnavailableException('nao_configurado')
+    const chosen = voice ? new Map<string, string>() : await this.choices.chosen(user, language)
+    const candidate = (provider: TtsProvider, voiceId: string): Candidate => ({
+      provider,
+      voiceId,
+      cacheKey: audioCacheKey(provider.name, voiceId, provider.model, language, text),
+    })
 
-    // 1. já gerado
+    // A voz pedida (amostra) ou a escolhida vem primeiro; as padrão, depois
+    const preferred: Candidate[] = []
+    const fallback: Candidate[] = []
+    for (const provider of this.providers.list) {
+      if (voice) {
+        if (voice.provider === provider.name) preferred.push(candidate(provider, voice.voiceId))
+        continue
+      }
+      const own = chosen.get(provider.name)
+      if (own) preferred.push(candidate(provider, own))
+      for (const voiceId of provider.defaultVoices(language)) {
+        if (voiceId !== own) fallback.push(candidate(provider, voiceId))
+      }
+    }
+    if (preferred.length + fallback.length === 0) {
+      throw new AudioUnavailableException('nao_configurado')
+    }
+
+    const attempts: Attempt[] = []
+    for (const tier of [preferred, fallback]) {
+      if (tier.length === 0) continue
+      const cached = await this.fromCache(user, tier)
+      if (cached) return cached
+      const generated = await this.generate(user, tier, text, language, attempts)
+      if (generated) return generated
+    }
+
+    // nada deu: o motivo é o da primeira tentativa (em geral, a chave do usuário)
+    throw new AudioUnavailableException(attempts[0]?.code ?? 'nao_configurado', attempts)
+  }
+
+  /** O arquivo já gerado com uma das vozes, na ordem delas. */
+  private async fromCache(user: Owner, candidates: Candidate[]) {
     const cached = await AudioClip.ownedBy(user).whereIn(
       'cache_key',
       candidates.map((candidate) => candidate.cacheKey)
@@ -127,13 +171,23 @@ export default class AudioService {
       const hit = cached.find((clip) => clip.cacheKey === candidate.cacheKey)
       if (hit) return { url: await this.url(hit), cached: true, provider: hit.provider }
     }
+    return null
+  }
 
-    // 2. os provedores, na ordem
-    const attempts: Attempt[] = []
+  /** Gera com as vozes dadas: provedor por provedor, chave por chave. */
+  private async generate(
+    user: Owner,
+    candidates: Candidate[],
+    text: string,
+    language: LanguageCode,
+    attempts: Attempt[]
+  ): Promise<AudioClipView | null> {
     const chars = countChars(text)
 
     for (const provider of this.providers.list) {
-      const voices = provider.voices(language, voice)
+      const voices = candidates
+        .filter((candidate) => candidate.provider === provider)
+        .map((candidate) => candidate.voiceId)
       if (voices.length === 0) continue
 
       const keys: { owner: KeyOwner; apiKey: string }[] = []
@@ -173,9 +227,7 @@ export default class AudioService {
         if (outcome.code === 'provedor_fora') break
       }
     }
-
-    // 3. nada deu: o motivo é o da primeira tentativa (em geral, a chave do usuário)
-    throw new AudioUnavailableException(attempts[0]?.code ?? 'nao_configurado', attempts)
+    return null
   }
 
   /** Tenta as vozes candidatas com uma chave; passa para a próxima voz só se a voz não serve. */

@@ -1,4 +1,4 @@
-import type { AudioErrorCode, AudioVoice, LanguageCode } from '@prosa/shared'
+import type { AudioErrorCode, LanguageCode, VoiceOption } from '@prosa/shared'
 
 /**
  * Um provedor de voz (texto → áudio). Cada provedor tem uma
@@ -14,8 +14,17 @@ export interface TtsProvider {
   /** Chave do app, de reserva (null: só quem trouxe a própria chave usa). */
   readonly appKey: string | null
 
-  /** Vozes candidatas para o idioma e o gênero, na ordem. Vazio: não configurado. */
-  voices(language: LanguageCode, voice: AudioVoice): readonly string[]
+  /**
+   * Vozes padrão do app para o idioma, na ordem, para quem não escolheu
+   * a sua. Vazio: sem padrão.
+   */
+  defaultVoices(language: LanguageCode): readonly string[]
+
+  /**
+   * As vozes que a chave pode usar, para o usuário escolher, das que
+   * combinam mais com o idioma para as que combinam menos.
+   */
+  listVoices(apiKey: string, language: LanguageCode): Promise<VoiceOption[]>
 
   synthesize(request: SynthesisRequest): Promise<SynthesizedAudio>
 

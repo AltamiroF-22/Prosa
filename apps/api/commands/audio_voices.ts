@@ -24,9 +24,9 @@ interface SharedVoice {
 }
 
 /**
- * Lista vozes da biblioteca da ElevenLabs para escolher as de
- * config/audio.ts: nativas do idioma, separadas por gênero, das mais
- * usadas para as menos. Usa a chave do app (ELEVENLABS_API_KEY) ou --key.
+ * Lista vozes da biblioteca da ElevenLabs (para a voz padrão de
+ * config/audio.ts, ou para adicionar à conta e escolher em Configurações):
+ * nativas do idioma, separadas por gênero, das mais usadas para as menos. Usa a chave do app (ELEVENLABS_API_KEY) ou --key.
  * Só lê; não muda nada na conta nem no banco.
  */
 export default class AudioVoices extends BaseCommand {

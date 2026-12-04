@@ -346,6 +346,45 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['deleteKey']>>>
     }
   }
+  'audio.voices': {
+    methods: ["GET","HEAD"]
+    pattern: '/audio/voices'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: ExtractQueryForGet<InferInput<(typeof import('#validators/audio').audioVoicesValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['voices']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['voices']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['voices']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'audio.voices.save': {
+    methods: ["PUT"]
+    pattern: '/audio/voices/:language'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/audio').audioVoiceValidator)>>
+      paramsTuple: [ParamValue]
+      params: { language: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/audio').audioVoiceValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['saveVoice']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['saveVoice']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['saveVoice']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'audio.voices.delete': {
+    methods: ["DELETE"]
+    pattern: '/audio/voices/:language'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/audio').audioVoiceParamsValidator)>>
+      paramsTuple: [ParamValue]
+      params: { language: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/audio').audioVoiceParamsValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['deleteVoice']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['deleteVoice']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['deleteVoice']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
 }
 
 export namespace Route {
