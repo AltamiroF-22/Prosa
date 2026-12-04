@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { AudioSettingsView } from '@prosa/shared'
+import { listLanguageAdapters, type AudioSettingsView } from '@prosa/shared'
 
 useHead({ title: 'Configurações — Prosa' })
 
@@ -13,6 +13,10 @@ const apiKey = ref('')
 const editing = ref(false)
 const saving = ref(false)
 const saveError = ref('')
+
+const adapters = listLanguageAdapters()
+/** Sobe quando a chave muda: as vozes passam a vir de outra conta. */
+const keyVersion = ref(0)
 
 const updatedAt = computed(() => {
   const value = settings.value?.elevenlabs.updatedAt
@@ -37,6 +41,7 @@ async function save() {
     settings.value = await audioApi.saveKey('elevenlabs', apiKey.value)
     apiKey.value = ''
     editing.value = false
+    keyVersion.value++
     toast.add({ title: 'Chave salva.' })
   } catch (cause) {
     saveError.value = apiErrorMessage(cause, {
@@ -51,6 +56,7 @@ async function remove() {
   saving.value = true
   try {
     settings.value = await audioApi.deleteKey('elevenlabs')
+    keyVersion.value++
     toast.add({ title: 'Chave removida.' })
   } catch (cause) {
     toast.add({ title: apiErrorMessage(cause), color: 'error' })
@@ -63,7 +69,7 @@ async function remove() {
 <template>
   <section>
     <PageHead label="Configurações" :title="session.user?.fullName || session.user?.email || 'Sua conta'">
-      Suas configurações. O que fica aqui vale para todos os idiomas.
+      Suas configurações: a chave de voz, que vale para todos os idiomas, e a voz de cada idioma.
     </PageHead>
 
     <p v-if="loadError" role="alert" class="text-sm text-error">
@@ -139,6 +145,24 @@ async function remove() {
           mandarim) e da voz do navegador.
         </p>
       </aside>
+
+      <section class="card voices" aria-label="Vozes">
+        <div class="lbl">
+          Vozes
+        </div>
+        <p>
+          A voz que lê as palavras e os textos de cada idioma. Ouça a amostra antes de escolher: as
+          nativas do idioma vêm primeiro. Para uma voz nativa da biblioteca da ElevenLabs, adicione
+          a voz à sua conta lá (Voices → Add to My Voices), com a sua chave cadastrada acima, e ela
+          aparece aqui.
+        </p>
+        <VoiceChoice
+          v-for="adapter in adapters"
+          :key="adapter.code"
+          :adapter="adapter"
+          :reload="keyVersion"
+        />
+      </section>
     </div>
   </section>
 </template>
@@ -146,7 +170,8 @@ async function remove() {
 <style scoped>
 .grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 14px; }
 .voice { display: flex; flex-direction: column; gap: 14px; }
-.voice p, .how p { font-size: 0.8125rem; color: var(--fumaca); max-width: 60ch; }
+.voices { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 14px; }
+.voice p, .how p, .voices > p { font-size: 0.8125rem; color: var(--fumaca); max-width: 60ch; }
 .how p { margin-top: 12px; }
 .how b { color: var(--tinta); font-weight: 500; }
 .saved { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }

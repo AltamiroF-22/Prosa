@@ -6,7 +6,6 @@ import {
   splitForSpeech,
   type AudioErrorCode,
   type AudioUnavailable,
-  type AudioVoice,
   type LanguageAdapter,
 } from '@prosa/shared'
 
@@ -27,7 +26,6 @@ export interface PlayResult {
 export interface PlayOptions {
   /** Velocidade lenta (ditado): o mesmo arquivo, tocado mais devagar. */
   slow?: boolean
-  voice?: AudioVoice
 }
 
 /** Tamanho de cada pedaço de um texto longo, abaixo do máximo da API. */
@@ -114,13 +112,13 @@ export function useAudio() {
     return audio
   }
 
+  /** O áudio gerado, na voz que o usuário escolheu em Configurações (ou a padrão). */
   async function serverUrl(
     text: string,
-    adapter: LanguageAdapter,
-    voice: AudioVoice
+    adapter: LanguageAdapter
   ): Promise<{ url: string } | { reason: AudioFallbackReason }> {
     try {
-      return { url: (await audioApi.clip(text, adapter.code, voice)).url }
+      return { url: (await audioApi.clip(text, adapter.code)).url }
     } catch (error) {
       return { reason: reasonOf(error) }
     }
@@ -156,7 +154,7 @@ export function useAudio() {
   ): Promise<PlayResult> {
     stop()
     const slow = options.slow ?? false
-    const server = await serverUrl(text, adapter, options.voice ?? 'f')
+    const server = await serverUrl(text, adapter)
     if ('url' in server) {
       try {
         await playFile(server.url, slow)
@@ -206,7 +204,7 @@ export function useAudio() {
 
     for (const [index, chunk] of chunks.entries()) {
       if (run !== mine) break
-      const server = await serverUrl(chunk, adapter, options.voice ?? 'f')
+      const server = await serverUrl(chunk, adapter)
       if (run !== mine) break
 
       const rest = () => chunks.slice(index).join(' ')

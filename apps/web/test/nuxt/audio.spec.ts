@@ -13,14 +13,14 @@ const zh = getLanguageAdapter('zh')
 const en = getLanguageAdapter('en')
 
 const fake = vi.hoisted(() => ({
-  requests: [] as { text: string; language: string; voice: string }[],
+  requests: [] as { text: string; language: string }[],
   /** null: a API devolve o link; um código: responde o erro; 'rede': sem resposta. */
   failWith: null as null | string | ((text: string) => string | null),
 }))
 
 mockNuxtImport('useAudioApi', () => () => ({
-  async clip(text: string, language: string, voice = 'f') {
-    fake.requests.push({ text, language, voice })
+  async clip(text: string, language: string) {
+    fake.requests.push({ text, language })
     const code = typeof fake.failWith === 'function' ? fake.failWith(text) : fake.failWith
     if (code === 'rede') throw new FetchError('sem resposta')
     if (code) {
@@ -123,7 +123,7 @@ describe('useAudio: a ordem do áudio', () => {
     const result = await useAudio().playWord('饕餮', zh)
 
     expect(result).toEqual({ via: 'generated', reason: null, browser: null })
-    expect(fake.requests).toEqual([{ text: '饕餮', language: 'zh', voice: 'f' }])
+    expect(fake.requests).toEqual([{ text: '饕餮', language: 'zh' }])
     expect(played.map((item) => item.src)).toEqual([fileOf('饕餮')])
     expect(spoken).toEqual([])
   })
@@ -221,15 +221,6 @@ describe('useAudio: a ordem do áudio', () => {
     fake.failWith = 'provedor_fora'
     await audio.play('Slowly.', en, { slow: true })
     expect(spoken[0]?.rate).toBeCloseTo(en.speechRate * AUDIO_SLOW_RATE)
-  })
-
-  it('voz masculina: pede a voz "m" ao servidor', async () => {
-    installSpeech([])
-    installAudio({ recordings: false })
-
-    await useAudio().play('hello', en, { voice: 'm' })
-
-    expect(fake.requests[0]?.voice).toBe('m')
   })
 
   it('texto longo: frase a frase, em ordem; se o servidor falha no meio, o navegador lê o resto', async () => {
