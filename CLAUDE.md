@@ -95,9 +95,9 @@ compile o shared antes.
 ## Motor de revisão e fila (etapa 1)
 
 - **Duas coisas separadas.** A **data** de volta vem do FSRS (`ts-fsrs` 6, modelo FSRS-7, sem
-  fuzz). O **degrau** (1 a 6) diz qual exercício o card pede:
-  1 reconhecer · 2 produção guiada · 3 transformação · 4 lacuna em contexto novo ·
-  5 produção livre · 6 fala sob pressão.
+  fuzz). O **degrau** (1 a 6) diz qual exercício o card pede, e todos pedem esforço de produção:
+  1 traduzir a frase de origem · 2 traduzir uma frase nova · 3 transformação (uma mudança) ·
+  4 reescrita (duas mudanças) · 5 produção livre · 6 fala sob pressão.
 - **Respostas.** As três respostas são `limpo`, `travei` e `nao_lembrei`.
   - No FSRS: Good, Hard e Again.
   - No degrau: sobe 1, mantém e desce 1. O mínimo é 1 e o máximo na revisão é 5. O 6 só sobe por
@@ -138,25 +138,32 @@ compile o shared antes.
   cada card precisa: a frase de origem (a da ocorrência mais recente, ou `cards.example`) com a
   posição da palavra, o sentido, a leitura, o baralho e os intervalos de cada resposta, em minutos
   (`preview` do motor, que só calcula).
-- **O exercício vem do degrau** (`exercise_plan.ts`, puro):
-  - 1 reconhecer: a palavra some da frase até virar;
-  - 2 tradução (escrever no idioma a partir do português). Com `adapter.dictation` (mandarim),
-    uma vez sim, outra não (`reps` ímpar) é ditado da frase de origem;
-  - 3 transformação (negativo, afirmativo, passado, futuro, pergunta);
-  - 4 lacuna numa frase nova;
+- **O exercício vem do degrau** (`exercise_plan.ts`, puro). Todo degrau pede a resposta escrita:
+  **nada de só reconhecer nem de completar lacuna** (pedido do dono do produto: o aprendizado
+  vem do esforço de montar a frase).
+  - 1 tradução da frase de origem: ela em português, para escrever no idioma (sem frase de
+    origem, uma frase nova);
+  - 2 tradução de uma frase nova. Com `adapter.dictation` (mandarim), uma vez sim, outra não
+    (`reps` ímpar) é ditado da frase de origem;
+  - 3 transformação de uma frase nova com UMA mudança (passado, futuro, negativo, afirmativo,
+    pergunta, outro sujeito);
+  - 4 reescrita com DUAS mudanças juntas (nunca passado com futuro, nem negativo com afirmativo);
   - 5 e 6 produção livre, sem gabarito.
-- **A IA só escreve a frase** (`POST /review/exercises`, `cardIds` até 10, `ExerciseService`).
-  Tradução, transformação e lacuna pedem uma frase nova, numa chamada por pedido, com as mesmas
-  chaves e limites da análise de sentidos (`ai_calls.purpose = 'exercicios'`). O servidor
-  confere (`exercise_generation.ts`): a frase tem o termo exato e não é a de origem; a reescrita
-  tem o termo e muda a frase. Falhou: mais uma vez; depois a frase de origem (lacuna, ou ditado no
-  degrau 2 do mandarim). Sem frase de origem, produção livre. A IA nunca decide degrau nem data.
+- **A IA só escreve a frase** (`POST /review/exercises`, `cardIds` até 10, `ExerciseService`),
+  numa chamada por pedido, com as mesmas chaves e limites da análise de sentidos
+  (`ai_calls.purpose = 'exercicios'`). O servidor confere (`exercise_generation.ts`): a
+  tradução da origem tem como referência a própria frase de origem; a frase nova tem o termo
+  exato e não é a de origem; a transformação tem o número certo de mudanças, que combinam, e a
+  reescrita tem o termo e muda a frase. Falhou: mais uma vez; depois, sem IA: reescrever a frase
+  de origem com uma mudança (duas no degrau 4), sem gabarito, ou ditado no degrau 2 do mandarim.
+  Sem frase de origem, produção livre. A IA nunca decide degrau nem data.
 - **Exercício guardado.** O que a IA gerou fica em `exercises` (card, degrau) e volta igual até a
   resposta: `CardService.answer` marca `used_at` no degrau de antes, e a próxima aparição pede
   outro.
 - **Conferir.** `adapter.matchesAnswer` compara sem maiúsculas, pontuação e espaços. É só um
   sinal: quem diz se saiu limpo é a pessoa.
-- **Front** (`pages/revisao.vue`): Enter confere ou vira, 1/2/3 respondem. A ajuda (tradução,
+- **Front** (`pages/revisao.vue`): todo card tem o campo de resposta; Enter confere, 1/2/3
+  respondem. A ajuda (tradução,
   IPA ou pinyin) vem pelo reveal, conta no card e manda `helpUsed`. "Ouvir" sai pelo `useAudio`;
   "Ouvir na vida real" abre `adapter.realLifeUrl` (YouGlish); `RecordAttempt.vue` grava a
   tentativa só na aba, sem mandar nada ao servidor.
@@ -525,9 +532,9 @@ Mais cuidados nos testes:
   - cobertura e progresso;
   - o jieba no servidor e as definições do WordNet;
   - as telas Fontes e Leitor.
-- **Etapa 3 (revisão)**, feita a tela Revisão: a fila do dia com o exercício de cada degrau
-  (frase nova da IA, ou da frase de origem sem ela), ditado no mandarim, gravar a tentativa e
-  ouvir na vida real. A tela Sessão continua vazia. Ainda não entraram o traço a traço do
+- **Etapa 3 (revisão)**, feita a tela Revisão: a fila do dia com o exercício de cada degrau,
+  sempre de produção escrita (tradução, transformação, reescrita, frase livre; ditado no
+  mandarim), gravar a tentativa e ouvir na vida real. A tela Sessão continua vazia. Ainda não entraram o traço a traço do
   caractere e a correção da produção livre.
 - **Etapa de áudio**, concluída. Entregou:
   - o áudio gerado no servidor (ElevenLabs), com cache por usuário em disco ou bucket;
