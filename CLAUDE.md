@@ -132,6 +132,35 @@ compile o shared antes.
   Adonis 7 corta as pontas de todo texto que chega, e o texto colado precisa chegar intacto. Quem
   precisa de trim pede no validator (`vine.string().trim()`).
 
+## Revisão (etapa 3)
+
+- **A fila na tela.** `GET /review?language=` (`ReviewService`) é a fila do `QueueService` com o que
+  cada card precisa: a frase de origem (a da ocorrência mais recente, ou `cards.example`) com a
+  posição da palavra, o sentido, a leitura, o baralho e os intervalos de cada resposta, em minutos
+  (`preview` do motor, que só calcula).
+- **O exercício vem do degrau** (`exercise_plan.ts`, puro):
+  - 1 reconhecer: a palavra some da frase até virar;
+  - 2 tradução (escrever no idioma a partir do português). Com `adapter.dictation` (mandarim),
+    uma vez sim, outra não (`reps` ímpar) é ditado da frase de origem;
+  - 3 transformação (negativo, afirmativo, passado, futuro, pergunta);
+  - 4 lacuna numa frase nova;
+  - 5 e 6 produção livre, sem gabarito.
+- **A IA só escreve a frase** (`POST /review/exercises`, `cardIds` até 10, `ExerciseService`).
+  Tradução, transformação e lacuna pedem uma frase nova, numa chamada por pedido, com as mesmas
+  chaves e limites da análise de sentidos (`ai_calls.purpose = 'exercicios'`). O servidor
+  confere (`exercise_generation.ts`): a frase tem o termo exato e não é a de origem; a reescrita
+  tem o termo e muda a frase. Falhou: mais uma vez; depois a frase de origem (lacuna, ou ditado no
+  degrau 2 do mandarim). Sem frase de origem, produção livre. A IA nunca decide degrau nem data.
+- **Exercício guardado.** O que a IA gerou fica em `exercises` (card, degrau) e volta igual até a
+  resposta: `CardService.answer` marca `used_at` no degrau de antes, e a próxima aparição pede
+  outro.
+- **Conferir.** `adapter.matchesAnswer` compara sem maiúsculas, pontuação e espaços. É só um
+  sinal: quem diz se saiu limpo é a pessoa.
+- **Front** (`pages/revisao.vue`): Enter confere ou vira, 1/2/3 respondem. A ajuda (tradução,
+  IPA ou pinyin) vem pelo reveal, conta no card e manda `helpUsed`. "Ouvir" sai pelo `useAudio`;
+  "Ouvir na vida real" abre `adapter.realLifeUrl` (YouGlish); `RecordAttempt.vue` grava a
+  tentativa só na aba, sem mandar nada ao servidor.
+
 ## Fontes e leitor (etapa 2)
 
 - **Única entrada: colar.** O usuário cola o título, o idioma, o tipo (`texto`, `conversa` ou
@@ -496,8 +525,10 @@ Mais cuidados nos testes:
   - cobertura e progresso;
   - o jieba no servidor e as definições do WordNet;
   - as telas Fontes e Leitor.
-- **Etapa 3**: ainda não feita (as telas Revisão e Sessão continuam vazias). A etapa de leitura
-  por contexto foi pedida antes dela.
+- **Etapa 3 (revisão)**, feita a tela Revisão: a fila do dia com o exercício de cada degrau
+  (frase nova da IA, ou da frase de origem sem ela), ditado no mandarim, gravar a tentativa e
+  ouvir na vida real. A tela Sessão continua vazia. Ainda não entraram o traço a traço do
+  caractere e a correção da produção livre.
 - **Etapa de áudio**, concluída. Entregou:
   - o áudio gerado no servidor (ElevenLabs), com cache por usuário em disco ou bucket;
   - a chave do próprio usuário (BYOK) e a tela Configurações, com a voz de cada idioma;
