@@ -31,6 +31,8 @@ export interface LanguageAdapter {
   readonly code: LanguageCode
   /** Nome do idioma como aparece no seletor da interface. */
   readonly label: string
+  /** Nome do idioma em português, no meio de uma frase ("Escreva em inglês"). */
+  readonly ptName: string
   /** Locale BCP 47: escolhe a voz do navegador e o corte de frases. */
   readonly locale: string
   /** Velocidade da voz do navegador ao ouvir uma palavra ou frase (1 = normal). */
@@ -50,6 +52,11 @@ export interface LanguageAdapter {
    * virar um token só (mandarim: o dicionário ganha da segmentação).
    */
   readonly mergesWithDictionary: boolean
+  /**
+   * Se a revisão usa ditado (ouvir a frase e escrever): no mandarim, o som
+   * não diz a escrita, e escrever o que ouviu é um exercício próprio.
+   */
+  readonly dictation: boolean
 
   /** Como separar o texto em palavras, com a posição de cada uma. */
   tokenize(text: string): Token[]
@@ -63,8 +70,14 @@ export interface LanguageAdapter {
   normalize(term: string): string
   /** Qual é a leitura da palavra (IPA ou pinyin); null se desconhecida. */
   reading(word: string): string | null
-  /** Como comparar uma resposta digitada com a esperada. */
+  /**
+   * Se a resposta digitada bate com a esperada, sem contar maiúsculas,
+   * pontuação e espaços. É só um sinal para quem responde: quem diz se saiu
+   * limpo é a pessoa.
+   */
   matchesAnswer(expected: string, typed: string): boolean
+  /** Um link para ouvir a palavra em vídeos reais (abre em outra aba), ou null. */
+  realLifeUrl(term: string): string | null
   /** Qual é o nível da palavra (ex.: CEFR ou HSK); null se desconhecido. */
   level(word: string): string | null
 }
@@ -75,6 +88,18 @@ export class NotImplementedError extends Error {
     super(`LanguageAdapter "${language}": ${method}() ainda não foi implementado`)
     this.name = 'NotImplementedError'
   }
+}
+
+/**
+ * A forma de comparar respostas: minúsculas, apóstrofo reto e sem
+ * pontuação, símbolos nem espaços ("It’s fine." e "its fine" batem).
+ */
+export function looseAnswer(text: string) {
+  return text
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/’/g, "'")
+    .replace(/[\p{P}\p{S}\s]/gu, '')
 }
 
 /**

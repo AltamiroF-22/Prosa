@@ -1,5 +1,6 @@
 import {
   NotImplementedError,
+  looseAnswer,
   tokensFromPieces,
   type LanguageAdapter,
   type WordSegmenter,
@@ -21,6 +22,7 @@ export function setChineseSegmenter(value: WordSegmenter | null) {
 export const zhAdapter: LanguageAdapter = {
   code: 'zh',
   label: '中文',
+  ptName: 'chinês',
   locale: 'zh-CN',
   speechRate: 0.8,
   // mandarim; zh-HK (cantonês) fica de fora
@@ -29,6 +31,7 @@ export const zhAdapter: LanguageAdapter = {
   readingSystem: 'pinyin',
   defaultNewPerDay: 8,
   mergesWithDictionary: true,
+  dictation: true,
 
   tokenize(text) {
     if (!segmenter) {
@@ -49,8 +52,14 @@ export const zhAdapter: LanguageAdapter = {
   reading() {
     throw new NotImplementedError('zh', 'reading')
   },
-  matchesAnswer() {
-    throw new NotImplementedError('zh', 'matchesAnswer')
+  matchesAnswer(expected, typed) {
+    // só os caracteres contam: pontuação chinesa ou ocidental e espaços ficam de fora
+    const want = looseAnswer(expected)
+    return want.length > 0 && want === looseAnswer(typed)
+  },
+  realLifeUrl(term) {
+    const word = term.trim()
+    return word ? `https://youglish.com/pronounce/${encodeURIComponent(word)}/chinese` : null
   },
   level() {
     throw new NotImplementedError('zh', 'level')

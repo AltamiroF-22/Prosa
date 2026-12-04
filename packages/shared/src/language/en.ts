@@ -1,4 +1,9 @@
-import { NotImplementedError, tokensFromPieces, type LanguageAdapter } from './adapter.js'
+import {
+  NotImplementedError,
+  looseAnswer,
+  tokensFromPieces,
+  type LanguageAdapter,
+} from './adapter.js'
 
 /**
  * Palavra em inglês: letras, com contrações (don't, I'm, it’s) e hífen
@@ -9,6 +14,7 @@ const WORD = /[\p{L}\p{M}]+(?:['’][\p{L}\p{M}]+)*(?:-[\p{L}\p{M}]+(?:['’][\p
 export const enAdapter: LanguageAdapter = {
   code: 'en',
   label: 'English',
+  ptName: 'inglês',
   locale: 'en-US',
   speechRate: 0.95,
   voiceLocales: ['en-US', 'en-GB', 'en'],
@@ -16,6 +22,7 @@ export const enAdapter: LanguageAdapter = {
   readingSystem: 'ipa',
   defaultNewPerDay: 20,
   mergesWithDictionary: false,
+  dictation: false,
 
   tokenize(text) {
     const words = text.match(WORD) ?? []
@@ -30,8 +37,13 @@ export const enAdapter: LanguageAdapter = {
   reading() {
     throw new NotImplementedError('en', 'reading')
   },
-  matchesAnswer() {
-    throw new NotImplementedError('en', 'matchesAnswer')
+  matchesAnswer(expected, typed) {
+    const want = looseAnswer(expected)
+    return want.length > 0 && want === looseAnswer(typed)
+  },
+  realLifeUrl(term) {
+    const word = term.trim()
+    return word ? `https://youglish.com/pronounce/${encodeURIComponent(word)}/english` : null
   },
   level() {
     throw new NotImplementedError('en', 'level')

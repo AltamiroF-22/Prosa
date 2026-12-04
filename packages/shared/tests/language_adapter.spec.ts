@@ -46,14 +46,35 @@ describe('LanguageAdapter', () => {
     expect(getLanguageAdapter('zh').locale).toBe('zh-CN')
   })
 
-  // A leitura e o nível vêm do dicionário; a comparação de resposta chega
-  // numa etapa futura. Até lá, os métodos avisam em vez de inventar.
-  it.each(LANGUAGE_CODES)('"%s" ainda não implementa leitura, nível e resposta', (code) => {
+  // A leitura e o nível vêm do dicionário. Até lá, os métodos avisam em
+  // vez de inventar.
+  it.each(LANGUAGE_CODES)('"%s" ainda não implementa leitura e nível', (code) => {
     const adapter: LanguageAdapter = getLanguageAdapter(code)
 
     expect(() => adapter.reading('palavra')).toThrow(NotImplementedError)
-    expect(() => adapter.matchesAnswer('a', 'a')).toThrow(NotImplementedError)
     expect(() => adapter.level('palavra')).toThrow(NotImplementedError)
+  })
+
+  it('compara a resposta sem maiúsculas, pontuação e espaços', () => {
+    const en = getLanguageAdapter('en')
+    const zh = getLanguageAdapter('zh')
+
+    expect(en.matchesAnswer("It's fine.", 'its FINE')).toBe(true)
+    expect(en.matchesAnswer('It’s fine.', "it's fine")).toBe(true)
+    expect(en.matchesAnswer('It is fine.', 'its fine')).toBe(false)
+    expect(en.matchesAnswer('', '')).toBe(false)
+    expect(zh.matchesAnswer('上午在公司开会。', '上午 在公司开会')).toBe(true)
+    expect(zh.matchesAnswer('周末有空吗？', '周末有空吗?')).toBe(true)
+    expect(zh.matchesAnswer('我今天不累。', '我今天很累。')).toBe(false)
+  })
+
+  it('o link de ouvir na vida real é do idioma', () => {
+    expect(getLanguageAdapter('en').realLifeUrl('push back')).toBe(
+      'https://youglish.com/pronounce/push%20back/english'
+    )
+    expect(getLanguageAdapter('zh').realLifeUrl('火锅')).toBe(
+      `https://youglish.com/pronounce/${encodeURIComponent('火锅')}/chinese`
+    )
   })
 })
 
