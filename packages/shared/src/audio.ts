@@ -1,13 +1,52 @@
-import type { LanguageAdapter } from './language/adapter.js'
+import type { LanguageAdapter, LanguageCode } from './language/adapter.js'
 
 /**
- * Áudio gerado no servidor (GET /audio) e a chave de voz de cada usuário
- * (tela Configurações). A API e o front usam os mesmos tipos.
+ * Áudio gerado no servidor (GET /audio), a chave de voz e a voz que cada
+ * usuário escolhe por idioma (tela Configurações). A API e o front usam os
+ * mesmos tipos.
  */
 
-/** Voz feminina (`f`) ou masculina (`m`), nativa do idioma. */
-export const AUDIO_VOICES = ['f', 'm'] as const
-export type AudioVoice = (typeof AUDIO_VOICES)[number]
+/** Uma voz de um provedor: pedir o áudio com ela (a amostra em Configurações). */
+export interface VoiceRef {
+  provider: string
+  voiceId: string
+}
+
+/**
+ * Quanto a voz combina com o idioma:
+ * - `nativa`: o idioma da voz é este;
+ * - `verificada`: o provedor conferiu a voz neste idioma, mas ela é de outro;
+ * - `outra`: fala o idioma pelo modelo multilíngue, com sotaque de fora.
+ */
+export const VOICE_FITS = ['nativa', 'verificada', 'outra'] as const
+export type VoiceFit = (typeof VOICE_FITS)[number]
+
+/** Uma voz que a chave pode usar. */
+export interface VoiceOption {
+  id: string
+  name: string
+  /** Como o provedor descreve: female, male, neutral… */
+  gender: string | null
+  accent: string | null
+  fit: VoiceFit
+}
+
+/** GET /audio/voices?language=: as vozes para escolher e a escolhida. */
+export interface AudioVoicesView {
+  language: LanguageCode
+  /** O provedor da lista (o primeiro da ordem). Null: nenhum provedor no servidor. */
+  provider: string | null
+  /** De quem é a conta que deu a lista: a chave do usuário ou a do app. */
+  keyOwner: 'user' | 'app' | null
+  /** As vozes da conta, as nativas primeiro. */
+  voices: VoiceOption[]
+  /** A voz que o usuário escolheu. Null: vale a padrão do app. */
+  selected: { id: string; name: string } | null
+  /** A voz padrão do app para o idioma. */
+  defaultVoiceId: string | null
+  /** Por que a lista veio vazia (sem chave, chave recusada, provedor fora). */
+  error: AudioErrorCode | null
+}
 
 /** Velocidade da opção "lenta" (ditado), sobre o arquivo e sobre a voz do navegador. */
 export const AUDIO_SLOW_RATE = 0.75

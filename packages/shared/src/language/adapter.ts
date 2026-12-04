@@ -40,6 +40,8 @@ export interface LanguageAdapter {
    * Ex.: o mandarim aceita zh-CN e zh-TW, mas não zh-HK (cantonês).
    */
   readonly voiceLocales: readonly string[]
+  /** Frase curta para ouvir uma voz gerada antes de escolher (tela Configurações). */
+  readonly voiceSample: string
   readonly readingSystem: ReadingSystem
   /** Limite padrão de palavras novas por dia, quando o usuário não escolheu outro. */
   readonly defaultNewPerDay: number

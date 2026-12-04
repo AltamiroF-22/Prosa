@@ -25,6 +25,7 @@ export const zhAdapter: LanguageAdapter = {
   speechRate: 0.8,
   // mandarim; zh-HK (cantonês) fica de fora
   voiceLocales: ['zh-CN', 'zh-SG', 'zh-TW', 'cmn'],
+  voiceSample: '你好！今天我们一起读一点中文吧。',
   readingSystem: 'pinyin',
   defaultNewPerDay: 8,
   mergesWithDictionary: true,

@@ -12,6 +12,7 @@ export const enAdapter: LanguageAdapter = {
   locale: 'en-US',
   speechRate: 0.95,
   voiceLocales: ['en-US', 'en-GB', 'en'],
+  voiceSample: "Hi! Let's read something together today.",
   readingSystem: 'ipa',
   defaultNewPerDay: 20,
   mergesWithDictionary: false,
