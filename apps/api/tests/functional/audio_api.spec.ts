@@ -160,6 +160,21 @@ test.group('API de áudio', (group) => {
     assert.equal(generation.createdAt.toISO(), new Date(NOON).toISOString().replace('Z', '+00:00'))
   })
 
+  // O navegador (ofetch) manda a vírgula sem codificar. O qs do Adonis vem
+  // com `comma: true`, que transformava "a, b" numa lista: o texto era
+  // recusado (422) e o "Ouvir tudo" caía para a voz do navegador.
+  test('texto com vírgula na query chega inteiro', async ({ client, assert }) => {
+    const ana = await createUser('ana@prosa.test')
+    const [provider] = useProviders(new FakeTtsProvider('a'))
+
+    const response = await client
+      .get('/audio?text=From+the+start,+each+generation,+slowly.&language=en')
+      .loginAs(ana)
+
+    response.assertStatus(200)
+    assert.equal(provider.calls[0].text, 'From the start, each generation, slowly.')
+  })
+
   test('cache: o mesmo texto pedido duas vezes chama o provedor uma vez', async ({
     client,
     assert,

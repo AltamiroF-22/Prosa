@@ -37,6 +37,16 @@ export const http = defineConfig({
   },
 
   /**
+   * Query string: uma vírgula é texto, não separador de lista. O padrão do
+   * Adonis (`comma: true`) transforma "a, b" em ["a", " b"], e o texto que
+   * vai em GET /audio?text= (o navegador não codifica a vírgula) chegava
+   * partido e era recusado.
+   */
+  qs: {
+    parse: { depth: 5, parameterLimit: 1000, allowSparse: false, arrayLimit: 20, comma: false },
+  },
+
+  /**
    * Redirect configuration controls the behavior of
    * response.redirect().back() and query string forwarding.
    */
