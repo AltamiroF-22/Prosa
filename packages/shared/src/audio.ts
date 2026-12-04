@@ -88,14 +88,17 @@ export interface AudioUnavailable {
   attempts: { provider: string; code: AudioErrorCode }[]
 }
 
+/** Uma chave que o usuário trouxe (voz ou IA), como a tela vê: nunca inteira. */
+export interface ProviderKeyView {
+  hasKey: boolean
+  /** Os 4 últimos caracteres, para reconhecer a chave. */
+  last4: string | null
+  updatedAt: string | null
+}
+
 /** GET /audio/settings: a chave do usuário (nunca inteira) e o gasto do dia. */
 export interface AudioSettingsView {
-  elevenlabs: {
-    hasKey: boolean
-    /** Os 4 últimos caracteres, para reconhecer a chave. */
-    last4: string | null
-    updatedAt: string | null
-  }
+  elevenlabs: ProviderKeyView
   /** O app tem chave de reserva no servidor. */
   appKeyAvailable: boolean
   /** Caracteres gerados hoje com a chave do app, e o limite do dia. */
