@@ -20,6 +20,14 @@ import Clock from '#services/clock'
 import { fallbackExercise, planExercise, type AiExerciseKind } from '#services/study/exercise_plan'
 import ReviewService, { type CardContext } from '#services/study/review_service'
 
+/** Como cada pedido à IA fica guardado (o degrau separa a origem da frase nova). */
+const STORED_KIND: Record<AiExerciseKind, Exercise['kind']> = {
+  traducao_origem: 'traducao',
+  traducao: 'traducao',
+  transformacao: 'transformacao',
+  reescrita: 'transformacao',
+}
+
 /** Quantos cards a tela pede de uma vez. */
 export const MAX_EXERCISE_CARDS = 10
 
@@ -30,12 +38,12 @@ interface Pending {
 }
 
 /**
- * O exercício de cada card, pelo degrau (ver exercise_plan). Os que pedem
- * frase nova (tradução, transformação, lacuna) vêm, nesta ordem:
+ * O exercício de cada card, pelo degrau (ver exercise_plan). Os que a IA
+ * escreve (tradução e transformação) vêm, nesta ordem:
  * 1. de um exercício já gerado para o card naquele degrau e ainda não usado;
  * 2. da IA, numa chamada só para todos os cards do pedido. O servidor
  *    confere cada frase; o que falhou é tentado mais uma vez;
- * 3. da frase de origem (lacuna ou ditado), sem IA.
+ * 3. da frase de origem, sem IA (reescrever com uma mudança, ou ditado).
  *
  * Sem chave, sem crédito, com erro ou no limite de gasto, a revisão não
  * trava: cai no 3. A IA nunca decide o degrau nem a data.
@@ -105,7 +113,7 @@ export default class ExerciseService {
     return Exercise.ownedBy(user)
       .where('card_id', card.id)
       .where('step', card.step)
-      .where('kind', kind)
+      .where('kind', STORED_KIND[kind])
       .whereNull('used_at')
       .orderBy('id', 'asc')
       .first()
@@ -252,7 +260,6 @@ function view(exercise: Exercise): ExerciseView {
     prompt: exercise.prompt,
     audio: null,
     reference: exercise.reference,
-    // na lacuna, a palavra no alto daria a resposta
-    hideTerm: exercise.kind === 'lacuna',
+    hideTerm: false,
   }
 }

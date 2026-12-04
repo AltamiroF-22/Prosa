@@ -1,7 +1,13 @@
 import vine, { errors } from '@vinejs/vine'
 import type { Infer } from '@vinejs/vine/types'
 import { getLanguageAdapter, looseAnswer, type LanguageCode } from '@prosa/shared'
-import { blankOut, findTerm, type AiExerciseKind } from '#services/study/exercise_plan'
+import {
+  TRANSFORMATIONS,
+  findTerm,
+  transformationInstruction,
+  type AiExerciseKind,
+  type Transformation,
+} from '#services/study/exercise_plan'
 
 /**
  * A parte pura da geração de exercícios da revisão: o pedido, o esquema da
@@ -10,17 +16,14 @@ import { blankOut, findTerm, type AiExerciseKind } from '#services/study/exercis
  * degrau são do motor.
  */
 
-/** As transformações que a IA pode pedir no degrau 3. */
-export const TRANSFORMATIONS = ['negativo', 'afirmativo', 'passado', 'futuro', 'pergunta'] as const
-export type Transformation = (typeof TRANSFORMATIONS)[number]
+/** Quantas mudanças cada tipo pede. */
+const CHANGES: Partial<Record<AiExerciseKind, number>> = { transformacao: 1, reescrita: 2 }
 
-const TRANSFORMATION_INSTRUCTIONS: Record<Transformation, string> = {
-  negativo: 'Reescreva no NEGATIVO',
-  afirmativo: 'Reescreva no AFIRMATIVO',
-  passado: 'Reescreva no PASSADO',
-  futuro: 'Reescreva no FUTURO',
-  pergunta: 'Reescreva como PERGUNTA',
-}
+/** Mudanças que não cabem juntas. */
+const CLASHES: [Transformation, Transformation][] = [
+  ['passado', 'futuro'],
+  ['negativo', 'afirmativo'],
+]
 
 /** Um card do lote, como vai para a IA. */
 export interface ExerciseInput {
@@ -30,7 +33,7 @@ export interface ExerciseInput {
   /** O sentido do card (definição em inglês e/ou português). */
   senseEn: string | null
   sensePt: string | null
-  /** A frase de origem: o exercício precisa de uma frase nova, não dela. */
+  /** A frase de origem. */
   sentence: string | null
 }
 
@@ -40,13 +43,20 @@ const LANGUAGE_NAMES: Record<LanguageCode, string> = {
 }
 
 export function systemPrompt(language: LanguageCode) {
-  return `You write short review exercises for a Brazilian learner of ${LANGUAGE_NAMES[language]}. Each item is a word or phrase the learner is studying in one specific sense.
+  const name = LANGUAGE_NAMES[language]
+  return `You write review exercises for a Brazilian learner of ${name}. Each item is a word or phrase the learner is studying in one specific sense. Every exercise makes the learner produce ${name} in writing, so the sentences must be natural, everyday and short (at most 15 words, or 25 characters in Chinese).
 
 For every item in the input, return exactly one entry:
 - item_id: the item's id.
-- sentence: a new, natural, everyday sentence in ${LANGUAGE_NAMES[language]} that uses the term in the given sense. Copy the term exactly as given, character by character (same form, no inflection). Do not reuse the item's source_sentence. Keep it short (at most 15 words, or 25 characters in Chinese).
-- translation_pt: the Brazilian Portuguese translation of sentence.
-- transformation and transformed: when kind is "transformacao", choose one of ${TRANSFORMATIONS.join(', ')} that makes sense for sentence, and write transformed: sentence rewritten that way, still containing the term exactly. For any other kind, both are null.`
+- sentence:
+  - kind "traducao_origem": copy source_sentence exactly.
+  - any other kind: a new sentence in ${name} that uses the term in the given sense. Copy the term exactly as given, character by character (same form, no inflection). Do not reuse source_sentence.
+- translation_pt: a natural Brazilian Portuguese translation of sentence.
+- transformations and transformed:
+  - kind "transformacao": exactly one change from ${TRANSFORMATIONS.join(', ')} that makes sense for sentence;
+  - kind "reescrita": exactly two different changes that combine well (never passado with futuro, nor negativo with afirmativo);
+  - transformed: sentence rewritten with those changes, still containing the term exactly. "outro_sujeito" means changing who does the action (I -> she, we -> they).
+  - for "traducao_origem" and "traducao": transformations is an empty list and transformed is null.`
 }
 
 export function userPrompt(language: LanguageCode, items: ExerciseInput[]) {
@@ -74,13 +84,14 @@ export const RESPONSE_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['item_id', 'sentence', 'translation_pt', 'transformation', 'transformed'],
+        required: ['item_id', 'sentence', 'translation_pt', 'transformations', 'transformed'],
         properties: {
           item_id: { type: 'string' },
           sentence: { type: 'string' },
           translation_pt: { type: 'string' },
-          transformation: {
-            anyOf: [{ type: 'null' }, { type: 'string', enum: [...TRANSFORMATIONS] }],
+          transformations: {
+            type: 'array',
+            items: { type: 'string', enum: [...TRANSFORMATIONS] },
           },
           transformed: { type: ['string', 'null'] },
         },
@@ -95,7 +106,7 @@ const responseValidator = vine.create({
       item_id: vine.string(),
       sentence: vine.string().trim().minLength(1).maxLength(400),
       translation_pt: vine.string().trim().minLength(1).maxLength(400),
-      transformation: vine.enum(TRANSFORMATIONS).nullable(),
+      transformations: vine.array(vine.enum(TRANSFORMATIONS)).maxLength(2),
       transformed: vine.string().trim().minLength(1).maxLength(400).nullable(),
     })
   ),
@@ -115,7 +126,7 @@ export async function parseResponse(json: unknown): Promise<ExerciseResult[] | n
 
 /** O exercício pronto para guardar. */
 export interface CheckedExercise {
-  kind: AiExerciseKind
+  kind: 'traducao' | 'transformacao'
   instruction: string
   prompt: string
   reference: string
@@ -123,8 +134,10 @@ export interface CheckedExercise {
 
 /**
  * As conferências do servidor:
- * - a frase tem o termo (sem contar maiúsculas) e não é a de origem;
- * - na transformação, a frase reescrita tem o termo e é outra frase.
+ * - tradução da frase de origem: a referência é a própria frase de origem;
+ * - frase nova: tem o termo (sem contar maiúsculas) e não é a de origem;
+ * - transformação: o número certo de mudanças, sem repetir nem brigar entre
+ *   si, e a frase reescrita tem o termo e é outra frase.
  * Devolve o exercício montado ou o motivo da recusa.
  */
 export function checkExercise(
@@ -132,6 +145,21 @@ export function checkExercise(
   input: ExerciseInput,
   language: LanguageCode
 ): { ok: true; exercise: CheckedExercise } | { ok: false; reason: string } {
+  const writeIn = `Escreva em ${getLanguageAdapter(language).ptName}`
+
+  if (input.kind === 'traducao_origem') {
+    if (!input.sentence) return { ok: false, reason: 'sem frase de origem' }
+    return {
+      ok: true,
+      exercise: {
+        kind: 'traducao',
+        instruction: writeIn,
+        prompt: result.translation_pt,
+        reference: input.sentence,
+      },
+    }
+  }
+
   if (!findTerm(result.sentence, input.term)) return { ok: false, reason: 'frase sem o termo' }
   if (input.sentence && looseAnswer(result.sentence) === looseAnswer(input.sentence)) {
     return { ok: false, reason: 'frase igual à de origem' }
@@ -142,31 +170,21 @@ export function checkExercise(
       ok: true,
       exercise: {
         kind: 'traducao',
-        instruction: `Escreva em ${getLanguageAdapter(language).ptName}`,
+        instruction: writeIn,
         prompt: result.translation_pt,
         reference: result.sentence,
       },
     }
   }
 
-  if (input.kind === 'lacuna') {
-    const blank = blankOut(result.sentence, input.term)
-    if (!blank) return { ok: false, reason: 'frase sem o termo' }
-    return {
-      ok: true,
-      exercise: {
-        kind: 'lacuna',
-        instruction: 'Complete a frase',
-        prompt: blank.prompt,
-        reference: blank.answer,
-      },
-    }
+  const changes = result.transformations
+  if (changes.length !== CHANGES[input.kind] || new Set(changes).size !== changes.length) {
+    return { ok: false, reason: 'número de mudanças errado' }
   }
-
-  if (result.transformation === null || result.transformed === null) {
-    return { ok: false, reason: 'transformação faltando' }
+  if (CLASHES.some(([a, b]) => changes.includes(a) && changes.includes(b))) {
+    return { ok: false, reason: 'mudanças que brigam entre si' }
   }
-  if (!findTerm(result.transformed, input.term)) {
+  if (result.transformed === null || !findTerm(result.transformed, input.term)) {
     return { ok: false, reason: 'frase reescrita sem o termo' }
   }
   if (looseAnswer(result.transformed) === looseAnswer(result.sentence)) {
@@ -176,7 +194,7 @@ export function checkExercise(
     ok: true,
     exercise: {
       kind: 'transformacao',
-      instruction: TRANSFORMATION_INSTRUCTIONS[result.transformation],
+      instruction: transformationInstruction(changes),
       prompt: result.sentence,
       reference: result.transformed,
     },

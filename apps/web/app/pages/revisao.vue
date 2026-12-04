@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import {
-  EXERCISE_BLANK,
   getLanguageAdapter,
   STEP_LABELS,
   type ExerciseView,
@@ -46,15 +45,19 @@ let startedAt = Date.now()
 const item = computed(() => items.value[index.value] ?? null)
 const exercise = computed(() => (item.value ? exercises.get(item.value.card.id) : undefined))
 const done = computed(() => !loading.value && !error.value && index.value >= items.value.length)
-/** Exercício com resposta para escrever (tudo menos reconhecer). */
-const asks = computed(() => !!exercise.value && exercise.value.kind !== 'reconhecer')
 const hideTerm = computed(() => !!exercise.value?.hideTerm && !flipped.value)
 const matches = computed(() => {
   const reference = exercise.value?.reference
   if (!reference) return null
   return adapter.value.matchesAnswer(reference, typed.value)
 })
-const parts = computed(() => (item.value?.sentence ? splitSentence(item.value.sentence) : null))
+/** A frase de origem depois de conferir, quando ela não é a própria referência. */
+const origin = computed(() => {
+  const sentence = item.value?.sentence?.text
+  const current = exercise.value
+  if (!sentence || !current || current.kind === 'ditado' || current.reference === sentence) return null
+  return sentence
+})
 const realLife = computed(() => (item.value ? adapter.value.realLifeUrl(item.value.lexeme.term) : null))
 /** Com ajuda, "saiu limpo" conta como "travei": o intervalo mostrado acompanha. */
 const intervalOf = (answer: ReviewAnswer) => {
@@ -128,7 +131,7 @@ async function answer(value: ReviewAnswer) {
   try {
     await reading.answer(current.card.id, {
       answer: value,
-      typed: asks.value && typed.value.trim() ? typed.value.trim() : null,
+      typed: typed.value.trim() || null,
       helpUsed: helpUsed.value,
       elapsedMs: Date.now() - startedAt,
     })
@@ -281,29 +284,16 @@ watch(() => preferences.language, load, { immediate: true })
             </UButton>
           </div>
 
-          <!-- Reconhecer: a palavra na frase de origem -->
-          <template v-else-if="exercise.kind === 'reconhecer'">
-            <p v-if="parts" class="sent" :lang="adapter.locale">
-              {{ parts.before }}<b>{{ flipped ? parts.term : EXERCISE_BLANK }}</b>{{ parts.after }}
-            </p>
-            <div v-if="!flipped" class="acts">
-              <UButton size="sm" variant="outline" @click="listen(item.lexeme.term, { word: true })">
-                Ouvir a palavra
-              </UButton>
-            </div>
-            <p v-if="!flipped" class="faint note">
-              {{ exercise.prompt }}
-            </p>
-            <p v-else class="faint mono note">
-              frase de fonte real · do seu texto
-            </p>
-          </template>
-
-          <!-- Os exercícios com resposta escrita -->
+          <!-- Todo exercício pede a resposta escrita -->
           <template v-else>
             <p v-if="exercise.kind !== 'ditado' || !flipped" class="sent" :lang="exercise.kind === 'ditado' || exercise.kind === 'traducao' ? 'pt-BR' : adapter.locale">
               {{ exercise.prompt }}
             </p>
+            <div v-if="!flipped && !exercise.audio" class="acts">
+              <UButton size="sm" variant="outline" @click="listen(item.lexeme.term, { word: true })">
+                Ouvir a palavra
+              </UButton>
+            </div>
             <div v-if="exercise.audio && !flipped" class="acts">
               <UButton size="sm" @click="listen(exercise.audio)">
                 Ouvir
@@ -350,12 +340,12 @@ watch(() => preferences.language, load, { immediate: true })
                 </div>
               </template>
               <p v-else class="mute note">
-                Produção livre não tem gabarito. Compare com a frase de origem e diga com
+                Sem gabarito: releia o que escreveu, compare com a frase de origem e diga com
                 sinceridade como saiu.
               </p>
-              <p v-if="item.sentence && exercise.kind !== 'ditado'" class="origin" :lang="adapter.locale">
+              <p v-if="origin" class="origin" :lang="adapter.locale">
                 <span class="lbl">frase de origem</span>
-                {{ item.sentence.text }}
+                {{ origin }}
               </p>
             </div>
           </template>
@@ -420,7 +410,7 @@ watch(() => preferences.language, load, { immediate: true })
         </div>
         <div v-else class="rev-acts left">
           <UButton variant="outline" :disabled="!exercise" @click="flip">
-            {{ asks ? 'Conferir' : 'Virar o card' }} <span class="kbd">enter</span>
+            Conferir <span class="kbd">enter</span>
           </UButton>
           <RecordAttempt
             :key="item.card.id"

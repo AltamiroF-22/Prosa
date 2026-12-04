@@ -38,13 +38,3 @@ export function waitMessage(minutes: number) {
   if (minutes < MONTH) return `Volta em ${days} dias`
   return `Volta em ${plural(Math.round(minutes / MONTH), 'mês', 'meses')}`
 }
-
-/** A frase cortada em volta da palavra (start = -1: a palavra não foi achada nela). */
-export function splitSentence(sentence: { text: string; start: number; end: number }) {
-  if (sentence.start < 0) return { before: sentence.text, term: '', after: '' }
-  return {
-    before: sentence.text.slice(0, sentence.start),
-    term: sentence.text.slice(sentence.start, sentence.end),
-    after: sentence.text.slice(sentence.end),
-  }
-}

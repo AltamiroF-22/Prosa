@@ -3,7 +3,7 @@ import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
 import type { ExerciseView, ReviewItem } from '@prosa/shared'
 import RevisaoPage from '~/pages/revisao.vue'
-import { shortInterval, splitSentence, waitMessage } from '~/utils/review'
+import { shortInterval, waitMessage } from '~/utils/review'
 
 /**
  * Tela Revisão: a fila do dia, o exercício do degrau de cada card, conferir,
@@ -34,13 +34,13 @@ function item(id: number, step: 1 | 3, term: string, sentence: string): ReviewIt
 
 const EXERCISES: Record<number, ExerciseView> = {
   1: {
-    id: null,
-    kind: 'reconhecer',
-    source: 'origem',
-    instruction: 'Reconheça a palavra na frase',
-    prompt: 'Primeira aparição — só reconhecer.',
+    id: 4,
+    kind: 'traducao',
+    source: 'ia',
+    instruction: 'Escreva em inglês',
+    prompt: 'Ela deu uma resposta minuciosa.',
     audio: null,
-    reference: null,
+    reference: 'She gave a thorough answer.',
     hideTerm: false,
   },
   2: {
@@ -108,28 +108,32 @@ describe('Revisão', () => {
     usePreferencesStore().setLanguage('en')
   })
 
-  it('reconhece, confere a transformação, responde pelas teclas e encerra a fila', async () => {
+  it('traduz, confere a transformação, responde pelas teclas e encerra a fila', async () => {
     const page = await mountSuspended(RevisaoPage)
     await flushPromises()
 
-    // card 1, degrau 1: a palavra some da frase até virar
+    // card 1, degrau 1: a frase de origem em português, para escrever em inglês
     expect(page.find('[data-testid="rev-pos"]').text()).toBe('1 / 2')
-    expect(page.text()).toContain('degrau 1 · reconhecer')
-    expect(page.text()).toContain('She gave a ______ answer.')
+    expect(page.text()).toContain('degrau 1 · tradução da frase de origem')
+    expect(page.text()).toContain('Escreva em inglês')
+    expect(page.text()).toContain('Ela deu uma resposta minuciosa.')
     expect(page.text()).toContain('Notas da semana · travou 2× · pediu ajuda 1×')
     expect(page.text()).not.toContain('/rɪˈlʌktənt/')
 
+    await page.find('#rev-in').setValue('She gave a thorough answer')
     press('Enter')
     await flushPromises()
-    expect(page.text()).toContain('She gave a thorough answer.')
+    expect(page.find('[data-testid="rev-typed"]').classes()).toContain('ok')
     expect(page.text()).toContain('/rɪˈlʌktənt/')
+    // a referência é a própria frase de origem: ela não aparece duas vezes
+    expect(page.find('.origin').exists()).toBe(false)
     expect(page.find('a[href^="https://youglish.com/pronounce/thorough"]').exists()).toBe(true)
 
     press('1')
     await flushPromises()
     expect(fake.state.answers[0]).toMatchObject({
       cardId: 1,
-      body: { answer: 'limpo', typed: null, helpUsed: false },
+      body: { answer: 'limpo', typed: 'She gave a thorough answer', helpUsed: false },
     })
 
     // card 2, degrau 3: escreve, pede ajuda (conta) e confere com a referência
@@ -169,7 +173,7 @@ describe('Revisão', () => {
     expect(page.text()).toContain('1 saiu limpa. As outras voltam antes.')
   })
 
-  it('formata o intervalo e corta a frase em volta da palavra', () => {
+  it('formata o intervalo', () => {
     expect(shortInterval(10)).toBe('10 min')
     expect(shortInterval(5 * 60)).toBe('5 h')
     expect(shortInterval(4 * 24 * 60)).toBe('4 d')
@@ -177,11 +181,5 @@ describe('Revisão', () => {
     expect(waitMessage(24 * 60)).toBe('Volta amanhã')
     expect(waitMessage(11 * 24 * 60)).toBe('Volta em 11 dias')
     expect(waitMessage(65 * 24 * 60)).toBe('Volta em 2 meses')
-    expect(splitSentence({ text: 'I like tea.', start: 2, end: 6 })).toEqual({
-      before: 'I ',
-      term: 'like',
-      after: ' tea.',
-    })
-    expect(splitSentence({ text: 'I like tea.', start: -1, end: -1 }).term).toBe('')
   })
 })

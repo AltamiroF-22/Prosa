@@ -43,32 +43,23 @@ export interface ReviewQueueView {
 }
 
 /**
- * O exercício do card no degrau dele:
- * - `reconhecer` (degrau 1): a palavra na frase de origem, só reconhecer;
- * - `traducao` (2): a frase em português, para escrever no idioma;
- * - `ditado` (2, nos idiomas com ditado): ouvir a frase e escrever;
- * - `transformacao` (3): reescrever a frase (negativo, passado…);
- * - `lacuna` (4): completar uma frase nova com a palavra;
+ * O exercício do card. Todos pedem produção escrita, nunca só reconhecer
+ * ou completar lacuna:
+ * - `traducao`: a frase em português, para escrever no idioma (degrau 1,
+ *   a frase de origem; degrau 2, uma frase nova);
+ * - `ditado`: ouvir a frase e escrever (nos idiomas com ditado);
+ * - `transformacao`: reescrever a frase com uma mudança (degrau 3) ou duas
+ *   (degrau 4): passado, futuro, negativo, pergunta, outro sujeito;
  * - `livre` (5 e 6): uma frase sua, sem gabarito.
  */
-export const EXERCISE_KINDS = [
-  'reconhecer',
-  'traducao',
-  'ditado',
-  'transformacao',
-  'lacuna',
-  'livre',
-] as const
+export const EXERCISE_KINDS = ['traducao', 'ditado', 'transformacao', 'livre'] as const
 export type ExerciseKind = (typeof EXERCISE_KINDS)[number]
 
-/** O que marca a lacuna no enunciado. */
-export const EXERCISE_BLANK = '______'
-
 export interface ExerciseView {
-  /** Null quando o exercício não fica guardado (reconhecer, livre e os da frase de origem). */
+  /** Null quando o exercício não fica guardado (ditado, livre e os sem IA). */
   id: number | null
   kind: ExerciseKind
-  /** `ia`: frase nova da IA; `origem`: montado com a frase de origem, sem IA. */
+  /** `ia`: escrito pela IA; `origem`: montado com a frase de origem, sem IA. */
   source: 'ia' | 'origem'
   /** O pedido, em português ("Reescreva no NEGATIVO"). */
   instruction: string
@@ -76,9 +67,9 @@ export interface ExerciseView {
   prompt: string
   /** O que tocar no ditado. */
   audio: string | null
-  /** A resposta de referência; null na produção livre. */
+  /** A resposta de referência; null quando não há gabarito (livre, reescrita sem IA). */
   reference: string | null
-  /** Esconder a palavra até conferir (ditado). */
+  /** Esconder a palavra até conferir (no ditado, ela daria a resposta). */
   hideTerm: boolean
 }
 

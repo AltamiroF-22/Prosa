@@ -7,5 +7,5 @@ import { ownedByUser } from '#models/mixins/owned_by_user'
 export default class Exercise extends compose(ExerciseSchema, ownedByUser) {
   declare language: LanguageCode
   declare step: Step
-  declare kind: Exclude<ExerciseKind, 'reconhecer' | 'ditado' | 'livre'>
+  declare kind: Extract<ExerciseKind, 'traducao' | 'transformacao'>
 }

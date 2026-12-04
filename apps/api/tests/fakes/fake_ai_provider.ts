@@ -18,7 +18,7 @@ export interface FakeMark {
 /** Um card como a IA recebe no pedido de exercícios. */
 export interface FakeExerciseItem {
   item_id: string
-  kind: 'traducao' | 'transformacao' | 'lacuna'
+  kind: 'traducao_origem' | 'traducao' | 'transformacao' | 'reescrita'
   term: string
   sense_en: string | null
   sense_pt: string | null
@@ -29,7 +29,7 @@ export interface FakeExerciseItem {
 export type FakeExerciseAnswer = Partial<{
   sentence: string
   translation_pt: string
-  transformation: string | null
+  transformations: string[]
   transformed: string | null
 }>
 
@@ -130,7 +130,7 @@ export default class FakeAiProvider implements AiProvider {
           item_id: item.item_id,
           sentence: '',
           translation_pt: '',
-          transformation: null,
+          transformations: [],
           transformed: null,
           ...this.exercise(item, attempt),
         })),
@@ -141,15 +141,32 @@ export default class FakeAiProvider implements AiProvider {
   }
 }
 
-/** Uma frase nova com o termo, a tradução e, na transformação, o negativo. */
+/**
+ * Uma frase nova com o termo e a tradução. Na tradução da origem, a frase de
+ * origem; na transformação, o negativo; na reescrita, negativo e passado.
+ */
 export function simpleExercise(item: FakeExerciseItem): FakeExerciseAnswer {
-  const transform = item.kind === 'transformacao'
-  return {
+  if (item.kind === 'traducao_origem') {
+    return {
+      sentence: item.source_sentence ?? '',
+      translation_pt: `tradução de: ${item.source_sentence}`,
+    }
+  }
+  const base = {
     sentence: `We are ${item.term} today.`,
     translation_pt: `Nós estamos ${item.term} hoje.`,
-    transformation: transform ? 'negativo' : null,
-    transformed: transform ? `We are not ${item.term} today.` : null,
   }
+  if (item.kind === 'transformacao') {
+    return { ...base, transformations: ['negativo'], transformed: `We are not ${item.term} today.` }
+  }
+  if (item.kind === 'reescrita') {
+    return {
+      ...base,
+      transformations: ['negativo', 'passado'],
+      transformed: `We were not ${item.term} yesterday.`,
+    }
+  }
+  return base
 }
 
 /** Escolhe o primeiro sentido candidato (ou cria um, se não há). */

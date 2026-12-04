@@ -143,7 +143,10 @@ test.group('Revisão: o exercício de cada card', (group) => {
   group.each.setup(() => testUtils.db().truncate())
   group.each.teardown(() => app.container.restoreAll())
 
-  test('o degrau 1 reconhece e o 5 é livre, sem chamar a IA', async ({ client, assert }) => {
+  test('o degrau 1 traduz de volta a frase de origem; o 5 é livre, sem IA', async ({
+    client,
+    assert,
+  }) => {
     const ai = useAi()
     const ana = await createUser('ana@prosa.test')
     const textId = await paste(client, ana, 'en', BODY)
@@ -156,11 +159,39 @@ test.group('Revisão: o exercício de cada card', (group) => {
     assert.deepEqual(
       result.map((item) => [item.cardId, item.exercise.kind]),
       [
-        [first, 'reconhecer'],
+        [first, 'traducao'],
         [free, 'livre'],
       ]
     )
-    assert.lengthOf(ai.exerciseCalls, 0)
+    assert.include(result[0].exercise, {
+      source: 'ia',
+      instruction: 'Escreva em inglês',
+      prompt: 'tradução de: Reluctant at first, the team agreed.',
+      reference: 'Reluctant at first, the team agreed.',
+    })
+    // só o degrau 1 foi à IA
+    assert.lengthOf(ai.exerciseCalls, 1)
+    assert.deepEqual(
+      ai.exerciseCalls[0].items.map((item) => item.kind),
+      ['traducao_origem']
+    )
+  })
+
+  test('o degrau 4 pede duas mudanças juntas', async ({ client, assert }) => {
+    useAi()
+    const ana = await createUser('ana@prosa.test')
+    const textId = await paste(client, ana, 'en', BODY)
+    const cardId = await mark(client, ana, textId, BODY, 'Reluctant')
+    await setStep(cardId, 4)
+
+    const [{ exercise }] = await exercises(client, ana, [cardId])
+
+    assert.include(exercise, {
+      kind: 'transformacao',
+      instruction: 'Reescreva no NEGATIVO e no PASSADO',
+      prompt: 'We are Reluctant today.',
+      reference: 'We were not Reluctant yesterday.',
+    })
   })
 
   test('a IA escreve a frase nova; o exercício fica guardado até a resposta', async ({
@@ -228,12 +259,14 @@ test.group('Revisão: o exercício de cada card', (group) => {
     const [{ exercise }] = await exercises(client, ana, [cardId])
 
     assert.lengthOf(ai.exerciseCalls, 2)
+    // sem gabarito: reescrever a frase de origem com duas mudanças
     assert.include(exercise, {
       id: null,
-      kind: 'lacuna',
+      kind: 'transformacao',
       source: 'origem',
-      prompt: '______ at first, the team agreed.',
-      reference: 'Reluctant',
+      instruction: 'Reescreva a frase no PASSADO e como PERGUNTA',
+      prompt: 'Reluctant at first, the team agreed.',
+      reference: null,
     })
     assert.equal(
       await Exercise.query()
@@ -284,9 +317,10 @@ test.group('Revisão: o exercício de cada card', (group) => {
       reference: '上午在公司开会。',
     })
     assert.include(result[1].exercise, {
-      kind: 'lacuna',
-      prompt: '下午有点儿______。',
-      reference: '累',
+      kind: 'transformacao',
+      instruction: 'Reescreva a frase no PASSADO',
+      prompt: '下午有点儿累。',
+      reference: null,
     })
     const lexeme = await Lexeme.findByOrFail('term', '累')
     assert.equal(lexeme.language, 'zh')
