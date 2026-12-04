@@ -7,7 +7,7 @@ import Occurrence from '#models/occurrence'
 import Sense from '#models/sense'
 import Text from '#models/text'
 import type { Owner } from '#models/mixins/owned_by_user'
-import Ai from '#services/ai/ai'
+import AiKeyService, { type AiKey } from '#services/ai/ai_key_service'
 import { AiError, type AiUsage } from '#services/ai/ai_provider'
 import {
   RESPONSE_SCHEMA,
@@ -28,9 +28,6 @@ export interface AnalysisSummary {
   calls: number
 }
 
-/** Motivo para não chamar a IA agora (limite de gasto). */
-type Blocked = 'limite_usuario' | 'teto_mensal'
-
 /**
  * A análise de sentidos, fora do core. Junta as marcas `analisando` de um
  * texto e faz UMA chamada por lote: para cada marca, o parágrafo, a frase,
@@ -40,12 +37,17 @@ type Blocked = 'limite_usuario' | 'teto_mensal'
  * servidor). O que falhou é tentado mais uma vez; depois fica
  * `sem_analise`, e o usuário escolhe. Sem chave, sem crédito, com erro ou
  * no limite de gasto, nada trava: as marcas ficam `sem_analise`.
+ *
+ * As chaves vêm na ordem do AiKeyService (as do usuário, a IA escolhida
+ * primeiro; depois as do app). Uma chave que falha (recusada, sem crédito,
+ * provedor fora) passa a vez para a próxima, sem gastar a tentativa. As do
+ * app respeitam o limite de gasto; a do usuário, não.
  */
 @inject()
 export default class SenseAnalysisService {
   constructor(
     private clock: Clock,
-    private ai: Ai,
+    private aiKeys: AiKeyService,
     private occurrences: OccurrenceService
   ) {}
 
@@ -61,11 +63,12 @@ export default class SenseAnalysisService {
       .orderBy('char_start')
     if (pending.length === 0) return summary
 
-    const provider = this.ai.provider
-    if (!provider.available) {
+    const keys = await this.aiKeys.keys(user)
+    if (keys.length === 0) {
       await this.giveUp(user, pending, summary)
       return summary
     }
+    let k = 0
 
     const size = aiConfig.senses.maxMarksPerCall
     for (let i = 0; i < pending.length; i += size) {
@@ -74,11 +77,27 @@ export default class SenseAnalysisService {
       let todo = batch.map((occurrence) => occurrence.id)
 
       // primeira tentativa e, para o que falhou, mais uma
-      for (let attempt = 1; attempt <= 2 && todo.length > 0; attempt++) {
-        if (await this.blocked(user)) break
+      let attempts = 0
+      while (attempts < 2 && todo.length > 0) {
+        // as chaves do app no limite de gasto ficam de fora
+        while (
+          k < keys.length &&
+          keys[k].owner === 'app' &&
+          (await this.aiKeys.appKeyBlocked(user))
+        ) {
+          k++
+        }
+        const key = keys[k]
+        if (!key) break
+
         const round = inputs.filter((input) => todo.includes(Number(input.markId.slice(1))))
-        const outcome = await this.call(user, text, round)
+        const outcome = await this.call(user, text, round, key)
         summary.calls++
+        if (outcome.nextKey) {
+          k++
+          continue
+        }
+        attempts++
 
         for (const [occurrenceId, mark] of outcome.valid) {
           await this.apply(user, occurrenceId, mark)
@@ -105,32 +124,6 @@ export default class SenseAnalysisService {
     }
 
     return summary
-  }
-
-  /** Quanto o usuário gastou hoje (dia de estudo) e o app no mês, em dólar. */
-  async spending(user: Owner) {
-    const day = this.clock.studyDay()
-    const month = this.clock.studyMonth()
-    const sum = async (query: ReturnType<typeof AiCall.query>) => {
-      const rows = (await query.sum('cost_usd as total')) as { $extras: { total: string | null } }[]
-      return Number(rows[0]?.$extras.total ?? 0)
-    }
-    return {
-      today: await sum(
-        AiCall.ownedBy(user).where('created_at', '>=', day.start).where('created_at', '<', day.end)
-      ),
-      // soma de todos os usuários: o teto é do app
-      month: await sum(
-        AiCall.query().where('created_at', '>=', month.start).where('created_at', '<', month.end)
-      ),
-    }
-  }
-
-  private async blocked(user: Owner): Promise<Blocked | null> {
-    const { today, month } = await this.spending(user)
-    if (today >= aiConfig.userDailyUsd) return 'limite_usuario'
-    if (month >= aiConfig.monthlyUsd) return 'teto_mensal'
-    return null
   }
 
   private async inputs(user: Owner, text: Text, batch: Occurrence[]): Promise<MarkInput[]> {
@@ -163,21 +156,22 @@ export default class SenseAnalysisService {
   }
 
   /**
-   * Uma chamada para um lote. Devolve as marcas que passaram e se vale
-   * tentar de novo as outras (resposta inválida, sim; sem crédito, chave
-   * errada, provedor fora ou recusa, não).
+   * Uma chamada para um lote. Devolve as marcas que passaram, se vale
+   * tentar de novo as outras (resposta inválida, sim; recusa, não) e se a
+   * chave falhou (sem crédito, chave errada, provedor fora: a próxima chave).
    */
   private async call(
     user: Owner,
     text: Text,
-    marks: MarkInput[]
-  ): Promise<{ valid: Map<number, CheckedMark>; retry: boolean }> {
+    marks: MarkInput[],
+    key: AiKey
+  ): Promise<{ valid: Map<number, CheckedMark>; retry: boolean; nextKey: boolean }> {
     const valid = new Map<number, CheckedMark>()
-    const provider = this.ai.provider
 
     let response
     try {
-      response = await provider.json({
+      response = await key.provider.json({
+        apiKey: key.apiKey,
         system: systemPrompt(text.language),
         prompt: userPrompt(text.language, marks),
         schema: RESPONSE_SCHEMA,
@@ -186,15 +180,19 @@ export default class SenseAnalysisService {
       if (!(error instanceof AiError)) throw error
       const status: AiCallStatus =
         error.code === 'recusada' ? 'recusada' : error.code === 'invalida' ? 'invalida' : 'erro'
-      await this.record(user, text, marks.length, status, error.usage)
-      logger.warn({ code: error.code, textId: text.id }, 'análise de sentidos falhou')
-      return { valid, retry: error.code === 'invalida' }
+      await this.record(user, text, key, marks.length, status, error.usage)
+      logger.warn(
+        { code: error.code, provider: key.provider.name, keyOwner: key.owner, textId: text.id },
+        'análise de sentidos falhou'
+      )
+      const nextKey = error.code !== 'invalida' && error.code !== 'recusada'
+      return { valid, retry: error.code === 'invalida', nextKey }
     }
 
     const results = await parseResponse(response.json)
     if (!results) {
-      await this.record(user, text, marks.length, 'invalida', response.usage)
-      return { valid, retry: true }
+      await this.record(user, text, key, marks.length, 'invalida', response.usage)
+      return { valid, retry: true, nextKey: false }
     }
 
     for (const input of marks) {
@@ -209,11 +207,12 @@ export default class SenseAnalysisService {
     await this.record(
       user,
       text,
+      key,
       marks.length,
       valid.size === marks.length ? 'ok' : 'invalida',
       response.usage
     )
-    return { valid, retry: true }
+    return { valid, retry: true, nextKey: false }
   }
 
   private async apply(user: Owner, occurrenceId: number, mark: CheckedMark) {
@@ -285,11 +284,11 @@ export default class SenseAnalysisService {
   private async record(
     user: Owner,
     text: Text,
+    { provider, owner }: AiKey,
     items: number,
     status: AiCallStatus,
     usage: AiUsage
   ) {
-    const provider = this.ai.provider
     await AiCall.create({
       userId: user.id,
       language: text.language,
@@ -297,6 +296,7 @@ export default class SenseAnalysisService {
       provider: provider.name,
       model: provider.model,
       purpose: 'sentidos',
+      keyOwner: owner,
       items,
       status,
       inputTokens: usage.inputTokens,

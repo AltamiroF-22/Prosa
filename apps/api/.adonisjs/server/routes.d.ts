@@ -33,6 +33,10 @@ export type ScannedRoutes = {
     'audio.voices': { paramsTuple?: []; params?: {} }
     'audio.voices.save': { paramsTuple: [ParamValue]; params: {'language': ParamValue} }
     'audio.voices.delete': { paramsTuple: [ParamValue]; params: {'language': ParamValue} }
+    'ai.settings': { paramsTuple?: []; params?: {} }
+    'ai.provider': { paramsTuple?: []; params?: {} }
+    'ai.keys.save': { paramsTuple: [ParamValue]; params: {'provider': ParamValue} }
+    'ai.keys.delete': { paramsTuple: [ParamValue]; params: {'provider': ParamValue} }
   }
   GET: {
     'drive.fs.serve': { paramsTuple: [...ParamValue[]]; params: {'*': ParamValue[]} }
@@ -47,6 +51,7 @@ export type ScannedRoutes = {
     'audio.show': { paramsTuple?: []; params?: {} }
     'audio.settings': { paramsTuple?: []; params?: {} }
     'audio.voices': { paramsTuple?: []; params?: {} }
+    'ai.settings': { paramsTuple?: []; params?: {} }
   }
   HEAD: {
     'drive.fs.serve': { paramsTuple: [...ParamValue[]]; params: {'*': ParamValue[]} }
@@ -61,6 +66,7 @@ export type ScannedRoutes = {
     'audio.show': { paramsTuple?: []; params?: {} }
     'audio.settings': { paramsTuple?: []; params?: {} }
     'audio.voices': { paramsTuple?: []; params?: {} }
+    'ai.settings': { paramsTuple?: []; params?: {} }
   }
   POST: {
     'auth.signup': { paramsTuple?: []; params?: {} }
@@ -81,11 +87,14 @@ export type ScannedRoutes = {
     'occurrences.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'audio.keys.delete': { paramsTuple: [ParamValue]; params: {'provider': ParamValue} }
     'audio.voices.delete': { paramsTuple: [ParamValue]; params: {'language': ParamValue} }
+    'ai.keys.delete': { paramsTuple: [ParamValue]; params: {'provider': ParamValue} }
   }
   PUT: {
     'occurrences.sense': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'audio.keys.save': { paramsTuple: [ParamValue]; params: {'provider': ParamValue} }
     'audio.voices.save': { paramsTuple: [ParamValue]; params: {'language': ParamValue} }
+    'ai.provider': { paramsTuple?: []; params?: {} }
+    'ai.keys.save': { paramsTuple: [ParamValue]; params: {'provider': ParamValue} }
   }
 }
 declare module '@adonisjs/core/types/http' {

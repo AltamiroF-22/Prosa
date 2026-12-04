@@ -5,6 +5,7 @@
 
 export const controllers = {
   AccessTokens: () => import('#controllers/access_tokens_controller'),
+  Ai: () => import('#controllers/ai_controller'),
   Audio: () => import('#controllers/audio_controller'),
   Cards: () => import('#controllers/cards_controller'),
   Decks: () => import('#controllers/decks_controller'),

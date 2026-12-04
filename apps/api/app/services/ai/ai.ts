@@ -1,19 +1,31 @@
 import aiConfig from '#config/ai'
 import AnthropicProvider from '#services/ai/anthropic_provider'
+import OpenAiProvider from '#services/ai/openai_provider'
 import type { AiProvider } from '#services/ai/ai_provider'
 
 /**
- * O provedor de IA em uso. O construtor não recebe nada: é o container
- * que cria esta classe. Os testes trocam o provedor com
+ * Os provedores de IA, na ordem do app: o primeiro é a IA padrão de quem
+ * não escolheu outra, e as chaves do app são tentadas nessa ordem (depois
+ * da IA escolhida). Para um provedor novo, acrescente a implementação aqui.
+ *
+ * O construtor não recebe nada: é o container que cria esta classe. Os
+ * testes trocam os provedores com
  * `app.container.swap(Ai, () => Ai.with(provedorFalso))`: nenhum teste
- * chama a Anthropic de verdade.
+ * chama a Anthropic nem a OpenAI de verdade.
  */
 export default class Ai {
-  provider: AiProvider = new AnthropicProvider(aiConfig.anthropic)
+  providers: readonly AiProvider[] = [
+    new AnthropicProvider(aiConfig.anthropic),
+    new OpenAiProvider(aiConfig.openai),
+  ]
 
-  static with(provider: AiProvider) {
+  static with(...providers: AiProvider[]) {
     const ai = new Ai()
-    ai.provider = provider
+    ai.providers = providers
     return ai
+  }
+
+  find(name: string) {
+    return this.providers.find((provider) => provider.name === name) ?? null
   }
 }

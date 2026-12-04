@@ -7,7 +7,7 @@ import drive from '@adonisjs/drive/services/main'
 import audioConfig from '#config/audio'
 import AudioClip from '#models/audio_clip'
 import AudioGeneration from '#models/audio_generation'
-import UserAudioKey from '#models/user_audio_key'
+import UserApiKey from '#models/user_api_key'
 import UserVoice from '#models/user_voice'
 import Clock, { FixedClock } from '#services/clock'
 import TtsProviders from '#services/audio/tts_providers'
@@ -429,7 +429,7 @@ test.group('API de áudio', (group) => {
     const settings = await client.get('/audio/settings').loginAs(bia)
     assert.isFalse(body(settings).data.elevenlabs.hasKey)
     await client.delete('/audio/keys/a').loginAs(bia)
-    assert.lengthOf(await UserAudioKey.query().where('user_id', ana.id), 1)
+    assert.lengthOf(await UserApiKey.query().where('user_id', ana.id), 1)
   })
 
   test('chave do usuário: confere, guarda cifrada e só mostra o final', async ({
@@ -463,7 +463,7 @@ test.group('API de áudio', (group) => {
     assert.deepInclude(body(saved).data.elevenlabs, { hasKey: true, last4: '9876' })
     assert.notInclude(JSON.stringify(body(saved)), 'sk_certa')
 
-    const row = await UserAudioKey.query().firstOrFail()
+    const row = await UserApiKey.query().firstOrFail()
     assert.notInclude(row.apiKeyEncrypted, 'sk_certa')
 
     const removed = await client.delete('/audio/keys/elevenlabs').loginAs(ana)

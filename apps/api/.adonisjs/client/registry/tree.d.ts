@@ -52,4 +52,12 @@ export interface ApiDefinition {
       delete: typeof routes['audio.voices.delete']
     }
   }
+  ai: {
+    settings: typeof routes['ai.settings']
+    provider: typeof routes['ai.provider']
+    keys: {
+      save: typeof routes['ai.keys.save']
+      delete: typeof routes['ai.keys.delete']
+    }
+  }
 }

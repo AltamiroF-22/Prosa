@@ -30,21 +30,36 @@ export type FakeAnswer = Partial<{
 
 /**
  * Provedor de IA simulado: guarda cada pedido e responde o que o teste
- * mandar. Nenhum teste chama a Anthropic de verdade.
+ * mandar. Nenhum teste chama a Anthropic nem a OpenAI de verdade.
  *
  * - `answer(mark, attempt)`: a resposta de cada marca (attempt conta as
  *   chamadas, a partir de 1);
- * - `fail`: faz a chamada falhar com um código.
+ * - `fail`: faz a chamada falhar com um código (ou decide pela chave);
+ * - `appKey`: a chave do app (null: só a do usuário serve).
  */
 export default class FakeAiProvider implements AiProvider {
-  readonly name = 'fake'
+  name = 'fake'
+  label = 'IA falsa'
   readonly model = 'modelo-falso'
-  available = true
-  readonly calls: { marks: FakeMark[]; system: string }[] = []
+  appKey: string | null = 'chave-do-app'
+  readonly calls: { marks: FakeMark[]; system: string; apiKey: string }[] = []
   usage: AiUsage = { inputTokens: 1000, outputTokens: 200 }
-  fail: AiErrorCode | null = null
+  fail: AiErrorCode | null | ((apiKey: string) => AiErrorCode | null) = null
+  /** Chaves que checkKey recusa. */
+  invalidKeys: string[] = []
 
   constructor(public answer: (mark: FakeMark, attempt: number) => FakeAnswer = firstCandidate) {}
+
+  /** O mesmo provedor com outro nome (para ter dois provedores no teste). */
+  named(name: string, label = name) {
+    this.name = name
+    this.label = label
+    return this
+  }
+
+  async checkKey(apiKey: string) {
+    if (this.invalidKeys.includes(apiKey)) throw new AiError('chave_invalida', 'chave recusada')
+  }
 
   costUsd({ inputTokens, outputTokens }: AiUsage) {
     // US$ 2 e US$ 10 por milhão: 1000 + 200 tokens = US$ 0,004
@@ -53,8 +68,9 @@ export default class FakeAiProvider implements AiProvider {
 
   async json(request: JsonRequest) {
     const { marks } = JSON.parse(request.prompt) as { marks: FakeMark[] }
-    this.calls.push({ marks, system: request.system })
-    if (this.fail) throw new AiError(this.fail, `falha simulada: ${this.fail}`, this.usage)
+    this.calls.push({ marks, system: request.system, apiKey: request.apiKey })
+    const code = typeof this.fail === 'function' ? this.fail(request.apiKey) : this.fail
+    if (code) throw new AiError(code, `falha simulada: ${code}`, this.usage)
 
     const attempt = this.calls.length
     return {

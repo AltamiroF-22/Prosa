@@ -1,10 +1,7 @@
 import { inject } from '@adonisjs/core'
-import encryption from '@adonisjs/core/services/encryption'
 import { errors } from '@vinejs/vine'
-import { DateTime } from 'luxon'
-import UserAudioKey from '#models/user_audio_key'
 import type { Owner } from '#models/mixins/owned_by_user'
-import Clock from '#services/clock'
+import ApiKeyStore from '#services/keys/api_key_store'
 import TtsProviders from '#services/audio/tts_providers'
 import { TtsError } from '#services/audio/tts_provider'
 import AudioUnavailableException from '#exceptions/audio_unavailable_exception'
@@ -13,26 +10,24 @@ const invalid = (message: string) =>
   new errors.E_VALIDATION_ERROR([{ field: 'apiKey', rule: 'provider', message }])
 
 /**
- * A chave de voz que cada usuário traz (BYOK). Fica cifrada com a
- * APP_KEY e só sai daqui decifrada para o AudioService chamar o
- * provedor; para a tela, só os 4 últimos caracteres.
+ * A chave de voz que cada usuário traz (BYOK). Só aceita provedores de
+ * voz: a chave fica no ApiKeyStore, junto com as de IA.
  */
 @inject()
 export default class AudioKeyService {
   constructor(
-    private clock: Clock,
+    private store: ApiKeyStore,
     private providers: TtsProviders
   ) {}
 
-  /** A chave do usuário para o provedor, decifrada, ou null. */
+  /** A chave do usuário para o provedor de voz, decifrada, ou null. */
   async keyFor(user: Owner, provider: string): Promise<string | null> {
-    const row = await UserAudioKey.ownedBy(user).where('provider', provider).first()
-    if (!row) return null
-    return encryption.decrypt<string>(row.apiKeyEncrypted) ?? null
+    if (!this.providers.find(provider)) return null
+    return this.store.keyFor(user, provider)
   }
 
-  async find(user: Owner, provider: string) {
-    return UserAudioKey.ownedBy(user).where('provider', provider).first()
+  async view(user: Owner, provider: string) {
+    return this.store.view(user, provider)
   }
 
   /** Confere a chave no provedor e guarda (troca a anterior, se houver). */
@@ -54,25 +49,12 @@ export default class AudioKeyService {
       throw error
     }
 
-    const now = DateTime.fromJSDate(this.clock.now())
-    const values = {
-      apiKeyEncrypted: encryption.encrypt(apiKey),
-      keySuffix: apiKey.slice(-4),
-      updatedAt: now,
-    }
-    const existing = await this.find(user, provider.name)
-    if (existing) {
-      return existing.merge(values).save()
-    }
-    return UserAudioKey.create({
-      userId: user.id,
-      provider: provider.name,
-      createdAt: now,
-      ...values,
-    })
+    return this.store.put(user, provider.name, apiKey)
   }
 
+  /** Apaga só chave de provedor de voz (a rota não apaga a chave da IA). */
   async remove(user: Owner, provider: string) {
-    await UserAudioKey.ownedBy(user).where('provider', provider).delete()
+    if (!this.providers.find(provider)) return
+    await this.store.remove(user, provider)
   }
 }

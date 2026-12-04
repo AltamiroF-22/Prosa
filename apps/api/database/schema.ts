@@ -14,6 +14,7 @@ export class AiCallSchema extends BaseModel {
     'id',
     'inputTokens',
     'items',
+    'keyOwner',
     'language',
     'model',
     'outputTokens',
@@ -34,6 +35,8 @@ export class AiCallSchema extends BaseModel {
   declare inputTokens: number
   @column()
   declare items: number
+  @column()
+  declare keyOwner: string
   @column()
   declare language: string
   @column()
@@ -617,7 +620,22 @@ export class TextSchema extends BaseModel {
   declare wordCount: number
 }
 
-export class UserAudioKeySchema extends BaseModel {
+export class UserAiSettingSchema extends BaseModel {
+  static $columns = ['createdAt', 'id', 'provider', 'updatedAt', 'userId'] as const
+  $columns = UserAiSettingSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare provider: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+  @column()
+  declare userId: number
+}
+
+export class UserApiKeySchema extends BaseModel {
   static $columns = [
     'apiKeyEncrypted',
     'createdAt',
@@ -627,7 +645,7 @@ export class UserAudioKeySchema extends BaseModel {
     'updatedAt',
     'userId',
   ] as const
-  $columns = UserAudioKeySchema.$columns
+  $columns = UserApiKeySchema.$columns
   @column()
   declare apiKeyEncrypted: string
   @column.dateTime({ autoCreate: true })

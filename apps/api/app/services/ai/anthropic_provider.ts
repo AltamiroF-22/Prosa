@@ -8,7 +8,8 @@ import {
 } from '#services/ai/ai_provider'
 
 export interface AnthropicOptions {
-  apiKey: string | null
+  /** Chave do app (.env), de reserva. */
+  appKey: string | null
   model: string
   effort: 'low' | 'medium' | 'high' | 'xhigh' | 'max'
   usdPerMTokInput: number
@@ -26,18 +27,18 @@ export interface AnthropicOptions {
  */
 export default class AnthropicProvider implements AiProvider {
   readonly name = 'anthropic'
+  readonly label = 'Claude (Anthropic)'
+  /** Um cliente do SDK por chave (a do app e a de cada usuário). */
+  private clients = new Map<string, Anthropic>()
 
-  constructor(
-    private options: AnthropicOptions,
-    private client: Anthropic | null = null
-  ) {}
+  constructor(private options: AnthropicOptions) {}
 
   get model() {
     return this.options.model
   }
 
-  get available() {
-    return Boolean(this.options.apiKey) || this.client !== null
+  get appKey() {
+    return this.options.appKey
   }
 
   costUsd({ inputTokens, outputTokens }: AiUsage) {
@@ -47,12 +48,25 @@ export default class AnthropicProvider implements AiProvider {
     )
   }
 
-  async json({ system, prompt, schema, maxTokens = 16_000 }: JsonRequest): Promise<JsonResponse> {
-    if (!this.available) throw new AiError('nao_configurado', 'Sem ANTHROPIC_API_KEY')
+  async checkKey(apiKey: string) {
+    try {
+      // listar modelos não gasta tokens
+      await this.sdk(apiKey).models.list({ limit: 1 })
+    } catch (error) {
+      throw anthropicError(error)
+    }
+  }
 
+  async json({
+    apiKey,
+    system,
+    prompt,
+    schema,
+    maxTokens = 16_000,
+  }: JsonRequest): Promise<JsonResponse> {
     let response: Anthropic.Beta.BetaMessage
     try {
-      response = await this.sdk().beta.messages.create({
+      response = await this.sdk(apiKey).beta.messages.create({
         model: this.options.model,
         max_tokens: maxTokens,
         system,
@@ -91,9 +105,13 @@ export default class AnthropicProvider implements AiProvider {
     }
   }
 
-  private sdk() {
-    this.client ??= new Anthropic({ apiKey: this.options.apiKey!, timeout: 120_000 })
-    return this.client
+  private sdk(apiKey: string) {
+    let client = this.clients.get(apiKey)
+    if (!client) {
+      client = new Anthropic({ apiKey, timeout: 120_000 })
+      this.clients.set(apiKey, client)
+    }
+    return client
   }
 }
 

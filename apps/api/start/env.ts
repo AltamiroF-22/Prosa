@@ -47,8 +47,8 @@ export default await Env.create(new URL('../', import.meta.url), {
 
   /*
   |----------------------------------------------------------
-  | IA (fora do core): análise do sentido das marcas. Sem
-  | ANTHROPIC_API_KEY, as marcas ficam "sem análise".
+  | IA (fora do core): análise do sentido das marcas. Sem chave
+  | do app nem do usuário, as marcas ficam "sem análise".
   |----------------------------------------------------------
   */
   AI_MODEL: Env.schema.string.optional(),
@@ -56,6 +56,18 @@ export default await Env.create(new URL('../', import.meta.url), {
   AI_USD_PER_MTOK_INPUT: Env.schema.number.optional(),
   AI_USD_PER_MTOK_OUTPUT: Env.schema.number.optional(),
   AI_USER_DAILY_USD: Env.schema.number.optional(),
+
+  /*
+  |----------------------------------------------------------
+  | ChatGPT (OpenAI). Opcional: chave do app, de reserva, para
+  | quem escolheu o ChatGPT e não trouxe a própria chave.
+  |----------------------------------------------------------
+  */
+  OPENAI_API_KEY: Env.schema.secret.optional(),
+  OPENAI_MODEL: Env.schema.string.optional(),
+  OPENAI_EFFORT: Env.schema.enum.optional(['low', 'medium', 'high', 'xhigh', 'max'] as const),
+  OPENAI_USD_PER_MTOK_INPUT: Env.schema.number.optional(),
+  OPENAI_USD_PER_MTOK_OUTPUT: Env.schema.number.optional(),
   AI_MONTHLY_USD: Env.schema.number.optional(),
 
   /*

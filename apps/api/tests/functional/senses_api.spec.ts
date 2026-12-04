@@ -181,7 +181,7 @@ test.group('Sentidos: marcar, analisar e montar o baralho', (group) => {
     const ana = await createUser('ana@prosa.test')
     const { senses } = await word('en', 'like', [{ gloss: 'find enjoyable' }, { gloss: 'similar' }])
     const ai = useAi(new FakeAiProvider())
-    ai.available = false
+    ai.appKey = null
 
     const body = 'It looks like rain.'
     const textId = await paste(client, ana, 'en', body)
@@ -242,7 +242,7 @@ test.group('Sentidos: marcar, analisar e montar o baralho', (group) => {
     const ana = await createUser('ana@prosa.test')
     await word('en', 'rain', [{ gloss: 'water falling from clouds' }])
     const ai = useAi(new FakeAiProvider())
-    ai.available = false
+    ai.appKey = null
 
     const body = 'Rain, rain, go away. The rain is cold.'
     const textId = await paste(client, ana, 'en', body)

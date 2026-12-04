@@ -385,6 +385,58 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['deleteVoice']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
+  'ai.settings': {
+    methods: ["GET","HEAD"]
+    pattern: '/ai/settings'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/ai_controller').default['settings']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/ai_controller').default['settings']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/ai_controller').default['settings']>>>
+    }
+  }
+  'ai.provider': {
+    methods: ["PUT"]
+    pattern: '/ai/provider'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/ai').aiProviderValidator)>>
+      paramsTuple: []
+      params: {}
+      query: ExtractQuery<InferInput<(typeof import('#validators/ai').aiProviderValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/ai_controller').default['choose']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/ai_controller').default['choose']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/ai_controller').default['choose']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'ai.keys.save': {
+    methods: ["PUT"]
+    pattern: '/ai/keys/:provider'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/ai').aiKeyValidator)>>
+      paramsTuple: [ParamValue]
+      params: { provider: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/ai').aiKeyValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/ai_controller').default['saveKey']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/ai_controller').default['saveKey']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/ai_controller').default['saveKey']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'ai.keys.delete': {
+    methods: ["DELETE"]
+    pattern: '/ai/keys/:provider'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { provider: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/ai_controller').default['deleteKey']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/ai_controller').default['deleteKey']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/ai_controller').default['deleteKey']>>>
+    }
+  }
 }
 
 export namespace Route {

@@ -115,3 +115,19 @@ router
       .as('audio.voices.delete')
   })
   .use(middleware.auth())
+
+/**
+ * A IA do usuário (fora do core): qual ele usa (Claude ou ChatGPT) e as
+ * chaves dele.
+ */
+router
+  .group(() => {
+    router.get('ai/settings', [controllers.Ai, 'settings']).as('ai.settings')
+    router.put('ai/provider', [controllers.Ai, 'choose']).as('ai.provider')
+    router
+      .put('ai/keys/:provider', [controllers.Ai, 'saveKey'])
+      .as('ai.keys.save')
+      .use(throttleAudio)
+    router.delete('ai/keys/:provider', [controllers.Ai, 'deleteKey']).as('ai.keys.delete')
+  })
+  .use(middleware.auth())

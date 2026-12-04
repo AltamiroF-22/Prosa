@@ -11,7 +11,7 @@ import Occurrence from '#models/occurrence'
 import Sense from '#models/sense'
 import type Text from '#models/text'
 import type { Owner } from '#models/mixins/owned_by_user'
-import Ai from '#services/ai/ai'
+import AiKeyService from '#services/ai/ai_key_service'
 import AnalysisQueue from '#services/ai/analysis_queue'
 import Clock from '#services/clock'
 import CardService from '#services/study/card_service'
@@ -48,7 +48,7 @@ export default class OccurrenceService {
   constructor(
     private clock: Clock,
     private cards: CardService,
-    private ai: Ai,
+    private aiKeys: AiKeyService,
     private queue: AnalysisQueue
   ) {}
 
@@ -68,7 +68,7 @@ export default class OccurrenceService {
       .first()
     if (existing) return { created: false, occurrence: existing }
 
-    const analyze = this.ai.provider.available
+    const analyze = await this.aiKeys.available(user)
     const occurrence = await db.transaction(async (trx) => {
       const card =
         (await this.cards.undefinedCard(user, lexeme.id, trx)) ??

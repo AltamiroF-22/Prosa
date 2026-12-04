@@ -108,13 +108,8 @@ export default class AudioService {
   }
 
   async settings(user: Owner): Promise<AudioSettingsView> {
-    const key = await this.keys.find(user, 'elevenlabs')
     return {
-      elevenlabs: {
-        hasKey: Boolean(key),
-        last4: key?.keySuffix ?? null,
-        updatedAt: key?.updatedAt.toISO() ?? null,
-      },
+      elevenlabs: await this.keys.view(user, 'elevenlabs'),
       appKeyAvailable: this.providers.list.some((provider) => provider.appKey),
       appKeyUsedToday: await this.appCharsToday(user),
       appKeyDailyLimit: audioConfig.userDailyChars,
