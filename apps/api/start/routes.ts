@@ -8,7 +8,7 @@
 */
 
 import { middleware } from '#start/kernel'
-import { throttleAudio, throttleLogin, throttleSignup } from '#start/limiter'
+import { throttleAudio, throttleExercises, throttleLogin, throttleSignup } from '#start/limiter'
 import router from '@adonisjs/core/services/router'
 import { controllers } from '#generated/controllers'
 
@@ -35,6 +35,12 @@ router
 router
   .group(() => {
     router.get('queue', [controllers.Queue, 'show']).as('queue')
+    // Revisão: a fila pronta para a tela e o exercício de cada card
+    router.get('review', [controllers.Review, 'show']).as('review.show')
+    router
+      .post('review/exercises', [controllers.Review, 'exercises'])
+      .use(throttleExercises)
+      .as('review.exercises')
     router.post('cards', [controllers.Cards, 'store']).as('cards.store')
     router
       .post('cards/:id/answer', [controllers.Cards, 'answer'])

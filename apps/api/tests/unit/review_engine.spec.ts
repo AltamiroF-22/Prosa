@@ -8,6 +8,7 @@ import {
   effectiveAnswer,
   newCardState,
   nextStep,
+  preview,
   ratingFor,
   review,
   type CardState,
@@ -150,5 +151,17 @@ test.group('Motor: nao_lembrei volta na mesma sessão', () => {
     const outcome = review({ card, answer: 'limpo', helpUsed: false, now: NOW })
 
     assert.isAtLeast(outcome.card.due.getTime() - NOW.getTime(), DAY)
+  })
+
+  test('a prévia dá a data de cada resposta, igual à da resposta de verdade', ({ assert }) => {
+    const card = reviewCard()
+    const dates = preview(card, card.due)
+
+    for (const answer of ['limpo', 'travei', 'nao_lembrei'] as const) {
+      const real = review({ card, answer, helpUsed: false, now: card.due }).card.due
+      assert.equal(dates[answer].getTime(), real.getTime())
+    }
+    assert.isBelow(dates.nao_lembrei.getTime(), dates.travei.getTime())
+    assert.isBelow(dates.travei.getTime(), dates.limpo.getTime())
   })
 })

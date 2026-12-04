@@ -15,6 +15,24 @@ export interface FakeMark {
   dictionary_readings: string[]
 }
 
+/** Um card como a IA recebe no pedido de exercícios. */
+export interface FakeExerciseItem {
+  item_id: string
+  kind: 'traducao' | 'transformacao' | 'lacuna'
+  term: string
+  sense_en: string | null
+  sense_pt: string | null
+  source_sentence: string | null
+}
+
+/** O que o teste quer responder para um exercício. */
+export type FakeExerciseAnswer = Partial<{
+  sentence: string
+  translation_pt: string
+  transformation: string | null
+  transformed: string | null
+}>
+
 /** O que o teste quer responder para uma marca (o resto é preenchido). */
 export type FakeAnswer = Partial<{
   marked_text: string
@@ -43,6 +61,10 @@ export default class FakeAiProvider implements AiProvider {
   readonly model = 'modelo-falso'
   appKey: string | null = 'chave-do-app'
   readonly calls: { marks: FakeMark[]; system: string; apiKey: string }[] = []
+  /** Os pedidos de exercícios da revisão. */
+  readonly exerciseCalls: { items: FakeExerciseItem[]; apiKey: string }[] = []
+  /** A resposta de cada exercício (attempt conta os pedidos de exercícios, a partir de 1). */
+  exercise: (item: FakeExerciseItem, attempt: number) => FakeExerciseAnswer = simpleExercise
   usage: AiUsage = { inputTokens: 1000, outputTokens: 200 }
   fail: AiErrorCode | null | ((apiKey: string) => AiErrorCode | null) = null
   /** Chaves que checkKey recusa. */
@@ -67,7 +89,9 @@ export default class FakeAiProvider implements AiProvider {
   }
 
   async json(request: JsonRequest) {
-    const { marks } = JSON.parse(request.prompt) as { marks: FakeMark[] }
+    const body = JSON.parse(request.prompt) as { marks?: FakeMark[]; items?: FakeExerciseItem[] }
+    if (body.items) return this.exercises(body.items, request.apiKey)
+    const marks = body.marks ?? []
     this.calls.push({ marks, system: request.system, apiKey: request.apiKey })
     const code = typeof this.fail === 'function' ? this.fail(request.apiKey) : this.fail
     if (code) throw new AiError(code, `falha simulada: ${code}`, this.usage)
@@ -92,6 +116,39 @@ export default class FakeAiProvider implements AiProvider {
       usage: this.usage,
       model: this.model,
     }
+  }
+
+  private exercises(items: FakeExerciseItem[], apiKey: string) {
+    this.exerciseCalls.push({ items, apiKey })
+    const code = typeof this.fail === 'function' ? this.fail(apiKey) : this.fail
+    if (code) throw new AiError(code, `falha simulada: ${code}`, this.usage)
+
+    const attempt = this.exerciseCalls.length
+    return {
+      json: {
+        items: items.map((item) => ({
+          item_id: item.item_id,
+          sentence: '',
+          translation_pt: '',
+          transformation: null,
+          transformed: null,
+          ...this.exercise(item, attempt),
+        })),
+      },
+      usage: this.usage,
+      model: this.model,
+    }
+  }
+}
+
+/** Uma frase nova com o termo, a tradução e, na transformação, o negativo. */
+export function simpleExercise(item: FakeExerciseItem): FakeExerciseAnswer {
+  const transform = item.kind === 'transformacao'
+  return {
+    sentence: `We are ${item.term} today.`,
+    translation_pt: `Nós estamos ${item.term} hoje.`,
+    transformation: transform ? 'negativo' : null,
+    transformed: transform ? `We are not ${item.term} today.` : null,
   }
 }
 

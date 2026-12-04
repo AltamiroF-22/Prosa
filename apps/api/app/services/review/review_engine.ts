@@ -134,3 +134,12 @@ function fromFsrs(card: DefaultSchedulerCard): FsrsState {
     lastReview: card.lastReviewAt ? new Date(card.lastReviewAt) : null,
   }
 }
+
+/**
+ * Quando o card voltaria com cada resposta, sem ajuda (a tela mostra o
+ * intervalo embaixo de cada botão). Não muda nada: só calcula.
+ */
+export function preview(card: CardState, now: Date): Record<ReviewAnswer, Date> {
+  const at = (answer: ReviewAnswer) => review({ card, answer, helpUsed: false, now }).card.due
+  return { limpo: at('limpo'), travei: at('travei'), nao_lembrei: at('nao_lembrei') }
+}

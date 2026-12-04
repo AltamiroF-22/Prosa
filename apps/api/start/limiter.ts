@@ -54,3 +54,15 @@ export const throttleAudio = limiter.define('audio', (ctx) => {
     .usingKey(`audio_${ctx.auth.user?.id ?? ctx.request.ip()}`)
     .limitExceeded((error) => error.setMessage(TOO_MANY_ATTEMPTS))
 })
+
+/**
+ * Exercícios da revisão: 30 pedidos por minuto por usuário (cada um pode
+ * chamar a IA). O gasto da chave do app tem limite próprio (config/ai.ts).
+ */
+export const throttleExercises = limiter.define('exercises', (ctx) => {
+  return limiter
+    .allowRequests(30)
+    .every('1 minute')
+    .usingKey(`exercises_${ctx.auth.user?.id ?? ctx.request.ip()}`)
+    .limitExceeded((error) => error.setMessage(TOO_MANY_ATTEMPTS))
+})

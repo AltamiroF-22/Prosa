@@ -6,6 +6,7 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import type { LanguageCode, ReviewAnswer } from '@prosa/shared'
 import Card from '#models/card'
 import Attempt from '#models/attempt'
+import Exercise from '#models/exercise'
 import Lexeme from '#models/lexeme'
 import Sense from '#models/sense'
 import type { Owner } from '#models/mixins/owned_by_user'
@@ -156,6 +157,14 @@ export default class CardService {
       created.elapsedMs = data.elapsedMs ?? null
       created.createdAt = DateTime.fromJSDate(now)
       await created.save()
+
+      // a resposta gasta o exercício gerado para este degrau: a próxima
+      // aparição pede outro
+      await Exercise.ownedBy(user, { client: trx })
+        .where('card_id', card.id)
+        .where('step', before.step)
+        .whereNull('used_at')
+        .update({ used_at: now })
 
       applyCardState(card, outcome.card)
       if (helpUsed) {

@@ -50,6 +50,18 @@ const routes = {
     tokens: [[0,"queue"]],
     types: placeholder as Registry['queue']['types'],
   },
+  'review.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/review',
+    tokens: [[0,"review"]],
+    types: placeholder as Registry['review.show']['types'],
+  },
+  'review.exercises': {
+    methods: ["POST"],
+    pattern: '/review/exercises',
+    tokens: [[0,"review"],[0,"exercises"]],
+    types: placeholder as Registry['review.exercises']['types'],
+  },
   'cards.store': {
     methods: ["POST"],
     pattern: '/cards',

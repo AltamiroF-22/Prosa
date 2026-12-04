@@ -15,6 +15,10 @@ export interface ApiDefinition {
     logout: typeof routes['auth.logout']
   }
   queue: typeof routes['queue']
+  review: {
+    show: typeof routes['review.show']
+    exercises: typeof routes['review.exercises']
+  }
   cards: {
     store: typeof routes['cards.store']
     answer: typeof routes['cards.answer']

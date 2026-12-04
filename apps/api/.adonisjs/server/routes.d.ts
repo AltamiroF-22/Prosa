@@ -11,6 +11,8 @@ export type ScannedRoutes = {
     'auth.me': { paramsTuple?: []; params?: {} }
     'auth.logout': { paramsTuple?: []; params?: {} }
     'queue': { paramsTuple?: []; params?: {} }
+    'review.show': { paramsTuple?: []; params?: {} }
+    'review.exercises': { paramsTuple?: []; params?: {} }
     'cards.store': { paramsTuple?: []; params?: {} }
     'cards.answer': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'cards.reveal': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -43,6 +45,7 @@ export type ScannedRoutes = {
     'health': { paramsTuple?: []; params?: {} }
     'auth.me': { paramsTuple?: []; params?: {} }
     'queue': { paramsTuple?: []; params?: {} }
+    'review.show': { paramsTuple?: []; params?: {} }
     'sources.index': { paramsTuple?: []; params?: {} }
     'texts.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'occurrences.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -58,6 +61,7 @@ export type ScannedRoutes = {
     'health': { paramsTuple?: []; params?: {} }
     'auth.me': { paramsTuple?: []; params?: {} }
     'queue': { paramsTuple?: []; params?: {} }
+    'review.show': { paramsTuple?: []; params?: {} }
     'sources.index': { paramsTuple?: []; params?: {} }
     'texts.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'occurrences.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -72,6 +76,7 @@ export type ScannedRoutes = {
     'auth.signup': { paramsTuple?: []; params?: {} }
     'auth.login': { paramsTuple?: []; params?: {} }
     'auth.logout': { paramsTuple?: []; params?: {} }
+    'review.exercises': { paramsTuple?: []; params?: {} }
     'cards.store': { paramsTuple?: []; params?: {} }
     'cards.answer': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'cards.reveal': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }

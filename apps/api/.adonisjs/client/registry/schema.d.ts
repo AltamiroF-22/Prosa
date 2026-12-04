@@ -99,6 +99,32 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/queue_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
+  'review.show': {
+    methods: ["GET","HEAD"]
+    pattern: '/review'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: ExtractQueryForGet<InferInput<(typeof import('#validators/review').reviewQueueValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/review_controller').default['show']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/review_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/review_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'review.exercises': {
+    methods: ["POST"]
+    pattern: '/review/exercises'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/review').reviewExercisesValidator)>>
+      paramsTuple: []
+      params: {}
+      query: ExtractQuery<InferInput<(typeof import('#validators/review').reviewExercisesValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/review_controller').default['exercises']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/review_controller').default['exercises']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/review_controller').default['exercises']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
   'cards.store': {
     methods: ["POST"]
     pattern: '/cards'

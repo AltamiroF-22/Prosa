@@ -319,6 +319,45 @@ export class DeckSchema extends BaseModel {
   declare userId: number
 }
 
+export class ExerciseSchema extends BaseModel {
+  static $columns = [
+    'cardId',
+    'createdAt',
+    'id',
+    'instruction',
+    'kind',
+    'language',
+    'prompt',
+    'reference',
+    'step',
+    'usedAt',
+    'userId',
+  ] as const
+  $columns = ExerciseSchema.$columns
+  @column()
+  declare cardId: number
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare instruction: string
+  @column()
+  declare kind: string
+  @column()
+  declare language: string
+  @column()
+  declare prompt: string
+  @column()
+  declare reference: string | null
+  @column()
+  declare step: number
+  @column.dateTime()
+  declare usedAt: DateTime | null
+  @column()
+  declare userId: number
+}
+
 export class GlossSchema extends BaseModel {
   static $columns = [
     'createdAt',
