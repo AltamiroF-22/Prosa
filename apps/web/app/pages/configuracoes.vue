@@ -1,32 +1,58 @@
 <script setup lang="ts">
-import { listLanguageAdapters, type AudioSettingsView } from '@prosa/shared'
+import { listLanguageAdapters, type AiSettingsView, type AudioSettingsView } from '@prosa/shared'
 
 useHead({ title: 'Configurações — Prosa' })
 
 const session = useSessionStore()
 const audioApi = useAudioApi()
+const aiApi = useAiApi()
 const toast = useToast()
 
-const settings = ref<AudioSettingsView | null>(null)
+const audio = ref<AudioSettingsView | null>(null)
+const ai = ref<AiSettingsView | null>(null)
 const loadError = ref('')
-const apiKey = ref('')
-const editing = ref(false)
-const saving = ref(false)
-const saveError = ref('')
+const choosing = ref(false)
 
 const adapters = listLanguageAdapters()
-/** Sobe quando a chave muda: as vozes passam a vir de outra conta. */
+/** Sobe quando a chave de voz muda: as vozes passam a vir de outra conta. */
 const keyVersion = ref(0)
 
-const updatedAt = computed(() => {
-  const value = settings.value?.elevenlabs.updatedAt
-  return value ? new Date(value).toLocaleDateString('pt-BR') : ''
+/** Onde achar a chave de cada IA, e como ela começa. */
+const AI_KEYS: Record<string, { hint: string; placeholder: string }> = {
+  anthropic: { hint: 'console.anthropic.com → API Keys', placeholder: 'sk-ant-…' },
+  openai: { hint: 'platform.openai.com → API keys', placeholder: 'sk-…' },
+}
+
+const usd = (value: number) =>
+  value.toLocaleString('pt-BR', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 })
+
+const aiItems = computed(() =>
+  (ai.value?.providers ?? []).map((provider) => ({ label: provider.label, value: provider.name }))
+)
+
+/** Quem responde agora, em palavras. */
+const aiNow = computed(() => {
+  const current = ai.value
+  if (!current) return ''
+  if (!current.active) {
+    return 'Sem IA agora: o app não tem chave de reserva. Cadastre a sua para a análise do sentido; sem ela, você escolhe o sentido à mão.'
+  }
+  const label = current.providers.find((p) => p.name === current.active!.provider)?.label
+  if (current.active.keyOwner === 'user') return `Agora responde ${label}, com a sua chave.`
+  const chosen = current.providers.find((p) => p.name === current.provider)
+  const fallback = chosen && current.active.provider !== chosen.name
+    ? ` (${chosen.label} não tem chave sua nem do app)`
+    : ''
+  return (
+    `Agora responde ${label}, com a chave do app${fallback}: até ` +
+    `${usd(current.appKeyDailyLimitUsd)} por dia. Hoje: ${usd(current.appKeyUsedTodayUsd)}.`
+  )
 })
 
 async function load() {
   loadError.value = ''
   try {
-    settings.value = await audioApi.settings()
+    ;[audio.value, ai.value] = await Promise.all([audioApi.settings(), aiApi.settings()])
   } catch (cause) {
     loadError.value = apiErrorMessage(cause)
   }
@@ -34,34 +60,34 @@ async function load() {
 
 onMounted(load)
 
-async function save() {
-  saveError.value = ''
-  saving.value = true
-  try {
-    settings.value = await audioApi.saveKey('elevenlabs', apiKey.value)
-    apiKey.value = ''
-    editing.value = false
-    keyVersion.value++
-    toast.add({ title: 'Chave salva.' })
-  } catch (cause) {
-    saveError.value = apiErrorMessage(cause, {
-      503: 'Não deu para conferir a chave na ElevenLabs agora. Tente de novo em instantes.',
-    })
-  } finally {
-    saving.value = false
-  }
+async function saveVoiceKey(apiKey: string) {
+  audio.value = await audioApi.saveKey('elevenlabs', apiKey)
+  keyVersion.value++
 }
 
-async function remove() {
-  saving.value = true
+async function removeVoiceKey() {
+  audio.value = await audioApi.deleteKey('elevenlabs')
+  keyVersion.value++
+}
+
+async function saveAiKey(provider: string, apiKey: string) {
+  ai.value = await aiApi.saveKey(provider, apiKey)
+}
+
+async function removeAiKey(provider: string) {
+  ai.value = await aiApi.deleteKey(provider)
+}
+
+async function chooseAi(provider: string) {
+  if (!ai.value || provider === ai.value.provider) return
+  choosing.value = true
   try {
-    settings.value = await audioApi.deleteKey('elevenlabs')
-    keyVersion.value++
-    toast.add({ title: 'Chave removida.' })
+    ai.value = await aiApi.choose(provider)
+    toast.add({ title: 'IA escolhida.' })
   } catch (cause) {
     toast.add({ title: apiErrorMessage(cause), color: 'error' })
   } finally {
-    saving.value = false
+    choosing.value = false
   }
 }
 </script>
@@ -69,75 +95,37 @@ async function remove() {
 <template>
   <section>
     <PageHead label="Configurações" :title="session.user?.fullName || session.user?.email || 'Sua conta'">
-      Suas configurações: a chave de voz, que vale para todos os idiomas, e a voz de cada idioma.
+      Suas configurações: as suas chaves de voz e de IA, a IA que o app usa e a voz de cada idioma.
     </PageHead>
 
     <p v-if="loadError" role="alert" class="text-sm text-error">
       {{ loadError }}
     </p>
 
-    <div v-else-if="settings" class="grid">
-      <form class="card voice" aria-label="Chave de voz" @submit.prevent="save">
-        <div class="lbl">
-          Voz · ElevenLabs
-        </div>
+    <div v-else-if="audio && ai" class="grid">
+      <ProviderKeyCard
+        title="Voz · ElevenLabs"
+        :key-view="audio.elevenlabs"
+        hint="elevenlabs.io → Settings → API Keys"
+        placeholder="sk_…"
+        unavailable="Não deu para conferir a chave na ElevenLabs agora. Tente de novo em instantes."
+        :save="saveVoiceKey"
+        :remove="removeVoiceKey"
+      >
         <p>
           O áudio das palavras e das frases é gerado no servidor, com vozes nativas. Com a sua
           chave da ElevenLabs, o gasto sai da sua conta e não há limite do app. A chave fica cifrada
           no servidor e nunca volta para o navegador.
         </p>
-
-        <div v-if="settings.elevenlabs.hasKey && !editing" class="saved">
-          <span class="key">•••• {{ settings.elevenlabs.last4 }}</span>
-          <span class="when">salva em {{ updatedAt }}</span>
-          <div class="acts">
-            <UButton size="sm" variant="outline" :disabled="saving" @click="editing = true">
-              Trocar
-            </UButton>
-            <UButton size="sm" variant="ghost" :loading="saving" @click="remove">
-              Remover
-            </UButton>
-          </div>
-        </div>
-
-        <template v-else>
-          <UFormField
-            label="Chave da API"
-            name="apiKey"
-            hint="elevenlabs.io → Settings → API Keys"
-          >
-            <UInput
-              v-model="apiKey"
-              type="password"
-              autocomplete="off"
-              required
-              minlength="8"
-              maxlength="256"
-              placeholder="sk_…"
-              class="w-full"
-            />
-          </UFormField>
-          <p v-if="saveError" role="alert" class="text-sm text-error">
-            {{ saveError }}
-          </p>
-          <div class="acts">
-            <UButton type="submit" :loading="saving">
-              Salvar chave
-            </UButton>
-            <UButton v-if="editing" variant="ghost" @click="editing = false">
-              Cancelar
-            </UButton>
-          </div>
-        </template>
-      </form>
+      </ProviderKeyCard>
 
       <aside class="card how">
         <div class="lbl">
-          Sem chave própria
+          Voz sem chave própria
         </div>
-        <p v-if="settings.appKeyAvailable">
-          Você usa a chave do app, até <b>{{ settings.appKeyDailyLimit.toLocaleString('pt-BR') }}</b>
-          caracteres gerados por dia. Hoje: <b>{{ settings.appKeyUsedToday.toLocaleString('pt-BR') }}</b>.
+        <p v-if="audio.appKeyAvailable">
+          Você usa a chave do app, até <b>{{ audio.appKeyDailyLimit.toLocaleString('pt-BR') }}</b>
+          caracteres gerados por dia. Hoje: <b>{{ audio.appKeyUsedToday.toLocaleString('pt-BR') }}</b>.
           O que já foi gerado toca de novo sem contar.
         </p>
         <p v-else>
@@ -146,7 +134,48 @@ async function remove() {
         </p>
       </aside>
 
-      <section class="card voices" aria-label="Vozes">
+      <section class="card wide ai" aria-label="IA">
+        <div class="lbl">
+          IA
+        </div>
+        <p>
+          A IA analisa o sentido das palavras que você marca no leitor e explica cada uma. Ela nunca
+          decide quando um card volta. Com a sua chave, o gasto sai da sua conta e não há limite do
+          app; sem chave sua, vale a do app.
+        </p>
+        <URadioGroup
+          :model-value="ai.provider"
+          :items="aiItems"
+          :disabled="choosing"
+          legend="IA que o app usa"
+          orientation="horizontal"
+          @update:model-value="chooseAi(String($event))"
+        />
+        <p class="now">
+          {{ aiNow }}
+        </p>
+      </section>
+
+      <ProviderKeyCard
+        v-for="provider in ai.providers"
+        :key="provider.name"
+        :title="provider.label"
+        :key-view="provider.key"
+        :hint="AI_KEYS[provider.name]?.hint ?? ''"
+        :placeholder="AI_KEYS[provider.name]?.placeholder ?? ''"
+        :unavailable="`Não deu para conferir a chave em ${provider.label} agora. Tente de novo em instantes.`"
+        :save="(apiKey: string) => saveAiKey(provider.name, apiKey)"
+        :remove="() => removeAiKey(provider.name)"
+      >
+        <p>
+          A chave fica cifrada no servidor e nunca volta para o navegador.
+          <template v-if="provider.name === ai.provider">
+            É a IA que você escolheu.
+          </template>
+        </p>
+      </ProviderKeyCard>
+
+      <section class="card wide voices" aria-label="Vozes">
         <div class="lbl">
           Vozes
         </div>
@@ -168,17 +197,12 @@ async function remove() {
 </template>
 
 <style scoped>
-.grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 14px; }
-.voice { display: flex; flex-direction: column; gap: 14px; }
-.voices { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 14px; }
-.voice p, .how p, .voices > p { font-size: 0.8125rem; color: var(--fumaca); max-width: 60ch; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.wide { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 14px; }
+.how p, .wide > p { font-size: 0.8125rem; color: var(--fumaca); max-width: 60ch; }
 .how p { margin-top: 12px; }
 .how b { color: var(--tinta); font-weight: 500; }
-.saved { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.key { font-family: var(--font-mono); font-size: 0.875rem; color: var(--tinta); }
-.when { font-family: var(--font-mono); font-size: 0.6875rem; color: var(--cinza); }
-.acts { display: flex; gap: 6px; flex-wrap: wrap; }
-.saved .acts { margin-left: auto; }
+.ai .now { color: var(--tinta); }
 
 @media (max-width: 900px) {
   .grid { grid-template-columns: 1fr; }

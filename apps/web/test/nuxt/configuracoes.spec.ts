@@ -1,13 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
-import type { AudioSettingsView, AudioVoicesView, LanguageCode, VoiceRef } from '@prosa/shared'
+import type {
+  AiSettingsView,
+  AudioSettingsView,
+  AudioVoicesView,
+  LanguageCode,
+  VoiceRef,
+} from '@prosa/shared'
 import ConfiguracoesPage from '~/pages/configuracoes.vue'
 import VoiceChoice from '~/components/VoiceChoice.vue'
 
 /**
- * Tela Configurações: a chave da ElevenLabs (BYOK) e a voz de cada idioma.
- * A API de áudio é simulada.
+ * Tela Configurações: as chaves (ElevenLabs, Claude e ChatGPT), a IA que o
+ * app usa e a voz de cada idioma. As APIs de áudio e de IA são simuladas.
  */
 const fake = vi.hoisted(() => {
   const empty = () => ({
@@ -24,8 +30,51 @@ const fake = vi.hoisted(() => {
     chosen: {} as Record<string, { id: string; name: string } | null>,
     voiceCalls: [] as string[],
     clips: [] as { text: string; language: string; voice?: VoiceRef }[],
+    ai: null as unknown as AiSettingsView,
+    aiKeys: [] as [string, string][],
   }
 })
+
+function emptyAi(): AiSettingsView {
+  const key = { hasKey: false, last4: null, updatedAt: null }
+  return {
+    provider: 'anthropic',
+    providers: [
+      { name: 'anthropic', label: 'Claude (Anthropic)', key, appKey: true },
+      { name: 'openai', label: 'ChatGPT (OpenAI)', key, appKey: false },
+    ],
+    active: { provider: 'anthropic', keyOwner: 'app' },
+    appKeyUsedTodayUsd: 0.12,
+    appKeyDailyLimitUsd: 0.5,
+  }
+}
+
+mockNuxtImport('useAiApi', () => () => ({
+  async settings() {
+    return fake.ai
+  },
+  async choose(provider: string) {
+    fake.ai = { ...fake.ai, provider }
+    return fake.ai
+  },
+  async saveKey(provider: string, apiKey: string) {
+    fake.aiKeys.push([provider, apiKey])
+    fake.ai = {
+      ...fake.ai,
+      providers: fake.ai.providers.map((item) =>
+        item.name === provider
+          ? { ...item, key: { hasKey: true, last4: apiKey.slice(-4), updatedAt: '2026-03-10T15:00:00Z' } }
+          : item
+      ),
+      active: { provider, keyOwner: 'user' },
+    }
+    return fake.ai
+  },
+  async deleteKey() {
+    fake.ai = emptyAi()
+    return fake.ai
+  },
+}))
 
 function voicesView(language: LanguageCode): AudioVoicesView {
   const own = fake.settings.elevenlabs.hasKey
@@ -85,7 +134,12 @@ beforeEach(() => {
   fake.chosen = {}
   fake.voiceCalls = []
   fake.clips = []
+  fake.ai = emptyAi()
+  fake.aiKeys = []
 })
+
+const VOICE_KEY = 'form[aria-label="Chave · Voz · ElevenLabs"]'
+const OPENAI_KEY = 'form[aria-label="Chave · ChatGPT (OpenAI)"]'
 
 describe('Configurações: chave de voz', () => {
   it('sem chave: mostra o limite do app e o gasto de hoje', async () => {
@@ -94,27 +148,65 @@ describe('Configurações: chave de voz', () => {
 
     expect(page.text()).toContain('5.000')
     expect(page.text()).toContain('120')
-    expect(page.find('input[type="password"]').exists()).toBe(true)
+    expect(page.find(`${VOICE_KEY} input[type="password"]`).exists()).toBe(true)
   })
 
   it('salva a chave e depois só mostra os 4 últimos caracteres', async () => {
     const page = await mountSuspended(ConfiguracoesPage)
     await flushPromises()
 
-    await page.find('input[type="password"]').setValue('sk_minha_chave_9876')
-    await page.find('form').trigger('submit')
+    await page.find(`${VOICE_KEY} input[type="password"]`).setValue('sk_minha_chave_9876')
+    await page.find(VOICE_KEY).trigger('submit')
     await flushPromises()
 
     expect(fake.saved).toEqual(['sk_minha_chave_9876'])
     expect(page.text()).toContain('•••• 9876')
     expect(page.html()).not.toContain('sk_minha_chave')
-    expect(page.find('input[type="password"]').exists()).toBe(false)
+    expect(page.find(`${VOICE_KEY} input[type="password"]`).exists()).toBe(false)
 
-    const remove = page.findAll('button').find((button) => button.text() === 'Remover')
+    const remove = page
+      .find(VOICE_KEY)
+      .findAll('button')
+      .find((button) => button.text() === 'Remover')
     await remove!.trigger('click')
     await flushPromises()
 
-    expect(page.find('input[type="password"]').exists()).toBe(true)
+    expect(page.find(`${VOICE_KEY} input[type="password"]`).exists()).toBe(true)
+  })
+})
+
+describe('Configurações: IA', () => {
+  it('três campos de chave: ElevenLabs, Claude e ChatGPT', async () => {
+    const page = await mountSuspended(ConfiguracoesPage)
+    await flushPromises()
+
+    const titles = page.findAll('form').map((form) => form.attributes('aria-label'))
+    expect(titles).toEqual([
+      'Chave · Voz · ElevenLabs',
+      'Chave · Claude (Anthropic)',
+      'Chave · ChatGPT (OpenAI)',
+    ])
+    expect(page.findAll('input[type="password"]')).toHaveLength(3)
+    expect(page.text()).toContain('Agora responde Claude (Anthropic), com a chave do app')
+  })
+
+  it('escolhe o ChatGPT e salva a chave dele', async () => {
+    const page = await mountSuspended(ConfiguracoesPage)
+    await flushPromises()
+
+    page.findComponent({ name: 'URadioGroup' }).vm.$emit('update:modelValue', 'openai')
+    await flushPromises()
+    expect(fake.ai.provider).toBe('openai')
+    expect(page.text()).toContain('É a IA que você escolheu')
+
+    await page.find(`${OPENAI_KEY} input[type="password"]`).setValue('sk-proj-minha-4321')
+    await page.find(OPENAI_KEY).trigger('submit')
+    await flushPromises()
+
+    expect(fake.aiKeys).toEqual([['openai', 'sk-proj-minha-4321']])
+    expect(page.find(OPENAI_KEY).text()).toContain('•••• 4321')
+    expect(page.html()).not.toContain('sk-proj-minha')
+    expect(page.text()).toContain('Agora responde ChatGPT (OpenAI), com a sua chave.')
   })
 })
 
@@ -133,8 +225,8 @@ describe('Configurações: voz de cada idioma', () => {
     await flushPromises()
     fake.voiceCalls = []
 
-    await page.find('input[type="password"]').setValue('sk_minha_chave_9876')
-    await page.find('form').trigger('submit')
+    await page.find(`${VOICE_KEY} input[type="password"]`).setValue('sk_minha_chave_9876')
+    await page.find(VOICE_KEY).trigger('submit')
     await flushPromises()
 
     expect(fake.voiceCalls.sort()).toEqual(['en', 'zh'])
