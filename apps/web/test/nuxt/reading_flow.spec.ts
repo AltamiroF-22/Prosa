@@ -347,14 +347,14 @@ describe('Fontes → Leitor → fila', () => {
     expect(fake.state.cards).toEqual([])
     expect(fake.state.clips).toEqual([{ text: 'Trust', language: 'en' }])
     expect(players.map((player) => player.src)).toEqual(['https://arquivos.test/Trust.mp3'])
-    // enquanto toca, a palavra fica verde; no fim, volta
+    // enquanto toca, a palavra fica roxa; no fim, volta
     expect(leitor.findAll('.w.fala').map((word) => word.text())).toEqual(['Trust'])
     players[0]!.end()
     await flushPromises()
     expect(leitor.findAll('.w.fala')).toHaveLength(0)
     expect(leitor.text()).toContain('Nada marcado ainda')
 
-    // clicar em outra palavra para a anterior: o verde passa para ela
+    // clicar em outra palavra para a anterior: o roxo passa para ela
     const people = leitor.findAll('.w').find((word) => word.text() === 'People')!
     await trust.trigger('pointerdown', { button: 0 })
     document.dispatchEvent(new Event('pointerup'))
@@ -604,7 +604,7 @@ describe('Menu de ações do leitor', () => {
     expect(fake.state.marks).toMatchObject([
       { start: BODY.indexOf('Trust'), end: BODY.indexOf('Trust') + 5, known: true },
     ])
-    // sabida: sem a cor de marcada, como o "já dominada" do protótipo
+    // sabida: azul pastel, no lugar do amarelo de marcada
     expect(word('Trust').classes()).toContain('sabida')
     expect(word('Trust').classes()).not.toContain('user')
     expect(word('Trust').attributes('title')).toBe('Você já sabe esta palavra neste sentido')

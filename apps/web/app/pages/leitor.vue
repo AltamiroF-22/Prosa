@@ -473,8 +473,8 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
             <span><i style="background: var(--mk-user)" />marcada por você</span>
             <span><i style="background: var(--mk-alvo)" />alvo do treino</span>
             <span><i style="background: var(--mk-trava)" />onde travou</span>
+            <span><i style="background: var(--mk-sabida)" />já sei neste sentido</span>
             <span><i class="studied" />já estudou ou já sabe um sentido desta palavra</span>
-            <span><i style="background: transparent" />já sei neste sentido — sem cor</span>
             <span><i style="background: var(--mk-fala)" />sendo lida agora</span>
           </div>
         </div>

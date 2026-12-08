@@ -27,23 +27,24 @@ import type { AnalyzedToken, TextMark, TranslationScope } from '@prosa/shared'
  * Pelo teclado, o texto é uma parada só do Tab: as setas andam pelas
  * palavras e Enter (ou espaço) ouve a palavra.
  *
- * A palavra que está tocando (`hearing`) ganha o mesmo verde pastel da
+ * A palavra que está tocando (`hearing`) ganha o mesmo roxo pastel da
  * palavra falada.
  *
- * Cores do protótipo, pelo card do sentido marcado neste texto: marcada
- * por você, alvo do treino, onde travou. Não existe "dominada" por
- * palavra: palavra sem marca aqui, mas com card de algum sentido, ganha só
- * um sublinhado leve e neutro. A marca com o sentido sabido ("já sei") fica
- * sem cor, como o "já dominada" do protótipo. Trechos marcados ganham a faixa de
- * "marcada"; marca esperando a análise do sentido pulsa de leve.
+ * Cores pelo card do sentido marcado neste texto: marcada por você
+ * (amarelo), alvo do treino (rosa), onde travou (pêssego) e já sei neste
+ * sentido (azul, sem sublinhado). Não existe "dominada" por palavra:
+ * palavra sem marca aqui, mas com card de algum sentido, ganha só um
+ * sublinhado leve e neutro. Trechos marcados ganham a faixa de "marcada"
+ * (ou a azul, se sabidos); marca esperando a análise do sentido pulsa de
+ * leve. O verde pastel fica guardado para outro cenário.
  *
  * No shadowing (VUL-13), a frase em treino (`focus`) fica em destaque e o
  * resto do texto se apaga; o menu ganha "Shadowing desta frase", para
  * começar (ou pular) de qualquer frase.
  *
- * Durante o "Ouvir tudo", a palavra falada (`spoken`) ganha um fundo verde
+ * Durante o "Ouvir tudo", a palavra falada (`spoken`) ganha um fundo roxo
  * pastel, e o texto rola para ela não sair da tela. Numa palavra marcada,
- * o verde cobre a cor da marca só enquanto ela é falada; o sublinhado da
+ * o roxo cobre a cor da marca só enquanto ela é falada; o sublinhado da
  * marca continua.
  */
 const props = defineProps<{
@@ -99,7 +100,7 @@ const analyzing = computed(
   () => new Set(props.marks.filter((mark) => mark.status === 'analisando').map((mark) => mark.id))
 )
 
-/** As marcas com o sentido sabido: sem cor no texto, como o "já dominada" do protótipo. */
+/** As marcas com o sentido sabido: azul pastel no texto, no lugar da faixa de "marcada". */
 const knownMarks = computed(
   () => new Set(props.marks.filter((mark) => mark.state === 'sabida').map((mark) => mark.id))
 )
@@ -107,10 +108,16 @@ const knownMarks = computed(
 function classes(token: AnalyzedToken, index: number) {
   const ownMark = token.markId !== null
   const phrase = phraseOf.value.get(index)
-  const state = token.state === 'estudada' && phrase !== undefined ? null : token.state
+  const knownPhrase = !ownMark && phrase !== undefined && knownMarks.value.has(phrase)
+  // dentro de um trecho marcado, a palavra sem marca própria leva a cor do trecho
+  const state = knownPhrase
+    ? 'sabida'
+    : token.state === 'estudada' && phrase !== undefined
+      ? null
+      : token.state
   return {
     [state ?? '']: state !== null,
-    phr: !ownMark && phrase !== undefined && !knownMarks.value.has(phrase),
+    phr: !ownMark && phrase !== undefined && !knownPhrase,
     pend: analyzing.value.has(token.markId ?? phrase ?? -1),
     sel: token.isWord && (selecting(index) || inMenu(index)),
     fala: overlaps(token, props.spoken) || overlaps(token, props.hearing),
@@ -470,6 +477,11 @@ onBeforeUnmount(() => {
   box-shadow: -.22em 0 0 var(--mk-trava), .22em 0 0 var(--mk-trava);
   text-decoration: underline dashed 1px; text-decoration-color: var(--mk-ink); text-underline-offset: 3px;
 }
+/* já sei neste sentido: azul pastel, sem sublinhado (não é mais estudo) */
+.w.sabida {
+  background: var(--mk-sabida); color: var(--mk-ink);
+  box-shadow: -.22em 0 0 var(--mk-sabida), .22em 0 0 var(--mk-sabida);
+}
 /* já estudou um sentido desta palavra (sem marca aqui): só um sublinhado leve e neutro */
 .w.estudada {
   text-decoration: underline solid 1px; text-decoration-color: var(--cinza); text-underline-offset: 4px;
@@ -484,7 +496,7 @@ onBeforeUnmount(() => {
 .fora { opacity: .35; transition: opacity .2s; }
 @media (prefers-reduced-motion: reduce) { .fora { transition: none; } }
 
-/* a palavra falada no "Ouvir tudo", ou a que toca depois de um clique: verde pastel, que só cobre a cor da marca enquanto é falada */
+/* a palavra falada no "Ouvir tudo", ou a que toca depois de um clique: roxo pastel, que só cobre a cor da marca enquanto é falada (o verde fica guardado para outro cenário) */
 .w.fala {
   background: var(--mk-fala); color: var(--mk-ink);
   box-shadow: -.22em 0 0 var(--mk-fala), .22em 0 0 var(--mk-fala);

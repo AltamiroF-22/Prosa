@@ -129,7 +129,7 @@ describe('ReaderProse: a palavra falada', () => {
     { text: 'world', start: 6, end: 11, isWord: true, state: null, markId: null },
   ] as AnalyzedToken[]
 
-  it('ganha o verde pastel, e a palavra marcada continua marcada', async () => {
+  it('ganha o roxo pastel, e a palavra marcada continua marcada', async () => {
     const prose = await mountSuspended(ReaderProse, {
       props: { tokens, marks: [], locale: 'en-US', spoken: { start: 0, end: 5 } },
     })

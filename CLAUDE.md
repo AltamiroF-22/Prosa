@@ -214,7 +214,12 @@ compile o shared antes.
   - `trava`: lapses ≥ 2;
   - `alvo`: degrau ≥ 3;
   - `user`: tem card;
-  - `sabida`: o sentido está sabido ("já sei", ver abaixo). Sem cor, como o "já dominada" do mock.
+  - `sabida`: o sentido está sabido ("já sei", ver abaixo).
+
+  As cores (`main.css`): amarelo `--mk-user` (marcada), rosa `--mk-alvo` (alvo), pêssego
+  `--mk-trava` (travou), azul `--mk-sabida` (já sei, sem sublinhado) e roxo `--mk-fala` (a
+  palavra sendo lida ou ouvida). O verde pastel (`--mk-verde`) fica guardado para outro cenário:
+  não use nas marcas nem na fala. As cores do leitor mudaram em relação ao mock.
 
   Não existe "dominada" por palavra: o domínio é do sentido. Uma palavra sem marca neste texto,
   mas com card (ativo, estudado ou sabido) de algum sentido, ganha o estado `estudada`: só um
@@ -245,7 +250,7 @@ compile o shared antes.
     - **Clique (ou toque) numa palavra só ouve** (VUL-10), marcada ou não: nunca marca, não cria
       nada e não conta como ajuda. A palavra é gerada sozinha pelo `useAudio().playWord` (nunca
       recortada do áudio da frase), na voz de Configurações e pelo cache. Enquanto toca, ela
-      fica verde pastel (`hearing`, o fim vem do `onEnd`). Clicar de novo recomeça; outra palavra
+      fica roxo pastel (`hearing`, o fim vem do `onEnd`). Clicar de novo recomeça; outra palavra
       para a anterior; o "Ouvir tudo" pausa.
     - **Menu de ações** (VUL-11, `UDropdownMenu` sem gatilho, apoiado na palavra pela
       `reference`). Abre pelo clique direito, por segurar o dedo (450 ms, cancelado se o dedo se
@@ -450,14 +455,14 @@ A unidade de estudo é a palavra NUM SENTIDO, vista num contexto, nunca a palavr
   - No front, `useAudio().playText` toca um pedaço por vez, pede o próximo enquanto o atual toca
     e entrega cada pedaço em `onPiece`. Se um pedaço falha, a voz do navegador lê dele até o fim.
   - O leitor usa `useReadAloud` (VUL-12): a cada quadro, o `currentTime` do pedaço diz a palavra
-    falada (`wordAt`), que o `ReaderProse` pinta de verde pastel (`.w.fala`, `--mk-fala`) e mantém
+    falada (`wordAt`), que o `ReaderProse` pinta de roxo pastel (`.w.fala`, `--mk-fala`) e mantém
     na tela. O botão começa, pausa e continua; pausar não termina o pedaço. Sem o tempo (voz do
     navegador), toca sem destaque.
 - **Shadowing no leitor** (VUL-13, `useShadowing`, `ReaderShadowing.vue`).
   - O servidor corta em frases (`speechSentences`, no shared: cada frase do parágrafo, inteira),
     e cada frase é **gerada sozinha**, nunca recortada do áudio do parágrafo, com as vizinhas do
     mesmo parágrafo como contexto e o tempo de cada palavra (`useAudio().playSentence`).
-  - A volta numa frase: a voz fala (a palavra falada em verde, o resto do texto apagado pela
+  - A volta numa frase: a voz fala (a palavra falada em roxo, o resto do texto apagado pela
     prop `focus` do `ReaderProse`), a pessoa repete e o app grava, depois toca a voz e a
     gravação, uma depois da outra. Aí ela escolhe: anterior, repetir, comparar de novo, próxima.
   - Dois modos: **repetir depois** (eco, o padrão) e **junto com a voz** (sombra: a gravação
