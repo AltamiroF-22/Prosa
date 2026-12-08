@@ -712,7 +712,8 @@ onBeforeUnmount(() => {
   font-size: calc(var(--corpo) * var(--escala));
   line-height: calc(var(--linha) * var(--entrelinha));
 }
-.book:lang(zh) { --corpo: clamp(1.5rem, 1.9vw, 2.1rem); --linha: 2.1; letter-spacing: .05em; max-width: calc(var(--colunas) * 24em + (var(--colunas) - 1) * var(--lombada)); }
+/* o chinês: um pouco maior que o inglês (o caractere é denso), mas não muito; a linha fica em ~32 caracteres */
+.book:lang(zh) { --corpo: clamp(1.125rem, 1.3vw, 1.5rem); --linha: 1.95; letter-spacing: .04em; max-width: calc(var(--colunas) * 32em + (var(--colunas) - 1) * var(--lombada)); }
 .book.serif { font-family: 'Literata', Georgia, 'Times New Roman', serif; }
 .book.serif:lang(zh) { font-family: 'Noto Serif SC', 'Songti SC', 'SimSun', serif; }
 

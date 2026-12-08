@@ -20,7 +20,7 @@ export interface ReaderSettings {
 
 const STORAGE_KEY = 'prosa.leitor.ajustes'
 
-export const READER_FONT_SCALE = { min: 80, max: 160, step: 10 } as const
+export const READER_FONT_SCALE = { min: 70, max: 160, step: 10 } as const
 
 export const READER_DEFAULTS: Readonly<ReaderSettings> = Object.freeze({
   fontScale: 100,

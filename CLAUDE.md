@@ -256,7 +256,7 @@ compile o shared antes.
     - **Altura.** O livro ocupa o que sobra da janela abaixo do título (`fitBook`); a página
       declara `definePageMeta({ fullHeight: true })`, e o layout tira a folga de baixo.
     - **Progresso** = a dupla mais adiante que se viu (só aumenta); reabrir volta para ela.
-    - **Ajustes ("Aa")** (`useReaderSettings`, `ReaderSettings.vue`): tamanho da letra (80 a
+    - **Ajustes ("Aa")** (`useReaderSettings`, `ReaderSettings.vue`): tamanho da letra (70 a
       160%), entrelinha, fonte (Manrope ou Literata, serifada), alinhamento e páginas por vez.
       Ficam só neste navegador (`prosa.leitor.ajustes`).
     - **Gaveta "Marcadas".** As marcas da sessão ficam numa gaveta lateral, fechada enquanto se
