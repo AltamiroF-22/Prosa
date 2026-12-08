@@ -213,6 +213,15 @@ export function useShadowing(options: { onNotice?: (message: string) => void } =
     if (mine === session) phase.value = 'escolha'
   }
 
+  /**
+   * "Mais devagar" (ou de volta ao normal): vale já, e a frase recomeça na
+   * velocidade nova, para a pessoa ouvir a diferença.
+   */
+  function toggleSlow() {
+    slow.value = !slow.value
+    if (phase.value !== 'parado' && phase.value !== 'carregando') void run(index.value)
+  }
+
   /** "Terminei": para a gravação antes do tempo. */
   function finishTake() {
     recorder.stop()
@@ -254,6 +263,7 @@ export function useShadowing(options: { onNotice?: (message: string) => void } =
     previous: () => run(index.value - 1),
     compare: () => compare(),
     finishTake,
+    toggleSlow,
     stop,
     close,
   }

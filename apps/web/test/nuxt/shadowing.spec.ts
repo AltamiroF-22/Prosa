@@ -169,6 +169,33 @@ describe('useShadowing', () => {
     scope.stop()
   })
 
+  it('"Mais devagar" vale na hora: a frase recomeça lenta, e volta ao normal do mesmo jeito', async () => {
+    const { shadowing, scope } = setup()
+    await shadowing.open(7, BODY, en)
+    await flush()
+    fake.endSound!()
+    await flush()
+    shadowing.finishTake()
+    await flush()
+    fake.endSound!()
+    await flush()
+    fake.endSound!()
+    await flush()
+    expect(shadowing.phase.value).toBe('escolha')
+
+    shadowing.toggleSlow()
+    await flush()
+    expect(shadowing.slow.value).toBe(true)
+    expect(shadowing.phase.value).toBe('ouvindo')
+    expect(fake.log.at(-1)).toBe('voz 0 lenta: I like tea.')
+
+    // no meio da voz também: recomeça na velocidade normal
+    shadowing.toggleSlow()
+    await flush()
+    expect(fake.log.at(-1)).toBe('voz 0: I like tea.')
+    scope.stop()
+  })
+
   it('sombra: a gravação começa antes da voz', async () => {
     const { shadowing, scope } = setup()
     shadowing.mode.value = 'sombra'

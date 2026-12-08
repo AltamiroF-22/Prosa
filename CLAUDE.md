@@ -431,7 +431,9 @@ A unidade de estudo é a palavra NUM SENTIDO, vista num contexto, nunca a palavr
   - Dois modos: **repetir depois** (eco, o padrão) e **junto com a voz** (sombra: a gravação
     começa antes da voz e vai até 1,5 s depois dela). No eco, a gravação para sozinha num tempo
     proporcional à frase (`takeWindowMs`: 1,5× a voz + 1,5 s, entre 3 e 30 s) ou no "Terminei".
-  - "Mais devagar" é o `slow` de sempre (o mesmo arquivo a 0,75).
+  - "Mais devagar" é o `slow` de sempre (o mesmo arquivo a 0,75) e vale na hora: a frase recomeça
+    na velocidade nova. O `useAudio` põe também o `defaultPlaybackRate`, que o carregamento do
+    arquivo usaria para voltar ao normal.
   - Começa pelo botão "Shadowing" (primeira frase) ou pelo menu da palavra ("Shadowing desta
     frase"). Clicar numa palavra só ouve na hora da escolha.
   - **Nada vai ao servidor nem é guardado**: a gravação é do `useRecorder` (o mesmo do

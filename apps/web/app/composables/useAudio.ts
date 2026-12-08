@@ -91,6 +91,16 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 /** Um play que outro play (ou o stop) passou na frente: não toca nada. */
 const OVERTAKEN: PlayResult = { via: 'none', reason: null, browser: null }
 
+/**
+ * A velocidade do arquivo. O `defaultPlaybackRate` também: o carregamento
+ * do arquivo volta o `playbackRate` para ele, e o lento se perderia.
+ */
+function setRate(audio: HTMLAudioElement, slow: boolean) {
+  const rate = slow ? AUDIO_SLOW_RATE : 1
+  audio.defaultPlaybackRate = rate
+  audio.playbackRate = rate
+}
+
 /** Um arquivo que começa a carregar já, para tocar depois. */
 function preload(src: string) {
   const audio = new Audio(src)
@@ -171,7 +181,7 @@ export function useAudio() {
   async function playFile(src: string, slow: boolean) {
     const audio = new Audio(src)
     // o navegador mantém o tom ao desacelerar (preservesPitch)
-    audio.playbackRate = slow ? AUDIO_SLOW_RATE : 1
+    setRate(audio, slow)
     player = audio
     let started = false
     audio.addEventListener('ended', () => player === audio && settle(), { once: true })
@@ -377,7 +387,7 @@ export function useAudio() {
       if ('reason' in fetched) return speakWithBrowser(rest, adapter, slow, fetched.reason, mine)
       try {
         const audio = fetched.audio
-        audio.playbackRate = slow ? AUDIO_SLOW_RATE : 1
+        setRate(audio, slow)
         player = audio
         await audio.play()
         options.onPiece?.(fetched.piece, audio)

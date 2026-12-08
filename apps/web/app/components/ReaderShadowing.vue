@@ -51,6 +51,7 @@ const STATUS = computed(() => {
       <span class="lbl">
         Shadowing<template v-if="s.count.value > 0"> · frase {{ s.index.value + 1 }} de {{ s.count.value }}</template>
         <template v-if="times > 0"> · treinada {{ times }}×</template>
+        <template v-if="s.slow.value"> · devagar</template>
       </span>
       <UButton size="xs" variant="ghost" color="neutral" @click="s.stop()">
         Sair
@@ -88,17 +89,18 @@ const STATUS = computed(() => {
       <SegmentedSwitch v-model="mode" :options="MODES" label="Quando repetir" />
       <UButton
         size="xs"
-        variant="outline"
-        :color="s.slow.value ? 'primary' : 'neutral'"
+        :variant="s.slow.value ? 'solid' : 'outline'"
+        :icon="s.slow.value ? 'i-lucide-check' : undefined"
         :aria-pressed="s.slow.value"
-        @click="s.slow.value = !s.slow.value"
+        :disabled="phase === 'carregando'"
+        @click="s.toggleSlow()"
       >
         Mais devagar
       </UButton>
     </div>
     <p class="note">
       A gravação fica só nesta aba.<template v-if="mode === 'sombra'"> Junto com a voz, use fone de ouvido.</template>
-      O modo e a velocidade valem da próxima vez que a frase tocar.
+      O modo vale da próxima vez que a frase tocar; a velocidade, na hora.
     </p>
   </div>
 </template>
