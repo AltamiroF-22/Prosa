@@ -35,6 +35,10 @@ import type { AnalyzedToken, TextMark, TranslationScope } from '@prosa/shared'
  * um sublinhado leve e neutro. Trechos marcados ganham a faixa de
  * "marcada"; marca esperando a análise do sentido pulsa de leve.
  *
+ * No shadowing (VUL-13), a frase em treino (`focus`) fica em destaque e o
+ * resto do texto se apaga; o menu ganha "Shadowing desta frase", para
+ * começar (ou pular) de qualquer frase.
+ *
  * Durante o "Ouvir tudo", a palavra falada (`spoken`) ganha um fundo verde
  * pastel, e o texto rola para ela não sair da tela. Numa palavra marcada,
  * o verde cobre a cor da marca só enquanto ela é falada; o sublinhado da
@@ -46,6 +50,8 @@ const props = defineProps<{
   locale: string
   spoken?: { start: number; end: number } | null
   hearing?: { start: number; end: number } | null
+  /** A frase do shadowing: o resto do texto se apaga. */
+  focus?: { start: number; end: number } | null
 }>()
 
 const emit = defineEmits<{
@@ -53,6 +59,7 @@ const emit = defineEmits<{
   mark: [range: { start: number; end: number }]
   open: [markId: number]
   translate: [request: { start: number; end: number; scope: TranslationScope; phrase: boolean }]
+  shadow: [range: { start: number; end: number }]
 }>()
 
 const STUDIED_TITLE = 'Você já estudou um sentido desta palavra'
@@ -98,6 +105,11 @@ function classes(token: AnalyzedToken, index: number) {
   }
 }
 
+/** Fora da frase do shadowing: apagado. */
+function outside(token: AnalyzedToken) {
+  return !!props.focus && !overlaps(token, props.focus)
+}
+
 function selecting(index: number) {
   return selection.active && index >= low.value && index <= high.value
 }
@@ -116,11 +128,12 @@ const root = ref<HTMLElement | null>(null)
 /** Margem, em px, do topo e do pé da tela: a palavra passou dela, o texto rola. */
 const SCROLL_MARGIN = 96
 
+/** A palavra falada, ou o começo da frase do shadowing, fica na tela. */
 watch(
-  () => props.spoken,
-  (spoken) => {
-    if (!spoken) return
-    const element = root.value?.querySelector<HTMLElement>('.w.fala')
+  () => [props.spoken, props.focus] as const,
+  ([spoken, focus], previous) => {
+    const selector = spoken ? '.w.fala' : focus && focus !== previous?.[1] ? '.w:not(.fora)' : null
+    const element = selector ? root.value?.querySelector<HTMLElement>(selector) : null
     if (!element) return
     const rect = element.getBoundingClientRect()
     if (rect.top >= SCROLL_MARGIN && rect.bottom <= window.innerHeight - SCROLL_MARGIN) return
@@ -207,7 +220,15 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
     label: 'Traduzir a frase',
     onSelect: () => emit('translate', { ...range, scope: 'frase', phrase }),
   }
-  return [[{ type: 'label', label: excerpt(target) }], [action, translateTerm, translateSentence]]
+  const shadow: DropdownMenuItem = {
+    label: 'Shadowing desta frase',
+    onSelect: () => emit('shadow', range),
+  }
+  return [
+    [{ type: 'label', label: excerpt(target) }],
+    [action, translateTerm, translateSentence],
+    [shadow],
+  ]
 })
 
 /**
@@ -385,7 +406,7 @@ onBeforeUnmount(() => {
     <!-- Um span por token, cada um numa linha só: com white-space: pre-wrap,
          qualquer espaço a mais no template apareceria no meio do texto. -->
     <div ref="root" class="prose" :lang="locale" role="group" aria-label="Texto. Setas andam pelas palavras, Enter ouve, a tecla de menu abre as ações.">
-      <span v-for="(token, index) in tokens" :key="token.start" :class="token.isWord ? ['w', classes(token, index)] : undefined" :data-i="token.isWord ? index : undefined" :tabindex="token.isWord ? (index === tabStop ? 0 : -1) : undefined" :title="token.state === 'estudada' ? STUDIED_TITLE : undefined" @pointerdown="token.isWord && start($event, index)" @contextmenu="token.isWord && onContextMenu($event, index)" @keydown="token.isWord && onKey($event, index)">{{ token.text }}</span>
+      <span v-for="(token, index) in tokens" :key="token.start" :class="token.isWord ? ['w', classes(token, index), { fora: outside(token) }] : { fora: outside(token) }" :data-i="token.isWord ? index : undefined" :tabindex="token.isWord ? (index === tabStop ? 0 : -1) : undefined" :title="token.state === 'estudada' ? STUDIED_TITLE : undefined" @pointerdown="token.isWord && start($event, index)" @contextmenu="token.isWord && onContextMenu($event, index)" @keydown="token.isWord && onKey($event, index)">{{ token.text }}</span>
     </div>
 
     <UDropdownMenu
@@ -439,6 +460,10 @@ onBeforeUnmount(() => {
 @keyframes pend { 50% { opacity: .55; } }
 @media (prefers-reduced-motion: reduce) { .w.pend { animation: none; opacity: .7; } }
 .w.sel { color: inherit; }
+
+/* shadowing: só a frase em treino fica no tom normal */
+.fora { opacity: .35; transition: opacity .2s; }
+@media (prefers-reduced-motion: reduce) { .fora { transition: none; } }
 
 /* a palavra falada no "Ouvir tudo", ou a que toca depois de um clique: verde pastel, que só cobre a cor da marca enquanto é falada */
 .w.fala {

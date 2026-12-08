@@ -349,7 +349,7 @@ describe('Fontes → Leitor → fila', () => {
     // 3b. O clique direito abre o menu de ações; "Marcar para estudar" marca
     await trust.trigger('contextmenu')
     await flushPromises()
-    expect(menuActions()).toEqual(['Marcar para estudar', 'Traduzir a palavra', 'Traduzir a frase'])
+    expect(menuActions()).toEqual(['Marcar para estudar', 'Traduzir a palavra', 'Traduzir a frase', 'Shadowing desta frase'])
     expect(fake.state.marks).toEqual([])
     await choose('Marcar para estudar')
 
@@ -404,7 +404,7 @@ describe('Fontes → Leitor → fila', () => {
     expect(fake.state.marks).toHaveLength(1)
     await marked.trigger('contextmenu')
     await flushPromises()
-    expect(menuActions()).toEqual(['Abrir o painel', 'Traduzir a palavra', 'Traduzir a frase'])
+    expect(menuActions()).toEqual(['Abrir o painel', 'Traduzir a palavra', 'Traduzir a frase', 'Shadowing desta frase'])
     await choose('Abrir o painel')
     expect(fake.state.marks).toHaveLength(1)
 
@@ -508,7 +508,7 @@ describe('Menu de ações do leitor', () => {
     await word('talk').trigger('keydown', { key: 'ContextMenu' })
     await flushPromises()
     expect(menuLabel()).toBe('talk')
-    expect(menuActions()).toEqual(['Marcar para estudar', 'Traduzir a palavra', 'Traduzir a frase'])
+    expect(menuActions()).toEqual(['Marcar para estudar', 'Traduzir a palavra', 'Traduzir a frase', 'Shadowing desta frase'])
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await flushPromises()
 
@@ -537,7 +537,7 @@ describe('Menu de ações do leitor', () => {
     document.dispatchEvent(new Event('pointerup'))
     await flushPromises()
     expect(menuLabel()).toBe('Trust')
-    expect(menuActions()).toEqual(['Marcar para estudar', 'Traduzir a palavra', 'Traduzir a frase'])
+    expect(menuActions()).toEqual(['Marcar para estudar', 'Traduzir a palavra', 'Traduzir a frase', 'Shadowing desta frase'])
     expect(fake.state.clips).toEqual([])
 
     await choose('Marcar para estudar')
@@ -623,7 +623,7 @@ describe('Menu de ações do leitor', () => {
     document.dispatchEvent(new Event('pointerup'))
     await flushPromises()
 
-    expect(menuActions()).toEqual(['Marcar para estudar', 'Traduzir o trecho', 'Traduzir a frase'])
+    expect(menuActions()).toEqual(['Marcar para estudar', 'Traduzir o trecho', 'Traduzir a frase', 'Shadowing desta frase'])
     await choose('Traduzir o trecho')
     expect(leitor.find('.translation .lbl').text()).toBe('Tradução do trecho')
     expect(leitor.find('.translation .term').text()).toBe('talk a lot→pt(talk a lot)')

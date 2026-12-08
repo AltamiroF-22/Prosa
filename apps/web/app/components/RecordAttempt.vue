@@ -11,52 +11,26 @@ const props = defineProps<{
   adapter: LanguageAdapter
 }>()
 
-/** Gravação mais longa que isso para sozinha. */
-const MAX_MS = 12_000
-
 const audio = useAudio()
+const recorder = useRecorder()
 const toast = useToast()
-const recording = ref(false)
-const url = ref<string | null>(null)
-let recorder: MediaRecorder | null = null
-let timer: ReturnType<typeof setTimeout> | null = null
+const recording = recorder.recording
+const url = recorder.url
 
 async function toggle() {
-  if (recorder) {
+  if (recording.value) {
     recorder.stop()
     return
   }
-  let stream: MediaStream
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-  } catch {
-    toast.add({ title: 'Microfone indisponível. Confira a permissão do navegador.', color: 'error' })
-    return
-  }
   audio.stop()
-  const chunks: Blob[] = []
-  const current = new MediaRecorder(stream)
-  recorder = current
-  recording.value = true
-  current.ondataavailable = (event) => chunks.push(event.data)
-  current.onstop = () => {
-    for (const track of stream.getTracks()) track.stop()
-    if (timer) clearTimeout(timer)
-    recorder = null
-    recording.value = false
-    if (url.value) URL.revokeObjectURL(url.value)
-    url.value = URL.createObjectURL(new Blob(chunks, { type: current.mimeType }))
+  const take = await recorder.start()
+  if (!take) {
+    toast.add({ title: 'Microfone indisponível. Confira a permissão do navegador.', color: 'error' })
   }
-  current.start()
-  timer = setTimeout(() => {
-    if (recorder === current) current.stop()
-  }, MAX_MS)
 }
 
 function playMine() {
-  if (!url.value) return
-  audio.stop()
-  void new Audio(url.value).play()
+  if (url.value) void audio.playLocal(url.value)
 }
 
 async function playReference() {
@@ -64,11 +38,6 @@ async function playReference() {
   const message = audio.notice(props.adapter, result)
   if (message) toast.add({ title: message, color: 'neutral' })
 }
-
-onBeforeUnmount(() => {
-  if (recorder) recorder.stop()
-  if (url.value) URL.revokeObjectURL(url.value)
-})
 </script>
 
 <template>

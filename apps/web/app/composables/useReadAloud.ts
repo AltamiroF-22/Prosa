@@ -33,20 +33,14 @@ export function wordAt(words: readonly SpokenWord[], t: number): SpokenWord | nu
 }
 
 /**
- * O "Ouvir tudo" com a palavra falada (`spoken`): a cada quadro, o tempo
- * do áudio do pedaço que toca diz a palavra. Sem o tempo das palavras (a
- * voz do navegador), toca sem destaque.
+ * A palavra falada (`spoken`) de um áudio que toca: a cada quadro, o tempo
+ * do arquivo diz a palavra. Usado pelo "Ouvir tudo" e pelo shadowing.
  */
-export function useReadAloud() {
-  const audio = useAudio()
-  const status = ref<ReadAloudStatus>('parado')
+export function useSpokenWord() {
   const spoken = ref<SpokenRange | null>(null)
-
   /** O pedaço que está tocando e o arquivo dele. */
   let current: { piece: TextAudioPieceView; player: HTMLAudioElement } | null = null
   let frame = 0
-  /** Muda a cada start()/stop(): o fim de uma leitura antiga não mexe na nova. */
-  let session = 0
 
   function show(word: SpokenWord | null) {
     const now = spoken.value
@@ -56,29 +50,56 @@ export function useReadAloud() {
 
   function tick() {
     frame = 0
-    if (status.value === 'parado') return
-    const player = current?.player
-    show(current && player && !player.ended ? wordAt(current.piece.words, player.currentTime) : null)
+    if (!current) return
+    const { piece, player } = current
+    show(player.ended ? null : wordAt(piece.words, player.currentTime))
     frame = requestAnimationFrame(tick)
   }
 
-  function reset() {
+  /** Passa a seguir este arquivo (o pedaço que começou a tocar). */
+  function follow(piece: TextAudioPieceView, player: HTMLAudioElement) {
+    current = { piece, player }
+    if (!frame) frame = requestAnimationFrame(tick)
+  }
+
+  /** Para de seguir e tira o destaque. */
+  function clear() {
     if (frame) cancelAnimationFrame(frame)
     frame = 0
     current = null
-    status.value = 'parado'
     spoken.value = null
+  }
+
+  onScopeDispose(clear)
+
+  return { spoken: readonly(spoken), follow, clear }
+}
+
+/**
+ * O "Ouvir tudo" com a palavra falada (`spoken`): a cada quadro, o tempo
+ * do áudio do pedaço que toca diz a palavra. Sem o tempo das palavras (a
+ * voz do navegador), toca sem destaque.
+ */
+export function useReadAloud() {
+  const audio = useAudio()
+  const words = useSpokenWord()
+  const status = ref<ReadAloudStatus>('parado')
+  /** Muda a cada start()/stop(): o fim de uma leitura antiga não mexe na nova. */
+  let session = 0
+
+  function reset() {
+    words.clear()
+    status.value = 'parado'
   }
 
   async function start(textId: number, body: string, adapter: LanguageAdapter): Promise<PlayResult> {
     stop()
     const mine = ++session
     status.value = 'tocando'
-    frame = requestAnimationFrame(tick)
 
     const result = await audio.playText(textId, body, adapter, {
       onPiece: (piece, player) => {
-        if (mine === session) current = { piece, player }
+        if (mine === session) words.follow(piece, player)
       },
     })
     if (mine === session) reset()
@@ -105,7 +126,7 @@ export function useReadAloud() {
 
   return {
     status: readonly(status),
-    spoken: readonly(spoken),
+    spoken: words.spoken,
     start,
     pause,
     resume,

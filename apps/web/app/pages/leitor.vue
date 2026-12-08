@@ -20,6 +20,9 @@ const preferences = usePreferencesStore()
 const reading = useReadingApi()
 const readAloud = useReadAloud()
 const toast = useToast()
+const shadowing = useShadowing({
+  onNotice: (message) => toast.add({ title: message, color: 'neutral' }),
+})
 
 const LAST_TEXT_KEY = 'prosa.leitor.ultimo'
 /** Por quanto tempo o "Desfazer" fica na tela depois de marcar. */
@@ -244,6 +247,7 @@ async function listenAll() {
   if (readAloud.status.value === 'pausado') return readAloud.resume()
   if (!view.value) return
   wordAudio.stop()
+  shadowing.stop()
   // parágrafo a parágrafo, como o servidor corta, com a palavra falada destacada
   const { id, body } = view.value.text
   const result = await readAloud.start(id, body, adapter.value)
@@ -265,6 +269,8 @@ const hearing = shallowRef<{ start: number; end: number } | null>(null)
  * tudo" pausa, e continua de onde estava.
  */
 async function onListen(word: { start: number; end: number; text: string }) {
+  // no meio de um passo do shadowing, a palavra esperaria a vez
+  if (shadowing.active.value && shadowing.phase.value !== 'escolha') return
   if (readAloud.status.value === 'tocando') readAloud.pause()
   const range = { start: word.start, end: word.end }
   hearing.value = range
@@ -275,6 +281,22 @@ async function onListen(word: { start: number; end: number; text: string }) {
   })
   const message = wordAudio.notice(adapter.value, result)
   if (message) toast.add({ title: message, color: 'neutral' })
+}
+
+/* ---------- shadowing: frase por frase, sem sair do leitor ---------- */
+/** Começa (ou pula para) a frase em `at`, ou a primeira. */
+async function startShadowing(at?: number) {
+  if (!view.value) return
+  readAloud.stop()
+  wordAudio.stop()
+  hearing.value = null
+  const { id, body } = view.value.text
+  const message = await shadowing.open(id, body, adapter.value, at)
+  if (message) toast.add({ title: message, color: 'error' })
+}
+
+function onShadow(range: { start: number; end: number }) {
+  void startShadowing(range.start)
 }
 
 /* ---------- progresso de leitura ---------- */
@@ -311,6 +333,7 @@ watch(view, (current, previous) => {
   if (current?.text.id !== previous?.text.id) {
     readAloud.stop()
     wordAudio.stop()
+    shadowing.close()
     closeTranslation()
   }
   if (current && current.text.id !== previous?.text.id) {
@@ -379,7 +402,8 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
 
     <div v-else-if="view" class="reader">
       <div ref="doc" class="reader-doc">
-        <div class="tools">
+        <ReaderShadowing v-if="shadowing.active.value" :shadowing="shadowing" />
+        <div v-else class="tools">
           <UButton size="sm" variant="outline" @click="listenAll">
             {{ LISTEN_LABELS[readAloud.status.value] }}
           </UButton>
@@ -392,22 +416,27 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
             Parar
           </UButton>
           <span v-else class="lbl">ouça uma vez antes de ler</span>
+          <UButton size="sm" variant="outline" class="ms-auto" @click="startShadowing()">
+            Shadowing
+          </UButton>
         </div>
 
         <ReaderProse
           :tokens="view.tokens"
           :marks="view.marks"
           :locale="adapter.locale"
-          :spoken="readAloud.spoken.value"
+          :spoken="shadowing.active.value ? shadowing.spoken.value : readAloud.spoken.value"
           :hearing="hearing"
+          :focus="shadowing.sentence.value"
           @listen="onListen"
           @mark="onMark"
           @open="onOpen"
           @translate="onTranslate"
+          @shadow="onShadow"
         />
 
         <div class="reader-hint">
-          Clique = ouve a palavra · clique direito, segurar o dedo ou tecla de menu = ações da palavra · arraste = seleciona o trecho · Esc fecha
+          Clique = ouve a palavra · clique direito, segurar o dedo ou tecla de menu = ações da palavra (inclusive o shadowing a partir dela) · arraste = seleciona o trecho · Esc fecha
           <div class="legend">
             <span><i style="background: var(--mk-user)" />marcada por você</span>
             <span><i style="background: var(--mk-alvo)" />alvo do treino</span>

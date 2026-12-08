@@ -286,6 +286,56 @@ export function useAudio() {
   }
 
   /**
+   * Uma frase do texto do leitor (o shadowing): gerada inteira e sozinha no
+   * servidor, nunca recortada do áudio do parágrafo, com o tempo de cada
+   * palavra (`onPiece`). Sem o áudio gerado, a voz do navegador lê `text`.
+   */
+  async function playSentence(
+    textId: number,
+    index: number,
+    text: string,
+    adapter: LanguageAdapter,
+    options: PlayTextOptions = {}
+  ): Promise<PlayResult> {
+    const mine = begin(options)
+    const slow = options.slow ?? false
+    let piece: TextAudioPieceView
+    try {
+      piece = await audioApi.textSentence(textId, index)
+    } catch (error) {
+      if (run !== mine) return OVERTAKEN
+      return speakWithBrowser(text, adapter, slow, reasonOf(error), mine)
+    }
+    if (run !== mine) return OVERTAKEN
+    try {
+      const audio = await playFile(piece.url, slow)
+      options.onPiece?.(piece, audio)
+      return { via: 'generated', reason: null, browser: null }
+    } catch {
+      if (run !== mine) return OVERTAKEN
+      player = null
+      return speakWithBrowser(text, adapter, slow, 'rede', mine)
+    }
+  }
+
+  /**
+   * Um arquivo local, como a gravação da própria pessoa (um blob da aba).
+   * Também passa pelo "um som por vez".
+   */
+  async function playLocal(src: string, options: PlayOptions = {}): Promise<PlayResult> {
+    const mine = begin(options)
+    try {
+      await playFile(src, options.slow ?? false)
+      return { via: 'recording', reason: null, browser: null }
+    } catch {
+      if (run !== mine) return OVERTAKEN
+      player = null
+      settle()
+      return { via: 'none', reason: null, browser: null }
+    }
+  }
+
+  /**
    * Um texto do leitor (o "Ouvir tudo"): um pedaço (parágrafo) por vez,
    * como o servidor cortou, cada um com o próprio cache e o tempo de cada
    * palavra (`onPiece`). O próximo pedaço é pedido enquanto o atual toca,
@@ -361,7 +411,7 @@ export function useAudio() {
     return null
   }
 
-  return { play, playWord, playText, stop, pause, resume, notice }
+  return { play, playWord, playSentence, playLocal, playText, stop, pause, resume, notice }
 }
 
 /** Só para testes: esquece os avisos já dados. */

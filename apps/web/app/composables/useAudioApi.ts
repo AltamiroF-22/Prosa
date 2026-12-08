@@ -46,6 +46,23 @@ export function useAudioApi() {
       return response.data
     },
 
+    /** As frases do texto para o shadowing, sem gerar nada. */
+    async textSentences(textId: number) {
+      const response = await api<{ data: TextAudioPiecesView }>(`/texts/${textId}/audio/sentences`)
+      return response.data
+    },
+
+    /**
+     * O áudio de uma frase do texto (gerada inteira, sozinha) e o tempo de
+     * cada palavra. Erros como `textPiece`.
+     */
+    async textSentence(textId: number, index: number) {
+      const response = await api<{ data: TextAudioPieceView }>(
+        `/texts/${textId}/audio/sentences/${index}`
+      )
+      return response.data
+    },
+
     async settings() {
       const response = await api<{ data: AudioSettingsView }>('/audio/settings')
       return response.data
