@@ -242,9 +242,18 @@ compile o shared antes.
       recortada do áudio da frase), na voz de Configurações e pelo cache. Enquanto toca, ela
       fica verde pastel (`hearing`, o fim vem do `onEnd`). Clicar de novo recomeça; outra palavra
       para a anterior; o "Ouvir tudo" pausa.
-    - **Arrastar** sobre várias palavras marca o trecho.
-    - **Clique direito**, provisório até o menu de ações (VUL-11): marca a palavra, ou abre o
-      painel de uma palavra já marcada.
+    - **Menu de ações** (VUL-11, `UDropdownMenu` sem gatilho, apoiado na palavra pela
+      `reference`). Abre pelo clique direito, por segurar o dedo (450 ms, cancelado se o dedo se
+      mexe), pela tecla de menu ou Shift+F10 na palavra com foco e ao soltar um **arrastar**
+      sobre várias palavras (arrastar seleciona o trecho, não marca direto). Fica embaixo ou em
+      cima da palavra, nunca por cima. Mostra só o que cabe: "Abrir o painel" numa palavra
+      marcada, "Marcar para estudar" no resto. Esc ou clicar fora fecha sem fazer nada. As
+      outras ações entram pelas sub-issues da VUL-11.
+      - A `reference` precisa existir desde a montagem (mesmo sem menu aberto): o Reka só repassa
+        ao posicionamento as props que o conteúdo já tinha ao montar, e sem ela o menu fica fora
+        da tela.
+    - **Teclado:** o texto é uma parada só do Tab (roving tabindex); as setas andam pelas
+      palavras, Enter ouve. Fechar o menu aberto pelo teclado devolve o foco à palavra.
   - `components/MarkPanelItem.vue`: o painel da marca (sentido, "não é esse", sugestão, ajuda,
     ouvir, desmarcar). Depois de marcar, um aviso com "Desfazer" fica 6 segundos.
   - `pages/baralhos.vue`: um baralho por texto, cada card com o sentido e as frases.
@@ -531,6 +540,9 @@ Mais cuidados nos testes:
 - O teste de tela do front (`apps/web/test/nuxt/reading_flow.spec.ts`) troca o `useReadingApi`
   por uma API em memória com `mockNuxtImport`. O mesmo fluxo com a API e o banco de verdade
   está em `apps/api/tests/functional/reading_api.spec.ts`.
+- Os menus do Nuxt UI (Reka) saem num portal: procure em `document` (`[role="menuitem"]`), não
+  no wrapper. O Reka escuta o Esc no `window`: o `KeyboardEvent` do teste precisa de
+  `bubbles: true`. Desmonte a página no fim do teste, ou o menu aberto passa para o seguinte.
 - Em comandos encadeados com `|` antes de um commit, use `set -o pipefail`. Senão um lint que
   falha passa despercebido.
 - `created_at` de tabela com limite por dia ou por mês vem do `Clock`, nunca do `autoCreate`. Senão
