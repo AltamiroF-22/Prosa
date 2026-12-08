@@ -27,6 +27,11 @@ export interface PlayResult {
 export interface PlayOptions {
   /** Velocidade lenta (ditado): o mesmo arquivo, tocado mais devagar. */
   slow?: boolean
+  /**
+   * Quando o som acaba: no fim, num erro, no stop() (inclusive o de outro
+   * play) ou quando nada tocou. Chamado uma vez.
+   */
+  onEnd?: () => void
 }
 
 export interface PlayTextOptions extends PlayOptions {
@@ -83,6 +88,9 @@ function loadVoices(): Promise<SpeechSynthesisVoice[]> {
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
+/** Um play que outro play (ou o stop) passou na frente: não toca nada. */
+const OVERTAKEN: PlayResult = { via: 'none', reason: null, browser: null }
+
 /** Um arquivo que começa a carregar já, para tocar depois. */
 function preload(src: string) {
   const audio = new Audio(src)
@@ -105,13 +113,30 @@ export function useAudio() {
   let run = 0
   /** Solta quem espera o arquivo atual acabar (stop). */
   let interrupt: (() => void) | null = null
+  /** O `onEnd` do play em andamento. */
+  let ending: (() => void) | null = null
+
+  /** O som do play em andamento acabou (ou nem tocou): avisa quem pediu, uma vez. */
+  function settle() {
+    const done = ending
+    ending = null
+    done?.()
+  }
 
   function stop() {
     run++
     player?.pause()
     player = null
     interrupt?.()
+    settle()
     if (speechSupported()) window.speechSynthesis.cancel()
+  }
+
+  /** Começa um play: para o anterior e guarda o `onEnd` deste. Devolve a vez dele. */
+  function begin(options: PlayOptions) {
+    stop()
+    ending = options.onEnd ?? null
+    return run
   }
 
   /**
@@ -148,7 +173,12 @@ export function useAudio() {
     // o navegador mantém o tom ao desacelerar (preservesPitch)
     audio.playbackRate = slow ? AUDIO_SLOW_RATE : 1
     player = audio
+    let started = false
+    audio.addEventListener('ended', () => player === audio && settle(), { once: true })
+    // o erro de um arquivo que nem começou é de quem chamou (que tenta o próximo)
+    audio.addEventListener('error', () => started && player === audio && settle(), { once: true })
     await audio.play()
+    started = true
     return audio
   }
 
@@ -168,43 +198,69 @@ export function useAudio() {
     text: string,
     adapter: LanguageAdapter,
     slow: boolean,
-    reason: AudioFallbackReason | null
+    reason: AudioFallbackReason | null,
+    mine: number
   ): Promise<PlayResult> {
-    if (!speechSupported()) return { via: 'none', reason, browser: 'unsupported' }
+    const silent = (browser: PlayResult['browser']): PlayResult => {
+      settle()
+      return { via: 'none', reason, browser }
+    }
+    if (!speechSupported()) return silent('unsupported')
     const voice = pickVoice(await loadVoices(), adapter)
+    if (run !== mine) return OVERTAKEN
     // sem voz do idioma, o navegador ficaria mudo (ou leria com sotaque errado)
-    if (!voice) return { via: 'none', reason, browser: 'no-voice' }
+    if (!voice) return silent('no-voice')
 
     window.speechSynthesis.cancel()
     // o Chrome ignora um speak() chamado logo depois do cancel()
     await wait(60)
+    if (run !== mine) return OVERTAKEN
     const utterance = new SpeechSynthesisUtterance(text)
     utterance.voice = voice
     utterance.lang = voice.lang
     utterance.rate = adapter.speechRate * (slow ? AUDIO_SLOW_RATE : 1)
+    const done = () => run === mine && settle()
+    utterance.onend = done
+    utterance.onerror = done
     window.speechSynthesis.speak(utterance)
     return { via: 'voice', reason, browser: null }
   }
 
-  /** Uma frase ou trecho curto: o áudio gerado, ou a voz do navegador. */
-  async function play(
+  /** O áudio gerado no servidor ou, sem ele, a voz do navegador. */
+  async function generated(
     text: string,
     adapter: LanguageAdapter,
-    options: PlayOptions = {}
+    slow: boolean,
+    mine: number
   ): Promise<PlayResult> {
-    stop()
-    const slow = options.slow ?? false
     const server = await serverUrl(text, adapter)
+    // outro play começou enquanto este esperava o servidor: ele não toca
+    if (run !== mine) return OVERTAKEN
     if ('url' in server) {
       try {
         await playFile(server.url, slow)
         return { via: 'generated', reason: null, browser: null }
       } catch {
+        if (run !== mine) return OVERTAKEN
         player = null
-        return speakWithBrowser(text, adapter, slow, 'rede')
+        return speakWithBrowser(text, adapter, slow, 'rede', mine)
       }
     }
-    return speakWithBrowser(text, adapter, slow, server.reason)
+    return speakWithBrowser(text, adapter, slow, server.reason, mine)
+  }
+
+  /**
+   * Uma frase ou trecho curto: o áudio gerado, ou a voz do navegador.
+   * Um play novo para o anterior, mesmo que ele ainda esteja esperando o
+   * servidor.
+   */
+  async function play(
+    text: string,
+    adapter: LanguageAdapter,
+    options: PlayOptions = {}
+  ): Promise<PlayResult> {
+    const mine = begin(options)
+    return generated(text, adapter, options.slow ?? false, mine)
   }
 
   /** Uma palavra solta: antes de tudo, a gravação humana, se o idioma tem. */
@@ -213,18 +269,20 @@ export function useAudio() {
     adapter: LanguageAdapter,
     options: PlayOptions = {}
   ): Promise<PlayResult> {
-    stop()
+    const mine = begin(options)
+    const slow = options.slow ?? false
     const path = adapter.wordAudioPath(term)
     if (path && typeof Audio !== 'undefined') {
       try {
-        await playFile(`/audio/${path.split('/').map(encodeURIComponent).join('/')}`, options.slow ?? false)
+        await playFile(`/audio/${path.split('/').map(encodeURIComponent).join('/')}`, slow)
         return { via: 'recording', reason: null, browser: null }
       } catch {
+        if (run !== mine) return OVERTAKEN
         // sem gravação para essa palavra: segue a ordem
         player = null
       }
     }
-    return play(term, adapter, options)
+    return generated(term, adapter, slow, mine)
   }
 
   /**
@@ -248,8 +306,8 @@ export function useAudio() {
     try {
       pieces = (await audioApi.textPieces(textId)).pieces
     } catch (error) {
-      if (run !== mine) return { via: 'none', reason: null, browser: null }
-      return speakWithBrowser(body, adapter, slow, reasonOf(error))
+      if (run !== mine) return OVERTAKEN
+      return speakWithBrowser(body, adapter, slow, reasonOf(error), mine)
     }
 
     // o arquivo já começa a carregar antes da vez dele
@@ -266,7 +324,7 @@ export function useAudio() {
       next = index + 1 < pieces.length ? fetchPiece(index + 1) : null
 
       const rest = body.slice(piece.start)
-      if ('reason' in fetched) return speakWithBrowser(rest, adapter, slow, fetched.reason)
+      if ('reason' in fetched) return speakWithBrowser(rest, adapter, slow, fetched.reason, mine)
       try {
         const audio = fetched.audio
         audio.playbackRate = slow ? AUDIO_SLOW_RATE : 1
@@ -276,8 +334,9 @@ export function useAudio() {
         if (run !== mine) break
         await finished(audio)
       } catch {
+        if (run !== mine) return OVERTAKEN
         player = null
-        return speakWithBrowser(rest, adapter, slow, 'rede')
+        return speakWithBrowser(rest, adapter, slow, 'rede', mine)
       }
     }
     return { via: pieces.length > 0 ? 'generated' : 'none', reason: null, browser: null }

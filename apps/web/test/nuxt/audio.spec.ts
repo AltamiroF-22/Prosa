@@ -21,6 +21,8 @@ const fake = vi.hoisted(() => ({
   pieceRequests: [] as string[],
   /** Um código: o pedido daquele pedaço (ou da lista, com -1) falha. */
   failPiece: null as null | ((index: number) => string | null),
+  /** Quantos ms o servidor demora para devolver o link daquele texto. */
+  delay: null as null | ((text: string) => number),
 }))
 
 /** O erro da API como o ofetch entrega: sem status é "rede". */
@@ -35,6 +37,8 @@ function apiError(code: string) {
 mockNuxtImport('useAudioApi', () => () => ({
   async clip(text: string, language: string) {
     fake.requests.push({ text, language })
+    const ms = fake.delay?.(text) ?? 0
+    if (ms > 0) await new Promise((resolve) => setTimeout(resolve, ms))
     const code = typeof fake.failWith === 'function' ? fake.failWith(text) : fake.failWith
     if (code === 'rede') throw new FetchError('sem resposta')
     if (code) {
@@ -133,6 +137,7 @@ describe('useAudio: a ordem do áudio', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     fake.requests.length = 0
     fake.failWith = null
+    fake.delay = null
     resetAudioNotices()
   })
   afterEach(() => {
@@ -257,6 +262,64 @@ describe('useAudio: a ordem do áudio', () => {
     fake.failWith = 'provedor_fora'
     await audio.play('Slowly.', en, { slow: true })
     expect(spoken[0]?.rate).toBeCloseTo(en.speechRate * AUDIO_SLOW_RATE)
+  })
+
+  describe('o fim do som (onEnd) e um play novo', () => {
+    it('avisa quando o arquivo acaba, e só uma vez', async () => {
+      installSpeech([])
+      installAudio({ recordings: false })
+      const onEnd = vi.fn()
+      const audio = useAudio()
+
+      await audio.playWord('trust', en, { onEnd })
+      expect(onEnd).not.toHaveBeenCalled()
+
+      await vi.advanceTimersByTimeAsync(10)
+      audio.stop()
+      expect(onEnd).toHaveBeenCalledTimes(1)
+    })
+
+    it('um play novo para o anterior, mesmo o que ainda esperava o servidor', async () => {
+      installSpeech([])
+      const played = installAudio({ recordings: false })
+      fake.delay = (text) => (text === 'first' ? 50 : 0)
+      const firstEnd = vi.fn()
+      const audio = useAudio()
+
+      const first = audio.playWord('first', en, { onEnd: firstEnd })
+      const second = audio.playWord('second', en)
+      // o anterior acaba na hora em que o novo começa
+      expect(firstEnd).toHaveBeenCalledTimes(1)
+
+      expect(await second).toEqual({ via: 'generated', reason: null, browser: null })
+      // o link do primeiro chega depois, e ele não toca
+      expect(await first).toEqual({ via: 'none', reason: null, browser: null })
+      expect(played.map((item) => item.src)).toEqual([fileOf('second')])
+      expect(firstEnd).toHaveBeenCalledTimes(1)
+    })
+
+    it('clicar de novo na mesma palavra recomeça', async () => {
+      installSpeech([])
+      const played = installAudio({ recordings: false })
+      const audio = useAudio()
+
+      await audio.playWord('trust', en)
+      await audio.playWord('trust', en)
+
+      expect(played.map((item) => item.src)).toEqual([fileOf('trust'), fileOf('trust')])
+    })
+
+    it('sem som nenhum: avisa o fim na hora', async () => {
+      installSpeech([])
+      installAudio({ recordings: false })
+      fake.failWith = 'provedor_fora'
+      const onEnd = vi.fn()
+
+      const result = await useAudio().play('hello', en, { onEnd })
+
+      expect(result.browser).toBe('no-voice')
+      expect(onEnd).toHaveBeenCalledTimes(1)
+    })
   })
 
   describe('Ouvir tudo (playText)', () => {
