@@ -226,8 +226,8 @@ compile o shared antes.
 - **Progresso.** `PATCH /texts/:id/progress` registra até onde a pessoa leu, e o valor só aumenta.
 - **Endpoints** (todos com login, filtrados pelo usuário):
   - `GET /sources?language=` e `POST /sources`;
-  - `GET /texts/:id`, `POST /texts/:id/marks`, `PATCH /texts/:id/progress` e
-    `POST /texts/:id/translation`;
+  - `GET /texts/:id`, `POST /texts/:id/marks`, `PATCH /texts/:id/progress`,
+    `POST /texts/:id/word-translation` e `POST /texts/:id/translation`;
   - `POST /cards/:id/reveal`.
 
   Os formatos de resposta (`SourceSummary`, `TextView`, `MarkView`, `RevealResult`) ficam em
@@ -248,17 +248,23 @@ compile o shared antes.
       mexe), pela tecla de menu ou Shift+F10 na palavra com foco e ao soltar um **arrastar**
       sobre várias palavras (arrastar seleciona o trecho, não marca direto). Fica embaixo ou em
       cima da palavra, nunca por cima. Mostra só o que cabe: "Abrir o painel" numa palavra
-      marcada, "Marcar para estudar" no resto, e "Traduzir a frase" sempre. Esc ou clicar fora
-      fecha sem fazer nada. As outras ações entram pelas sub-issues da VUL-11.
-      - **Traduzir a frase** (VUL-22): a frase em que a palavra ou o trecho aparece
-        (`sentenceAround`, no servidor), em português, num cartão no topo do painel. Só sob
-        pedido. Vem de `POST /texts/:id/translation` (`charStart`, `charEnd`,
-        `SentenceTranslationService`): a IA escolhida, na ordem de `AiKeyService.keys`, com os
-        limites de gasto e `ai_calls.purpose = 'traducao'`, com o parágrafo como contexto. A
-        tradução fica em `sentence_translations` (sha256 da frase, por usuário e idioma): a
-        mesma frase, em qualquer texto dele, não paga de novo. Sem IA, responde 429/503 com
-        `{ code, message }` (`TranslationUnavailable`) e o leitor só avisa. **Não conta como
-        ajuda** nos cards da frase (decisão do dono do produto).
+      marcada, "Marcar para estudar" no resto, e sempre "Traduzir a palavra" ("o trecho", num
+      trecho) e "Traduzir a frase". Esc ou clicar fora fecha sem fazer nada. As outras ações
+      entram pelas sub-issues da VUL-11.
+      - **Traduzir** (VUL-22, `ReaderTranslationService`), em português, num cartão no topo do
+        painel. Só sob pedido.
+        - **A palavra** (`POST /texts/:id/word-translation`), para a leitura rápida: a frase vai
+          inteira para a IA, com a palavra entre ⟦ ⟧, e volta só a palavra no sentido da frase
+          ("like" gostar ou como). Resposta com mais de 200 caracteres não serve.
+          `ai_calls.purpose = 'traducao_palavra'`.
+        - **A frase** (`POST /texts/:id/translation`): a frase inteira (`sentenceAround`, no
+          servidor), com o parágrafo como contexto. `ai_calls.purpose = 'traducao'`.
+        - As duas usam a IA escolhida, na ordem de `AiKeyService.keys`, com os limites de
+          gasto. Ficam em `reader_translations` (`scope` `palavra` ou `frase`, por usuário e
+          idioma): a chave da frase é o sha256 dela; a da palavra, o sha256 da frase com a
+          posição da palavra nela. O mesmo pedido, em qualquer texto dele, não paga de novo.
+        - Sem IA, respondem 429/503 com `{ code, message }` (`TranslationUnavailable`) e o
+          leitor só avisa. **Não contam como ajuda** nos cards (decisão do dono do produto).
       - A `reference` precisa existir desde a montagem (mesmo sem menu aberto): o Reka só repassa
         ao posicionamento as props que o conteúdo já tinha ao montar, e sem ela o menu fica fora
         da tela.
