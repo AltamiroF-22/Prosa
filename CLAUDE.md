@@ -244,8 +244,25 @@ compile o shared antes.
   `packages/shared/src/reading.ts`.
 - **Front.**
   - `pages/fontes.vue`: a estante do idioma ativo e o formulário de colar.
-  - `pages/leitor.vue?texto=ID`: o texto, o painel das marcas da sessão e a barra de leitura.
+  - `pages/leitor.vue?texto=ID`: o texto como **livro aberto**, sem rolar, e a barra de leitura.
     Sem `texto`, abre o último lido.
+    - **Páginas.** O texto corre em colunas CSS de altura fixa (`column-fill: auto`), numa caixa
+      com `overflow: clip`; virar a página é um `translateX` das colunas. As contas (página de
+      cada palavra pelo `offsetLeft`, quantas páginas, progresso) ficam em `utils/bookPages.ts`.
+      Duas páginas lado a lado quando a área tem 760 px ou mais (no "automático"), uma na tela
+      estreita. Mudar a letra ou a largura mantém na tela a primeira palavra que se lia. A
+      palavra falada (Ouvir tudo, shadowing) e a palavra com foco viram a página sozinhas.
+      Viram a página: os botões embaixo, ← → (fora das palavras) e PageUp/PageDown.
+    - **Altura.** O livro ocupa o que sobra da janela abaixo do título (`fitBook`); a página
+      declara `definePageMeta({ fullHeight: true })`, e o layout tira a folga de baixo.
+    - **Progresso** = a dupla mais adiante que se viu (só aumenta); reabrir volta para ela.
+    - **Ajustes ("Aa")** (`useReaderSettings`, `ReaderSettings.vue`): tamanho da letra (80 a
+      160%), entrelinha, fonte (Manrope ou Literata, serifada), alinhamento e páginas por vez.
+      Ficam só neste navegador (`prosa.leitor.ajustes`).
+    - **Gaveta "Marcadas".** As marcas da sessão ficam numa gaveta lateral, fechada enquanto se
+      lê (para não tirar a concentração). Abre pelo botão "Marcadas", pelo "Abrir o painel" do
+      menu e pelo "Ver" do aviso de marcar; Esc fecha. Fechada, continua montada (com `inert`):
+      o que se revelou num card não se perde. A legenda das cores fica nela.
   - `components/ReaderProse.vue`: clique e arraste com pointer events, então funciona com mouse e
     com toque. Esc cancela um arrastar no meio.
     - **Clique (ou toque) numa palavra só ouve** (VUL-10), marcada ou não: nunca marca, não cria
@@ -272,8 +289,8 @@ compile o shared antes.
         e "Traduzir a palavra" (a mesma do menu). O WordNet só cobre substantivos, verbos,
         adjetivos e advérbios: 297 das 8.652 palavras do inglês ficam sem definição, e são as
         mais comuns (the, of, that, is…). O popover diz isso quando o lexema existe.
-      - **Traduzir** (VUL-22, `ReaderTranslationService`), em português, num cartão no topo do
-        painel. Só sob pedido.
+      - **Traduzir** (VUL-22, `ReaderTranslationService`), em português, no mesmo balão junto da
+        palavra que a definição (`ReaderBubble.vue`). Só sob pedido.
         - **A palavra** (`POST /texts/:id/word-translation`), para a leitura rápida: a frase vai
           inteira para a IA, com a palavra entre ⟦ ⟧, e volta só a palavra no sentido da frase
           ("like" gostar ou como). Resposta com mais de 200 caracteres não serve.
