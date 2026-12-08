@@ -6,7 +6,7 @@ import ReaderProse from '~/components/ReaderProse.vue'
 
 /**
  * O destaque da palavra falada no "Ouvir tudo": qual palavra (wordAt), o
- * estado do botão (useReadAloud, com o useAudio simulado) e o contorno no
+ * estado do botão (useReadAloud, com o useAudio simulado) e o destaque no
  * texto (ReaderProse).
  */
 const en = getLanguageAdapter('en')
@@ -129,7 +129,7 @@ describe('ReaderProse: a palavra falada', () => {
     { text: 'world', start: 6, end: 11, isWord: true, state: null, markId: null },
   ] as AnalyzedToken[]
 
-  it('ganha o contorno, junto com a cor da marca', async () => {
+  it('ganha o verde pastel, e a palavra marcada continua marcada', async () => {
     const prose = await mountSuspended(ReaderProse, {
       props: { tokens, marks: [], locale: 'en-US', spoken: { start: 0, end: 5 } },
     })

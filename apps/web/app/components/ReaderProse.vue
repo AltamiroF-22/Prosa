@@ -13,9 +13,10 @@ import type { AnalyzedToken, TextMark } from '@prosa/shared'
  * um sublinhado leve e neutro. Trechos marcados ganham a faixa de
  * "marcada"; marca esperando a análise do sentido pulsa de leve.
  *
- * Durante o "Ouvir tudo", a palavra falada (`spoken`) ganha um contorno,
- * por cima da cor da marca (as duas aparecem juntas), e o texto rola para
- * ela não sair da tela.
+ * Durante o "Ouvir tudo", a palavra falada (`spoken`) ganha um fundo verde
+ * pastel, e o texto rola para ela não sair da tela. Numa palavra marcada,
+ * o verde cobre a cor da marca só enquanto ela é falada; o sublinhado da
+ * marca continua.
  */
 const props = defineProps<{
   tokens: AnalyzedToken[]
@@ -192,6 +193,9 @@ onBeforeUnmount(() => {
 @media (prefers-reduced-motion: reduce) { .w.pend { animation: none; opacity: .7; } }
 .w.sel { color: inherit; }
 
-/* a palavra falada no "Ouvir tudo": um contorno, que não apaga a cor da marca */
-.w.fala { outline: 2px solid var(--tinta); outline-offset: 1px; border-radius: 3px; }
+/* a palavra falada no "Ouvir tudo": verde pastel, que só cobre a cor da marca enquanto é falada */
+.w.fala {
+  background: var(--mk-fala); color: var(--mk-ink);
+  box-shadow: -.22em 0 0 var(--mk-fala), .22em 0 0 var(--mk-fala);
+}
 </style>

@@ -316,6 +316,7 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
             <span><i style="background: var(--mk-alvo)" />alvo do treino</span>
             <span><i style="background: var(--mk-trava)" />onde travou</span>
             <span><i class="studied" />já estudou um sentido desta palavra</span>
+            <span><i style="background: var(--mk-fala)" />sendo lida agora</span>
           </div>
         </div>
       </div>
