@@ -345,7 +345,8 @@ A unidade de estudo é a palavra NUM SENTIDO, vista num contexto, nunca a palavr
 - **Cache.** Cada arquivo é do usuário (`audio_clips`, com `ownedByUser`): um usuário não
   reaproveita o áudio de outro.
   - A chave do cache é o sha256 de (provedor, voz, modelo, idioma, texto). O texto entra
-    normalizado (NFC, sem espaços nas pontas).
+    normalizado (NFC, sem espaços nas pontas). Os pedaços do "Ouvir tudo" já saem aparados, para
+    o caractere 0 do alinhamento ser o caractere 0 do pedaço.
   - Pedidos iguais ao mesmo tempo esperam a mesma geração.
   - O nome do arquivo é aleatório, e o link é assinado e expira em 1 hora.
 - **Arquivos (Drive).** `DRIVE_DISK=fs` em desenvolvimento (`apps/api/storage`, servido em `/files`).
@@ -365,9 +366,22 @@ A unidade de estudo é a palavra NUM SENTIDO, vista num contexto, nunca a palavr
     `provider` e `voiceId`, usa só aquela voz (a amostra em Configurações);
   - `GET /audio/settings`, `PUT` e `DELETE /audio/keys/:provider`;
   - `GET /audio/voices?language=` (`AudioVoicesView`), `PUT /audio/voices/:language` (`voiceId`)
-    e `DELETE /audio/voices/:language` (volta para a padrão).
-- **Texto longo.** O "Ouvir tudo" do leitor corta o texto em frases (`splitForSpeech`, até 280
-  caracteres) e toca uma por vez. O máximo por pedido é `TTS_MAX_TEXT_CHARS`.
+    e `DELETE /audio/voices/:language` (volta para a padrão);
+  - `GET /texts/:id/audio/pieces` (`TextAudioPiecesView`, não gera nada) e
+    `GET /texts/:id/audio/pieces/:n` (`TextAudioPieceView`: o link e `words`, cada palavra com a
+    posição no texto inteiro e `t0`/`t1` em segundos). Erros como o `GET /audio`.
+- **Ouvir tudo, com o tempo de cada palavra** (`TextAudioService`, decisão na VUL-9).
+  - O servidor corta o texto em pedaços (`speechPieces`, no shared): um por parágrafo (quebra de
+    linha). Parágrafo maior que `TTS_MAX_TEXT_CHARS` (1.000) junta frases até o limite, e os
+    pedaços do mesmo parágrafo mandam os vizinhos como contexto (`previous_text`/`next_text`,
+    que não são cobrados e não entram no cache).
+  - O áudio vem do `/with-timestamps` da ElevenLabs (mesmo preço). Vale o `alignment` (o texto
+    como foi enviado), nunca o `normalized_alignment`.
+  - `audio_clips.alignment` guarda o tempo **por caractere**, em ms, e não por palavra: as
+    palavras saem do `adapter.tokenize` na hora (`spokenWords`). Um arquivo salvo sem o tempo é
+    gerado de novo para quem pede o tempo, na mesma linha do cache (o arquivo antigo é apagado).
+  - No front, `useAudio().playText` toca um pedaço por vez, pede o próximo enquanto o atual toca
+    e entrega cada pedaço em `onPiece`. Se um pedaço falha, a voz do navegador lê dele até o fim.
 - **Lento (ditado).** `{ slow: true }` toca o mesmo arquivo com `playbackRate` 0,75
   (`AUDIO_SLOW_RATE`), sem gerar outro.
 - **Vozes.** Cada usuário escolhe a voz de cada idioma em Configurações (`VoiceChoice.vue`,
