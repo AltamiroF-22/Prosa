@@ -18,8 +18,10 @@ import type { AnalyzedToken, TextMark } from '@prosa/shared'
  *
  * O menu abre junto da palavra (ou do trecho), sem cobri-la, e só mostra o
  * que cabe: "Abrir o painel" numa palavra marcada, "Marcar para estudar" no
- * resto. Esc ou clicar fora fecha sem fazer nada; Esc também cancela um
- * arrastar no meio. As outras ações entram pelas sub-issues da VUL-11.
+ * resto, e "Traduzir a frase" sempre (VUL-22: a frase em que a palavra ou o
+ * trecho aparece). Esc ou clicar fora fecha sem fazer nada; Esc também
+ * cancela um arrastar no meio. As outras ações entram pelas sub-issues da
+ * VUL-11.
  *
  * Pelo teclado, o texto é uma parada só do Tab: as setas andam pelas
  * palavras e Enter (ou espaço) ouve a palavra.
@@ -50,6 +52,7 @@ const emit = defineEmits<{
   listen: [word: { start: number; end: number; text: string }]
   mark: [range: { start: number; end: number }]
   open: [markId: number]
+  translate: [range: { start: number; end: number }]
 }>()
 
 const STUDIED_TITLE = 'Você já estudou um sentido desta palavra'
@@ -190,14 +193,16 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
   const last = props.tokens[target.to]
   if (!first || !last) return []
   const markId = target.markId
+  const range = { start: first.start, end: last.end }
   const action: DropdownMenuItem =
     markId !== null
       ? { label: 'Abrir o painel', onSelect: () => emit('open', markId) }
-      : {
-          label: 'Marcar para estudar',
-          onSelect: () => emit('mark', { start: first.start, end: last.end }),
-        }
-  return [[{ type: 'label', label: excerpt(target) }], [action]]
+      : { label: 'Marcar para estudar', onSelect: () => emit('mark', range) }
+  const translate: DropdownMenuItem = {
+    label: 'Traduzir a frase',
+    onSelect: () => emit('translate', range),
+  }
+  return [[{ type: 'label', label: excerpt(target) }], [action, translate]]
 })
 
 /**

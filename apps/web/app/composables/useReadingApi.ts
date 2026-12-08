@@ -8,6 +8,7 @@ import type {
   ReviewExercises,
   ReviewQueueView,
   SenseChoice,
+  SentenceTranslationView,
   SourceKind,
   SourceSummary,
   TextView,
@@ -122,6 +123,18 @@ export function useReadingApi() {
 
     async archiveCard(cardId: number) {
       await api(`/cards/${cardId}/archive`, { method: 'POST' })
+    },
+
+    /**
+     * A frase em que o trecho aparece, traduzida para o português (pode
+     * chamar a IA no servidor). Sem IA: 429/503 com TranslationUnavailable.
+     */
+    async translateSentence(textId: number, charStart: number, charEnd: number) {
+      const response = await api<{ data: SentenceTranslationView }>(`/texts/${textId}/translation`, {
+        method: 'POST',
+        body: { charStart, charEnd },
+      })
+      return response.data
     },
 
     async saveProgress(textId: number, progress: number) {

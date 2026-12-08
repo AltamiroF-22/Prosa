@@ -1,9 +1,13 @@
 <script setup lang="ts">
+import { FetchError } from 'ofetch'
 import {
   getLanguageAdapter,
   isLanguageCode,
+  TRANSLATION_ERROR_CODES,
   type MarkView,
+  type SentenceTranslationView,
   type TextView,
+  type TranslationUnavailable,
   type UnmarkResult,
 } from '@prosa/shared'
 
@@ -141,6 +145,42 @@ function onRemoved(occurrenceId: number, result: UnmarkResult) {
   void reload()
 }
 
+/* ---------- traduzir a frase (menu), só sob pedido ---------- */
+/** A tradução no topo do painel: pedida (sem `view` ainda) ou pronta. */
+const translation = shallowRef<{ id: number; view: SentenceTranslationView | null } | null>(null)
+let translationId = 0
+
+/** O motivo que o servidor deu (sem IA, no limite…) ou a mensagem de sempre. */
+function translationError(cause: unknown) {
+  const data = cause instanceof FetchError ? (cause.data as TranslationUnavailable | undefined) : undefined
+  if (data && (TRANSLATION_ERROR_CODES as readonly string[]).includes(data.code)) return data.message
+  return apiErrorMessage(cause)
+}
+
+/**
+ * A frase em que a palavra (ou o trecho) aparece, em português. A mesma
+ * frase já traduzida volta do servidor sem gastar. Sem IA, avisa e nada
+ * trava. Não conta como ajuda nos cards.
+ */
+async function onTranslate(range: { start: number; end: number }) {
+  if (!view.value) return
+  const id = ++translationId
+  translation.value = { id, view: null }
+  try {
+    const result = await reading.translateSentence(view.value.text.id, range.start, range.end)
+    if (translation.value?.id === id) translation.value = { id, view: result }
+  } catch (cause) {
+    if (translation.value?.id !== id) return
+    translation.value = null
+    toast.add({ title: translationError(cause), color: 'neutral' })
+  }
+}
+
+function closeTranslation() {
+  translationId++
+  translation.value = null
+}
+
 /* ---------- a análise do sentido, que chega depois ---------- */
 const polls = new Map<number, number>()
 let pollTimer: ReturnType<typeof setInterval> | undefined
@@ -247,6 +287,7 @@ watch(view, (current, previous) => {
   if (current?.text.id !== previous?.text.id) {
     readAloud.stop()
     wordAudio.stop()
+    closeTranslation()
   }
   if (current && current.text.id !== previous?.text.id) {
     progress.value = current.text.progress
@@ -338,6 +379,7 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
           @listen="onListen"
           @mark="onMark"
           @open="onOpen"
+          @translate="onTranslate"
         />
 
         <div class="reader-hint">
@@ -353,6 +395,31 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
       </div>
 
       <aside class="panel" aria-label="Marcadas nesta sessão">
+        <div v-if="translation" class="translation" aria-live="polite">
+          <div class="translation-top">
+            <span class="lbl">Tradução da frase</span>
+            <UButton
+              size="xs"
+              variant="ghost"
+              color="neutral"
+              icon="i-lucide-x"
+              aria-label="Fechar a tradução"
+              @click="closeTranslation"
+            />
+          </div>
+          <template v-if="translation.view">
+            <p class="original" :lang="adapter.locale">
+              {{ translation.view.sentence.text }}
+            </p>
+            <p class="translated" lang="pt-BR">
+              {{ translation.view.translation }}
+            </p>
+          </template>
+          <p v-else class="pending">
+            Traduzindo…
+          </p>
+        </div>
+
         <div class="panel-top">
           <span class="lbl">Marcadas nesta sessão</span>
           <span class="chip">{{ sessionMarks.length }}</span>
@@ -400,6 +467,18 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
 
 .panel { position: sticky; top: 26px; }
 .panel-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+
+.translation {
+  border: 1px solid var(--nevoa); border-radius: 12px; padding: 10px 15px 14px; margin-bottom: 18px;
+  background: var(--sup);
+}
+.translation-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.translation .original { font-size: 0.7812rem; line-height: 1.5; color: var(--fumaca); }
+.translation .original:lang(zh) { font-size: 1rem; }
+.translation .translated { margin-top: 8px; font-size: 0.875rem; line-height: 1.55; color: var(--tinta); }
+.translation .pending { font-size: 0.7812rem; color: var(--cinza); animation: pend 1.4s ease-in-out infinite; }
+@keyframes pend { 50% { opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { .translation .pending { animation: none; } }
 
 @media (max-width: 1000px) {
   .reader { grid-template-columns: 1fr; }

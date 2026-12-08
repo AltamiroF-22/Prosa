@@ -1,7 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
-import { getLanguageAdapter, type MarkView, type SourceSummary, type TextView } from '@prosa/shared'
+import { FetchError } from 'ofetch'
+import {
+  getLanguageAdapter,
+  sentenceAround,
+  type MarkView,
+  type SourceSummary,
+  type TextView,
+  type TranslationUnavailable,
+} from '@prosa/shared'
 import FontesPage from '~/pages/fontes.vue'
 import LeitorPage from '~/pages/leitor.vue'
 
@@ -27,6 +35,10 @@ const fake = vi.hoisted(() => {
     navigations: [] as unknown[],
     /** Os pedidos de áudio gerado (GET /audio). */
     clips: [] as { text: string; language: string }[],
+    /** Os pedidos de tradução da frase (POST /texts/:id/translation). */
+    translations: [] as { textId: number; start: number; end: number }[],
+    /** Sem IA no servidor: o corpo do 503/429. */
+    translationFails: null as TranslationUnavailable | null,
   }
   /** Os sentidos de "trust" no dicionário falso. */
   const senses = [
@@ -209,6 +221,17 @@ mockNuxtImport('useReadingApi', () => () => {
         explanations: [],
       }
     },
+    async translateSentence(textId: number, start: number, end: number) {
+      state.translations.push({ textId, start, end })
+      if (state.translationFails) {
+        const error = new FetchError('sem IA')
+        Object.assign(error, { status: 503, data: state.translationFails })
+        throw error
+      }
+      const source = state.sources.find((item) => item.summary.textId === textId)!
+      const sentence = sentenceAround(en, source.body, start, end)
+      return { sentence, translation: `em português: ${sentence.text}`, cached: false }
+    },
     async saveProgress() {},
     async queue() {
       return state.cards.map((card) => ({
@@ -243,7 +266,15 @@ function menuLabel() {
 
 describe('Fontes → Leitor → fila', () => {
   beforeEach(() => {
-    Object.assign(fake.state, { sources: [], cards: [], marks: [], navigations: [], clips: [] })
+    Object.assign(fake.state, {
+      sources: [],
+      cards: [],
+      marks: [],
+      navigations: [],
+      clips: [],
+      translations: [],
+      translationFails: null,
+    })
     players.length = 0
     vi.stubGlobal('Audio', FakeAudio)
     // usuária já logada: o middleware de rota deixa passar
@@ -311,7 +342,7 @@ describe('Fontes → Leitor → fila', () => {
     // 3b. O clique direito abre o menu de ações; "Marcar para estudar" marca
     await trust.trigger('contextmenu')
     await flushPromises()
-    expect(menuActions()).toEqual(['Marcar para estudar'])
+    expect(menuActions()).toEqual(['Marcar para estudar', 'Traduzir a frase'])
     expect(fake.state.marks).toEqual([])
     await choose('Marcar para estudar')
 
@@ -366,7 +397,7 @@ describe('Fontes → Leitor → fila', () => {
     expect(fake.state.marks).toHaveLength(1)
     await marked.trigger('contextmenu')
     await flushPromises()
-    expect(menuActions()).toEqual(['Abrir o painel'])
+    expect(menuActions()).toEqual(['Abrir o painel', 'Traduzir a frase'])
     await choose('Abrir o painel')
     expect(fake.state.marks).toHaveLength(1)
 
@@ -389,7 +420,15 @@ describe('Fontes → Leitor → fila', () => {
 
 describe('Menu de ações do leitor', () => {
   beforeEach(() => {
-    Object.assign(fake.state, { sources: [], cards: [], marks: [], navigations: [], clips: [] })
+    Object.assign(fake.state, {
+      sources: [],
+      cards: [],
+      marks: [],
+      navigations: [],
+      clips: [],
+      translations: [],
+      translationFails: null,
+    })
     players.length = 0
     vi.stubGlobal('Audio', FakeAudio)
     const session = useSessionStore()
@@ -462,7 +501,7 @@ describe('Menu de ações do leitor', () => {
     await word('talk').trigger('keydown', { key: 'ContextMenu' })
     await flushPromises()
     expect(menuLabel()).toBe('talk')
-    expect(menuActions()).toEqual(['Marcar para estudar'])
+    expect(menuActions()).toEqual(['Marcar para estudar', 'Traduzir a frase'])
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await flushPromises()
 
@@ -491,7 +530,7 @@ describe('Menu de ações do leitor', () => {
     document.dispatchEvent(new Event('pointerup'))
     await flushPromises()
     expect(menuLabel()).toBe('Trust')
-    expect(menuActions()).toEqual(['Marcar para estudar'])
+    expect(menuActions()).toEqual(['Marcar para estudar', 'Traduzir a frase'])
     expect(fake.state.clips).toEqual([])
 
     await choose('Marcar para estudar')
@@ -527,5 +566,48 @@ describe('Menu de ações do leitor', () => {
     onClick(new MouseEvent('click'))
     await flushPromises()
     expect(fake.state.marks).toEqual([])
+  })
+
+  it('"Traduzir a frase" mostra a frase em português no painel, sem marcar nem contar ajuda', async () => {
+    const { leitor, word } = await openReader()
+    await word('built').trigger('contextmenu')
+    await flushPromises()
+    await choose('Traduzir a frase')
+
+    expect(fake.state.translations).toEqual([
+      { textId: 1, start: BODY.indexOf('built'), end: BODY.indexOf('built') + 5 },
+    ])
+    const card = leitor.find('.translation')
+    expect(card.find('.original').text()).toBe('Trust is built slowly.')
+    expect(card.find('.original').attributes('lang')).toBe('en-US')
+    expect(card.find('.translated').text()).toBe('em português: Trust is built slowly.')
+    // não marca nada e não conta como ajuda
+    expect(fake.state.marks).toEqual([])
+    expect(fake.state.cards).toEqual([])
+
+    // fechar tira a tradução do painel
+    await card.find('button[aria-label="Fechar a tradução"]').trigger('click')
+    expect(leitor.find('.translation').exists()).toBe(false)
+  })
+
+  it('sem IA, "Traduzir a frase" avisa o motivo e nada trava', async () => {
+    fake.state.translationFails = {
+      code: 'nao_configurado',
+      message: 'Não há IA configurada para traduzir. Cadastre uma chave em Configurações.',
+    }
+    const { leitor, word } = await openReader()
+    await word('Trust').trigger('contextmenu')
+    await flushPromises()
+    await choose('Traduzir a frase')
+
+    expect(leitor.find('.translation').exists()).toBe(false)
+    const titles = useToast().toasts.value.map((item) => item.title)
+    expect(titles).toContain('Não há IA configurada para traduzir. Cadastre uma chave em Configurações.')
+
+    // o menu continua funcionando
+    await word('Trust').trigger('contextmenu')
+    await flushPromises()
+    await choose('Marcar para estudar')
+    expect(fake.state.marks).toHaveLength(1)
   })
 })

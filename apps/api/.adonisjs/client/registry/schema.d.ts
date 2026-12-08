@@ -229,6 +229,19 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/texts_controller').default['progress']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
+  'texts.translation': {
+    methods: ["POST"]
+    pattern: '/texts/:id/translation'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/reading').translationValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/reading').translationValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/texts_controller').default['translate']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/texts_controller').default['translate']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/texts_controller').default['translate']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
   'occurrences.show': {
     methods: ["GET","HEAD"]
     pattern: '/occurrences/:id'

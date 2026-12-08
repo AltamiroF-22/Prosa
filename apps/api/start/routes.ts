@@ -8,7 +8,13 @@
 */
 
 import { middleware } from '#start/kernel'
-import { throttleAudio, throttleExercises, throttleLogin, throttleSignup } from '#start/limiter'
+import {
+  throttleAudio,
+  throttleExercises,
+  throttleLogin,
+  throttleSignup,
+  throttleTranslations,
+} from '#start/limiter'
 import router from '@adonisjs/core/services/router'
 import { controllers } from '#generated/controllers'
 
@@ -66,6 +72,12 @@ router
       .patch('texts/:id/progress', [controllers.Texts, 'progress'])
       .where('id', router.matchers.number())
       .as('texts.progress')
+    // Menu do leitor: traduzir a frase (IA, só sob pedido)
+    router
+      .post('texts/:id/translation', [controllers.Texts, 'translate'])
+      .where('id', router.matchers.number())
+      .use(throttleTranslations)
+      .as('texts.translation')
 
     // Marcas: o painel, desmarcar, o sentido e a sugestão da IA
     router

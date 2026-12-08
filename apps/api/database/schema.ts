@@ -593,6 +593,39 @@ export class SenseSchema extends BaseModel {
   declare updatedAt: DateTime | null
 }
 
+export class SentenceTranslationSchema extends BaseModel {
+  static $columns = [
+    'createdAt',
+    'id',
+    'language',
+    'model',
+    'provider',
+    'sentence',
+    'sentenceHash',
+    'translation',
+    'userId',
+  ] as const
+  $columns = SentenceTranslationSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare language: string
+  @column()
+  declare model: string
+  @column()
+  declare provider: string
+  @column()
+  declare sentence: string
+  @column()
+  declare sentenceHash: string
+  @column()
+  declare translation: string
+  @column()
+  declare userId: number
+}
+
 export class SourceSchema extends BaseModel {
   static $columns = [
     'author',

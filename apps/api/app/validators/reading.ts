@@ -26,6 +26,12 @@ export const markValidator = vine.create({
   charEnd: vine.number().withoutDecimals().min(1),
 })
 
+/** POST /texts/:id/translation: o trecho cuja frase se quer traduzida. */
+export const translationValidator = vine.create({
+  charStart: vine.number().withoutDecimals().min(0),
+  charEnd: vine.number().withoutDecimals().min(1),
+})
+
 /** PATCH /texts/:id/progress */
 export const progressValidator = vine.create({
   progress: vine.number().withoutDecimals().min(0).max(100),

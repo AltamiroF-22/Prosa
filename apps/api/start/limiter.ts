@@ -66,3 +66,15 @@ export const throttleExercises = limiter.define('exercises', (ctx) => {
     .usingKey(`exercises_${ctx.auth.user?.id ?? ctx.request.ip()}`)
     .limitExceeded((error) => error.setMessage(TOO_MANY_ATTEMPTS))
 })
+
+/**
+ * Traduzir a frase no leitor: 30 pedidos por minuto por usuário (cada um
+ * pode chamar a IA). O gasto da chave do app tem limite próprio (config/ai.ts).
+ */
+export const throttleTranslations = limiter.define('translations', (ctx) => {
+  return limiter
+    .allowRequests(30)
+    .every('1 minute')
+    .usingKey(`translations_${ctx.auth.user?.id ?? ctx.request.ip()}`)
+    .limitExceeded((error) => error.setMessage(TOO_MANY_ATTEMPTS))
+})

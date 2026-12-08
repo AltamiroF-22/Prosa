@@ -37,7 +37,8 @@ export interface ExerciseInput {
   sentence: string | null
 }
 
-const LANGUAGE_NAMES: Record<LanguageCode, string> = {
+/** O nome do idioma nos pedidos à IA (em inglês). */
+export const LANGUAGE_NAMES: Record<LanguageCode, string> = {
   en: 'English',
   zh: 'Mandarin Chinese (simplified characters)',
 }

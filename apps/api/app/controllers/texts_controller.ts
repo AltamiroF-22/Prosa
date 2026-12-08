@@ -1,11 +1,36 @@
 import { inject } from '@adonisjs/core'
 import type { HttpContext } from '@adonisjs/core/http'
+import SentenceTranslationService from '#services/ai/sentence_translation_service'
 import ReadingService from '#services/reading/reading_service'
-import { markValidator, progressValidator, revealValidator } from '#validators/reading'
+import {
+  markValidator,
+  progressValidator,
+  revealValidator,
+  translationValidator,
+} from '#validators/reading'
 
 @inject()
 export default class TextsController {
-  constructor(private reading: ReadingService) {}
+  constructor(
+    private reading: ReadingService,
+    private translations: SentenceTranslationService
+  ) {}
+
+  /**
+   * POST /texts/:id/translation: a frase em que o trecho aparece, traduzida
+   * para o português pela IA (ou do que já foi traduzido). Sem IA: 429/503
+   * com o motivo (TranslationUnavailable).
+   */
+  async translate({ auth, params, request }: HttpContext) {
+    const { charStart, charEnd } = await request.validateUsing(translationValidator)
+    const view = await this.translations.translate(
+      auth.getUserOrFail(),
+      Number(params.id),
+      charStart,
+      charEnd
+    )
+    return { data: view }
+  }
 
   /** GET /texts/:id: o texto com os tokens, as cores e as marcas. */
   async show({ auth, params, serialize }: HttpContext) {

@@ -25,6 +25,12 @@ export interface FakeExerciseItem {
   source_sentence: string | null
 }
 
+/** Uma frase como a IA recebe no pedido de tradução (menu do leitor). */
+export interface FakeTranslationItem {
+  sentence: string
+  context: string | null
+}
+
 /** O que o teste quer responder para um exercício. */
 export type FakeExerciseAnswer = Partial<{
   sentence: string
@@ -65,6 +71,12 @@ export default class FakeAiProvider implements AiProvider {
   readonly exerciseCalls: { items: FakeExerciseItem[]; apiKey: string }[] = []
   /** A resposta de cada exercício (attempt conta os pedidos de exercícios, a partir de 1). */
   exercise: (item: FakeExerciseItem, attempt: number) => FakeExerciseAnswer = simpleExercise
+  /** Os pedidos de tradução de frase. */
+  readonly translationCalls: { item: FakeTranslationItem; system: string; apiKey: string }[] = []
+  /** A resposta de cada tradução (attempt conta os pedidos de tradução, a partir de 1). */
+  translation: (item: FakeTranslationItem, attempt: number) => unknown = (item) => ({
+    translation_pt: `tradução de: ${item.sentence}`,
+  })
   usage: AiUsage = { inputTokens: 1000, outputTokens: 200 }
   fail: AiErrorCode | null | ((apiKey: string) => AiErrorCode | null) = null
   /** Chaves que checkKey recusa. */
@@ -89,8 +101,13 @@ export default class FakeAiProvider implements AiProvider {
   }
 
   async json(request: JsonRequest) {
-    const body = JSON.parse(request.prompt) as { marks?: FakeMark[]; items?: FakeExerciseItem[] }
+    const body = JSON.parse(request.prompt) as {
+      marks?: FakeMark[]
+      items?: FakeExerciseItem[]
+      translate?: FakeTranslationItem
+    }
     if (body.items) return this.exercises(body.items, request.apiKey)
+    if (body.translate) return this.translate(body.translate, request)
     const marks = body.marks ?? []
     this.calls.push({ marks, system: request.system, apiKey: request.apiKey })
     const code = typeof this.fail === 'function' ? this.fail(request.apiKey) : this.fail
@@ -113,6 +130,17 @@ export default class FakeAiProvider implements AiProvider {
           ...this.answer(mark, attempt),
         })),
       },
+      usage: this.usage,
+      model: this.model,
+    }
+  }
+
+  private translate(item: FakeTranslationItem, request: JsonRequest) {
+    this.translationCalls.push({ item, system: request.system, apiKey: request.apiKey })
+    const code = typeof this.fail === 'function' ? this.fail(request.apiKey) : this.fail
+    if (code) throw new AiError(code, `falha simulada: ${code}`, this.usage)
+    return {
+      json: this.translation(item, this.translationCalls.length),
       usage: this.usage,
       model: this.model,
     }

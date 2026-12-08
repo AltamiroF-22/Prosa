@@ -174,3 +174,33 @@ export interface DeckView {
   language: LanguageCode
   cards: DeckCardView[]
 }
+
+/** POST /texts/:id/translation: a frase em que o trecho aparece, traduzida para o português. */
+export interface SentenceTranslationView {
+  /** A frase, com a posição no texto (o trecho que cruza frases leva todas). */
+  sentence: { text: string; start: number; end: number }
+  translation: string
+  /** true quando a tradução já estava guardada: nada foi gasto. */
+  cached: boolean
+}
+
+/**
+ * Por que a frase não foi traduzida:
+ * - `nao_configurado`: sem chave de IA (nem do usuário, nem do app);
+ * - `limite_usuario`: o limite de gasto do dia com a chave do app;
+ * - `teto_mensal`: o teto do mês do app;
+ * - `indisponivel`: as chaves falharam (sem crédito, provedor fora) ou a IA não deu uma tradução válida.
+ */
+export const TRANSLATION_ERROR_CODES = [
+  'nao_configurado',
+  'limite_usuario',
+  'teto_mensal',
+  'indisponivel',
+] as const
+export type TranslationErrorCode = (typeof TRANSLATION_ERROR_CODES)[number]
+
+/** Corpo do erro de POST /texts/:id/translation (429 nos limites, 503 no resto). */
+export interface TranslationUnavailable {
+  code: TranslationErrorCode
+  message: string
+}
