@@ -4,6 +4,10 @@ import type { Theme } from '~/stores/preferences'
 
 const session = useSessionStore()
 const preferences = usePreferencesStore()
+const route = useRoute()
+
+/** Tela que ocupa a altura da janela sem rolar (o leitor em forma de livro). */
+const fullHeight = computed(() => route.meta.fullHeight === true)
 
 const language = computed<LanguageCode>({
   get: () => preferences.language,
@@ -27,7 +31,7 @@ async function logout() {
 </script>
 
 <template>
-  <div class="app">
+  <div class="app" :class="{ 'full-height': fullHeight }">
     <aside class="rail">
       <NuxtLink to="/" class="brand" aria-label="Prosa — início">
         <ProsaMark />
@@ -126,5 +130,11 @@ async function logout() {
   .rail-foot { padding: 14px 0 0; }
   .account { justify-content: center; }
   .main { padding: 22px 18px 60px; }
+}
+
+/* a tela que cabe na altura da janela (o livro do leitor): sem a folga de baixo */
+.app.full-height .main { padding-bottom: 20px; }
+@media (max-width: 780px) {
+  .app.full-height .main { padding-bottom: 14px; }
 }
 </style>

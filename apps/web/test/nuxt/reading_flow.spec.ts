@@ -309,6 +309,11 @@ async function choose(label: string) {
   await flushPromises()
 }
 
+/** Os balões junto da palavra (saem num portal, fora da página montada). */
+const definitionPopover = () => document.querySelector<HTMLElement>('[data-testid="definition"]')
+const translationBubble = () => document.querySelector<HTMLElement>('[data-testid="translation"]')
+const text = (element: HTMLElement, selector: string) => element.querySelector(selector)?.textContent?.trim()
+
 /** O rótulo do menu aberto: a palavra ou o trecho. */
 function menuLabel() {
   return document.querySelector('[role="menu"] [data-slot="label"]')?.textContent?.trim()
@@ -656,8 +661,8 @@ describe('Menu de ações do leitor', () => {
     expect(fake.state.marks[0]?.known).toBe(true)
   })
 
-  it('"Traduzir a frase" mostra a frase em português no painel, sem marcar nem contar ajuda', async () => {
-    const { leitor, word } = await openReader()
+  it('"Traduzir a frase" mostra a frase em português num balão junto da palavra, sem marcar nem contar ajuda', async () => {
+    const { word } = await openReader()
     await word('built').trigger('contextmenu')
     await flushPromises()
     await choose('Traduzir a frase')
@@ -665,22 +670,23 @@ describe('Menu de ações do leitor', () => {
     expect(fake.state.translations).toEqual([
       { scope: 'frase', textId: 1, start: BODY.indexOf('built'), end: BODY.indexOf('built') + 5 },
     ])
-    expect(leitor.find('.translation .lbl').text()).toBe('Tradução da frase')
-    const card = leitor.find('.translation')
-    expect(card.find('.original').text()).toBe('Trust is built slowly.')
-    expect(card.find('.original').attributes('lang')).toBe('en-US')
-    expect(card.find('.translated').text()).toBe('em português: Trust is built slowly.')
+    const card = translationBubble()!
+    expect(text(card, '.lbl')).toBe('Tradução da frase')
+    expect(text(card, '.original')).toBe('Trust is built slowly.')
+    expect(card.querySelector('.original')!.getAttribute('lang')).toBe('en-US')
+    expect(text(card, '.translated')).toBe('em português: Trust is built slowly.')
     // não marca nada e não conta como ajuda
     expect(fake.state.marks).toEqual([])
     expect(fake.state.cards).toEqual([])
 
-    // fechar tira a tradução do painel
-    await card.find('button[aria-label="Fechar a tradução"]').trigger('click')
-    expect(leitor.find('.translation').exists()).toBe(false)
+    // fechar tira o balão
+    card.querySelector<HTMLElement>('button[aria-label="Fechar a tradução"]')!.click()
+    await flushPromises()
+    expect(translationBubble()).toBeNull()
   })
 
   it('"Traduzir a palavra" mostra só a palavra em português, com a frase de contexto', async () => {
-    const { leitor, word } = await openReader()
+    const { word } = await openReader()
     await word('built').trigger('contextmenu')
     await flushPromises()
     await choose('Traduzir a palavra')
@@ -688,16 +694,16 @@ describe('Menu de ações do leitor', () => {
     expect(fake.state.translations).toEqual([
       { scope: 'palavra', textId: 1, start: BODY.indexOf('built'), end: BODY.indexOf('built') + 5 },
     ])
-    const card = leitor.find('.translation')
-    expect(card.find('.lbl').text()).toBe('Tradução da palavra')
-    expect(card.find('.term').text()).toBe('built→pt(built)')
-    expect(card.find('.original').text()).toBe('Trust is built slowly.')
+    const card = translationBubble()!
+    expect(text(card, '.lbl')).toBe('Tradução da palavra')
+    expect(text(card, '.term')).toBe('built→pt(built)')
+    expect(text(card, '.original')).toBe('Trust is built slowly.')
     expect(fake.state.marks).toEqual([])
     expect(fake.state.cards).toEqual([])
   })
 
   it('num trecho arrastado, a ação vira "Traduzir o trecho"', async () => {
-    const { leitor, word } = await openReader()
+    const { word } = await openReader()
     vi.spyOn(document, 'elementFromPoint').mockReturnValue(word('lot').element)
     await word('talk').trigger('pointerdown', { button: 0 })
     document.dispatchEvent(new PointerEvent('pointermove', { clientX: 1, clientY: 1 }))
@@ -706,12 +712,10 @@ describe('Menu de ações do leitor', () => {
 
     expect(menuActions()).toEqual(['Marcar para estudar', 'Já sei (neste sentido)', 'Ver a definição', 'Traduzir o trecho', 'Traduzir a frase', 'Shadowing desta frase'])
     await choose('Traduzir o trecho')
-    expect(leitor.find('.translation .lbl').text()).toBe('Tradução do trecho')
-    expect(leitor.find('.translation .term').text()).toBe('talk a lot→pt(talk a lot)')
+    expect(text(translationBubble()!, '.lbl')).toBe('Tradução do trecho')
+    expect(text(translationBubble()!, '.term')).toBe('talk a lot→pt(talk a lot)')
   })
 
-  /** O popover da definição (sai num portal, fora da página montada). */
-  const definitionPopover = () => document.querySelector<HTMLElement>('[data-testid="definition"]')
 
   it('"Ver a definição" mostra os sentidos com a classe gramatical, sem criar nada', async () => {
     const { word } = await openReader()
@@ -739,7 +743,7 @@ describe('Menu de ações do leitor', () => {
   })
 
   it('palavra gramatical (sem definição no WordNet): o popover explica e oferece traduzir', async () => {
-    const { leitor, word } = await openReader()
+    const { word } = await openReader()
     await word('is').trigger('contextmenu')
     await flushPromises()
     await choose('Ver a definição')
@@ -750,10 +754,11 @@ describe('Menu de ações do leitor', () => {
     button.click()
     await flushPromises()
 
+    // a tradução toma o lugar da definição, no mesmo balão
     expect(definitionPopover()).toBeNull()
     const at = BODY.indexOf(' is ') + 1
     expect(fake.state.translations).toEqual([{ scope: 'palavra', textId: 1, start: at, end: at + 2 }])
-    expect(leitor.find('.translation .term').text()).toBe('is→pt(is)')
+    expect(text(translationBubble()!, '.term')).toBe('is→pt(is)')
     expect(fake.state.marks).toEqual([])
   })
 
@@ -776,17 +781,107 @@ describe('Menu de ações do leitor', () => {
     expect(toast.actions?.[0]?.label).toBe('Desfazer')
   })
 
+  it('as marcadas ficam numa gaveta fechada; o botão, o "Ver" do aviso e o "Abrir o painel" abrem', async () => {
+    const { leitor, word } = await openReader()
+    const drawer = () => leitor.find('aside.drawer')
+    // fechada enquanto se lê, e fora do Tab
+    expect(drawer().classes()).not.toContain('open')
+    expect(drawer().attributes('inert')).toBeDefined()
+
+    // marcar não abre a gaveta: o aviso tem "Ver"
+    await word('Trust').trigger('contextmenu')
+    await flushPromises()
+    await choose('Marcar para estudar')
+    expect(drawer().classes()).not.toContain('open')
+    expect(leitor.find('#leitor-marcadas').text()).toContain('1')
+    // o aviso mais novo (os de testes anteriores continuam na lista)
+    const see = useToast()
+      .toasts.value.flatMap((item) => item.actions ?? [])
+      .findLast((action) => action.label === 'Ver')!
+    ;(see.onClick as (event: MouseEvent) => void)(new MouseEvent('click'))
+    await flushPromises()
+    expect(drawer().classes()).toContain('open')
+    expect(drawer().attributes('inert')).toBeUndefined()
+    expect(drawer().text()).toContain('trust')
+
+    // Esc fecha
+    await drawer().trigger('keydown', { key: 'Escape' })
+    expect(drawer().classes()).not.toContain('open')
+
+    // o botão abre e fecha
+    await leitor.find('#leitor-marcadas').trigger('click')
+    expect(drawer().classes()).toContain('open')
+    await leitor.find('#leitor-marcadas').trigger('click')
+    expect(drawer().classes()).not.toContain('open')
+
+    // "Abrir o painel" pelo menu abre a gaveta com a marca
+    await word('Trust').trigger('contextmenu')
+    await flushPromises()
+    await choose('Abrir o painel')
+    expect(drawer().classes()).toContain('open')
+    // a marca continua uma só (no topo da gaveta)
+    expect(drawer().findAll('.mark-item')).toHaveLength(1)
+  })
+
+  it('o "Aa" muda a letra, a fonte e as páginas do livro, e fica guardado neste navegador', async () => {
+    const { leitor } = await openReader()
+    const settingsButton = leitor.find('button[aria-label="Ajustes de leitura"]')
+    await settingsButton.trigger('click')
+    await flushPromises()
+    const panel = document.querySelector<HTMLElement>('[data-testid="reader-settings"]')!
+    const button = (label: string) =>
+      [...panel.querySelectorAll<HTMLButtonElement>('button')].find(
+        (item) => item.textContent!.trim() === label || item.getAttribute('aria-label') === label
+      )!
+
+    button('Aumentar a letra').click()
+    button('Com serifa').click()
+    button('Justificado').click()
+    button('Uma').click()
+    await flushPromises()
+
+    const book = leitor.find('.book')
+    expect(book.attributes('style')).toContain('--escala: 1.1')
+    expect(book.attributes('style')).toContain('--colunas: 1')
+    expect(book.classes()).toEqual(expect.arrayContaining(['serif', 'justificado']))
+    expect(JSON.parse(localStorage.getItem('prosa.leitor.ajustes')!)).toEqual({
+      fontScale: 110,
+      lineHeight: 'normal',
+      font: 'serif',
+      align: 'justificado',
+      pages: 'uma',
+    })
+
+    button('Voltar ao padrão').click()
+    await flushPromises()
+    expect(leitor.find('.book').attributes('style')).toContain('--escala: 1')
+    expect(leitor.find('.book').classes()).not.toContain('serif')
+  })
+
+  it('um texto curto cabe numa dupla: o virar a página fica desligado e as teclas não fazem nada', async () => {
+    const { leitor } = await openReader()
+    expect(leitor.find('.pager .lbl').text()).toBe('página 1 de 1')
+    expect(leitor.find('button[aria-label="Página anterior"]').attributes('disabled')).toBeDefined()
+    expect(leitor.find('button[aria-label="Próxima página"]').attributes('disabled')).toBeDefined()
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageDown', bubbles: true }))
+    await flushPromises()
+    expect(leitor.find('.pager .lbl').text()).toBe('página 1 de 1')
+    // o texto inteiro está na dupla visível: lido até o fim
+    expect(leitor.find('.progress .lbl').text()).toBe('100% lido')
+  })
+
   it('sem IA, "Traduzir a frase" avisa o motivo e nada trava', async () => {
     fake.state.translationFails = {
       code: 'nao_configurado',
       message: 'Não há IA configurada para traduzir. Cadastre uma chave em Configurações.',
     }
-    const { leitor, word } = await openReader()
+    const { word } = await openReader()
     await word('Trust').trigger('contextmenu')
     await flushPromises()
     await choose('Traduzir a frase')
 
-    expect(leitor.find('.translation').exists()).toBe(false)
+    expect(translationBubble()).toBeNull()
     const titles = useToast().toasts.value.map((item) => item.title)
     expect(titles).toContain('Não há IA configurada para traduzir. Cadastre uma chave em Configurações.')
 

@@ -4,23 +4,25 @@ import {
   getLanguageAdapter,
   isLanguageCode,
   TRANSLATION_ERROR_CODES,
-  type DefinitionView,
   type MarkView,
-  type SentenceTranslationView,
   type TranslationScope,
   type TextView,
   type TranslationUnavailable,
   type UnmarkResult,
-  type WordTranslationView,
 } from '@prosa/shared'
+import { spreadForProgress, spreadPages, spreadProgress } from '~/utils/bookPages'
+import type { ReaderBubbleState } from '~/utils/readerBubble'
 
 useHead({ title: 'Leitor — Prosa' })
+// o livro ocupa a altura da janela, sem rolar
+definePageMeta({ fullHeight: true })
 
 const route = useRoute()
 const preferences = usePreferencesStore()
 const reading = useReadingApi()
 const readAloud = useReadAloud()
 const toast = useToast()
+const { settings } = useReaderSettings()
 const shadowing = useShadowing({
   onNotice: (message) => toast.add({ title: message, color: 'neutral' }),
 })
@@ -31,6 +33,8 @@ const UNDO_MS = 6000
 /** De quanto em quanto tempo o painel pergunta se a análise do sentido terminou. */
 const POLL_MS = 2000
 const POLL_MAX = 45
+/** Altura mínima do livro, em px: numa janela mais baixa, a página rola. */
+const MIN_BOOK_HEIGHT = 360
 
 const view = ref<TextView | null>(null)
 const loading = ref(false)
@@ -73,6 +77,33 @@ async function load(id: number, { keepSession = false } = {}) {
 
 watch(textId, (id) => id && load(id), { immediate: true })
 
+/* ---------- a gaveta "Marcadas nesta sessão": só aberta quando se quer ---------- */
+/**
+ * As marcas ficam numa gaveta lateral, fechada enquanto se lê. Ela abre
+ * pelo botão "Marcadas", pelo "Abrir o painel" do menu e pelo "Ver" do aviso
+ * de marcar. Fechada, continua montada (e fora do Tab): o que se revelou
+ * num card não se perde.
+ */
+const drawerOpen = ref(false)
+const drawer = ref<HTMLElement | null>(null)
+const DRAWER_TOGGLE_ID = 'leitor-marcadas'
+
+function openDrawer() {
+  drawerOpen.value = true
+  void nextTick(() => drawer.value?.querySelector<HTMLElement>('.drawer-close')?.focus())
+}
+
+function closeDrawer() {
+  const inside = drawer.value?.contains(document.activeElement)
+  drawerOpen.value = false
+  if (inside) document.getElementById(DRAWER_TOGGLE_ID)?.focus()
+}
+
+function toggleDrawer() {
+  if (drawerOpen.value) closeDrawer()
+  else openDrawer()
+}
+
 /* ---------- marcar, abrir, desmarcar ---------- */
 function reload() {
   // recarrega para as cores (e as junções do dicionário) ficarem em dia
@@ -108,12 +139,13 @@ async function onMark(range: { start: number; end: number }, { known = false } =
     const mark = await reading.mark(view.value.text.id, range.start, range.end, { known })
     show(mark)
     await reload()
-    // marcar é instantâneo; dá para voltar atrás por alguns segundos
+    // marcar é instantâneo; dá para voltar atrás por alguns segundos, e ver na gaveta
     toast.add({
       title: markedTitle(mark, known),
       duration: UNDO_MS,
       actions: [
         { label: 'Desfazer', size: 'xs', variant: 'outline', onClick: () => undo(mark.occurrence.id) },
+        { label: 'Ver', size: 'xs', variant: 'ghost', onClick: () => openDrawer() },
       ],
     })
   } catch (cause) {
@@ -149,10 +181,11 @@ async function onKnown(markId: number, known: boolean) {
   }
 }
 
-/** Clique numa marca do texto: abre o painel dela. */
+/** "Abrir o painel" numa marca do texto: a gaveta abre com ela no topo. */
 async function onOpen(markId: number) {
   try {
     show(await reading.getMark(markId))
+    openDrawer()
   } catch (cause) {
     toast.add({ title: apiErrorMessage(cause), color: 'error' })
   }
@@ -181,13 +214,9 @@ function onRemoved(occurrenceId: number, result: UnmarkResult) {
   void reload()
 }
 
-/* ---------- traduzir a palavra ou a frase (menu), só sob pedido ---------- */
-/** A tradução no topo do painel: pedida (sem resultado ainda) ou pronta. */
-type TranslationCard =
-  | { id: number; scope: 'palavra'; title: string; view: WordTranslationView | null }
-  | { id: number; scope: 'frase'; title: string; view: SentenceTranslationView | null }
-const translation = shallowRef<TranslationCard | null>(null)
-let translationId = 0
+/* ---------- o balão junto da palavra: definição e traduções (menu), só sob pedido ---------- */
+const bubble = shallowRef<ReaderBubbleState | null>(null)
+let bubbleId = 0
 
 /** O motivo que o servidor deu (sem IA, no limite…) ou a mensagem de sempre. */
 function translationError(cause: unknown) {
@@ -197,7 +226,7 @@ function translationError(cause: unknown) {
 }
 
 /**
- * Em português, no topo do painel:
+ * Em português, num balão junto da palavra:
  * - a palavra (ou o trecho) no sentido da frase, para a leitura rápida (a
  *   frase vai para a IA só como contexto);
  * - ou a frase inteira em que ela aparece.
@@ -212,60 +241,51 @@ async function onTranslate(request: {
   phrase: boolean
 }) {
   if (!view.value) return
-  const id = ++translationId
+  const id = ++bubbleId
   const textId = view.value.text.id
   const { start, end } = request
+  const current = () => bubble.value?.id === id
   try {
     if (request.scope === 'palavra') {
       const title = request.phrase ? 'Tradução do trecho' : 'Tradução da palavra'
-      translation.value = { id, scope: 'palavra', title, view: null }
+      bubble.value = { id, start, end, kind: 'traducao', scope: 'palavra', title, view: null }
       const result = await reading.translateWord(textId, start, end)
-      if (translation.value?.id === id) translation.value = { id, scope: 'palavra', title, view: result }
+      if (current()) bubble.value = { id, start, end, kind: 'traducao', scope: 'palavra', title, view: result }
     } else {
       const title = 'Tradução da frase'
-      translation.value = { id, scope: 'frase', title, view: null }
+      bubble.value = { id, start, end, kind: 'traducao', scope: 'frase', title, view: null }
       const result = await reading.translateSentence(textId, start, end)
-      if (translation.value?.id === id) translation.value = { id, scope: 'frase', title, view: result }
+      if (current()) bubble.value = { id, start, end, kind: 'traducao', scope: 'frase', title, view: result }
     }
   } catch (cause) {
-    if (translation.value?.id !== id) return
-    translation.value = null
+    if (!current()) return
+    bubble.value = null
     toast.add({ title: translationError(cause), color: 'neutral' })
   }
 }
 
-function closeTranslation() {
-  translationId++
-  translation.value = null
-}
-
-/* ---------- ver a definição (menu): só consulta ---------- */
-/** A consulta aberta no popover: `view` nulo enquanto busca. */
-const definition = shallowRef<{ id: number; start: number; end: number; view: DefinitionView | null } | null>(null)
-let definitionId = 0
-
 /**
- * As definições do dicionário, com a classe gramatical, num popover junto
- * da palavra. Não cria card nem ocorrência, não chama a IA e não conta como
- * ajuda; dali dá para marcar para estudar.
+ * As definições do dicionário, com a classe gramatical, no balão. Não cria
+ * card nem ocorrência, não chama a IA e não conta como ajuda; dali dá para
+ * marcar para estudar.
  */
 async function onDefine(range: { start: number; end: number }) {
   if (!view.value) return
-  const id = ++definitionId
-  definition.value = { id, ...range, view: null }
+  const id = ++bubbleId
+  bubble.value = { id, ...range, kind: 'definicao', view: null }
   try {
     const result = await reading.definition(view.value.text.id, range.start, range.end)
-    if (definition.value?.id === id) definition.value = { id, ...range, view: result }
+    if (bubble.value?.id === id) bubble.value = { id, ...range, kind: 'definicao', view: result }
   } catch (cause) {
-    if (definition.value?.id !== id) return
-    definition.value = null
+    if (bubble.value?.id !== id) return
+    bubble.value = null
     toast.add({ title: apiErrorMessage(cause), color: 'error' })
   }
 }
 
-function closeDefinition() {
-  definitionId++
-  definition.value = null
+function closeBubble() {
+  bubbleId++
+  bubble.value = null
 }
 
 /* ---------- a análise do sentido, que chega depois ---------- */
@@ -359,20 +379,80 @@ function onShadow(range: { start: number; end: number }) {
   void startShadowing(range.start)
 }
 
-/* ---------- progresso de leitura ---------- */
+/* ---------- o livro: páginas, altura e virar a página ---------- */
 const doc = ref<HTMLElement | null>(null)
+/** A dupla de páginas visível (a partir de 0). */
+const page = ref(0)
+const book = reactive({ spreads: 1, columns: 1, perSpread: 1 })
+/** A altura do livro: o que sobra da janela abaixo do título. */
+const docHeight = ref<number | null>(null)
+/** O texto em que a página já voltou para onde se parou de ler. */
+let restoredFor: number | null = null
+
+function fitBook() {
+  const element = doc.value
+  if (!element) return
+  const main = element.closest('main')
+  const bottom = main ? Number.parseFloat(getComputedStyle(main).paddingBottom) || 0 : 0
+  const top = element.getBoundingClientRect().top + window.scrollY
+  docHeight.value = Math.max(MIN_BOOK_HEIGHT, Math.floor(window.innerHeight - top - bottom))
+}
+
+/** As páginas mudaram: a primeira vez em cada texto, volta para onde se parou. */
+function onLayout(layout: { spreads: number; columns: number; perSpread: number }) {
+  Object.assign(book, layout)
+  const current = view.value
+  if (current && restoredFor !== current.text.id) {
+    restoredFor = current.text.id
+    page.value = spreadForProgress(current.text.progress, layout.spreads)
+  }
+  // um texto que cabe numa dupla já está lido ao abrir (nada muda para o watch ver)
+  updateProgress()
+}
+
+function turn(step: number) {
+  page.value = Math.min(book.spreads - 1, Math.max(0, page.value + step))
+}
+
+const pageLabel = computed(() => {
+  const { first, last } = spreadPages(page.value, book.columns, book.perSpread)
+  return first === last
+    ? `página ${first} de ${book.columns}`
+    : `páginas ${first}–${last} de ${book.columns}`
+})
+
+/**
+ * ← → (fora das palavras, onde as setas andam de palavra em palavra) e
+ * PageUp/PageDown viram a página. Nada acontece num campo, num menu, num
+ * balão ou na gaveta.
+ */
+function onPageKey(event: KeyboardEvent) {
+  if (!view.value || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
+  const step =
+    event.key === 'PageDown' || event.key === 'ArrowRight'
+      ? 1
+      : event.key === 'PageUp' || event.key === 'ArrowLeft'
+        ? -1
+        : 0
+  if (step === 0) return
+  const target = event.target as HTMLElement | null
+  if (target?.closest?.('input, textarea, select, [contenteditable="true"], [role="menu"], [role="dialog"], .drawer')) return
+  event.preventDefault()
+  turn(step)
+}
+
+/* ---------- progresso de leitura: até a dupla mais adiante que se viu ---------- */
 const progress = ref(0)
 let saved = 0
 let saveTimer: ReturnType<typeof setTimeout> | undefined
 
-function measure() {
-  const element = doc.value
-  if (!element || !view.value) return
-  const rect = element.getBoundingClientRect()
-  const seen = rect.height <= 0 ? 1 : (window.innerHeight - rect.top) / rect.height
-  const pct = Math.max(0, Math.min(100, Math.round(seen * 100)))
-  if (pct > progress.value) progress.value = pct
+function updateProgress() {
+  if (!view.value || restoredFor !== view.value.text.id) return
+  const value = spreadProgress(page.value, book.spreads)
+  if (value > progress.value) progress.value = value
 }
+
+watch([page, () => book.spreads], updateProgress)
 
 watch(progress, (value) => {
   if (!view.value || value <= saved) return
@@ -383,7 +463,7 @@ watch(progress, (value) => {
       await reading.saveProgress(id, value)
       saved = value
     } catch {
-      // sem rede: tenta de novo na próxima rolagem
+      // sem rede: tenta de novo na próxima virada de página
     }
   }, 800)
 })
@@ -394,19 +474,23 @@ watch(view, (current, previous) => {
     readAloud.stop()
     wordAudio.stop()
     shadowing.close()
-    closeTranslation()
-    closeDefinition()
+    closeBubble()
   }
   if (current && current.text.id !== previous?.text.id) {
     progress.value = current.text.progress
     saved = current.text.progress
-    nextTick(measure)
+    page.value = 0
+    void nextTick(fitBook)
   }
 })
 
-onMounted(() => window.addEventListener('scroll', measure, { passive: true }))
+onMounted(() => {
+  window.addEventListener('resize', fitBook, { passive: true })
+  window.addEventListener('keydown', onPageKey)
+})
 onBeforeUnmount(() => {
-  window.removeEventListener('scroll', measure)
+  window.removeEventListener('resize', fitBook)
+  window.removeEventListener('keydown', onPageKey)
   readAloud.stop()
   wordAudio.stop()
 })
@@ -417,7 +501,7 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
 <template>
   <section>
     <header class="head">
-      <div>
+      <div class="head-text">
         <span class="lbl">Leitor</span>
         <h1 :lang="view ? adapter.locale : undefined">
           {{ view?.text.title ?? 'Lendo' }}
@@ -430,19 +514,43 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
           </template>
         </p>
       </div>
-      <div v-if="view" class="progress">
-        <div
-          class="bar"
-          role="progressbar"
-          :aria-valuenow="progress"
-          aria-valuemin="0"
-          aria-valuemax="100"
-          aria-label="Progresso de leitura"
-        >
-          <i :style="{ width: `${progress}%` }" />
+      <div v-if="view" class="head-side">
+        <div class="progress">
+          <div
+            class="bar"
+            role="progressbar"
+            :aria-valuenow="progress"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-label="Progresso de leitura"
+          >
+            <i :style="{ width: `${progress}%` }" />
+          </div>
+          <div class="lbl">
+            {{ progress }}% lido
+          </div>
         </div>
-        <div class="lbl">
-          {{ progress }}% lido
+        <div class="head-actions">
+          <UPopover :content="{ side: 'bottom', align: 'end' }">
+            <UButton size="sm" variant="outline" color="neutral" aria-label="Ajustes de leitura" title="Ajustes de leitura">
+              Aa
+            </UButton>
+            <template #content>
+              <ReaderSettings />
+            </template>
+          </UPopover>
+          <UButton
+            :id="DRAWER_TOGGLE_ID"
+            size="sm"
+            :variant="drawerOpen ? 'solid' : 'outline'"
+            color="neutral"
+            :aria-expanded="drawerOpen"
+            aria-controls="leitor-gaveta"
+            @click="toggleDrawer"
+          >
+            Marcadas
+            <span class="chip">{{ sessionMarks.length }}</span>
+          </UButton>
         </div>
       </div>
     </header>
@@ -461,99 +569,95 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
       Abrindo o texto…
     </p>
 
-    <div v-else-if="view" class="reader">
-      <div ref="doc" class="reader-doc">
-        <ReaderShadowing v-if="shadowing.active.value" :shadowing="shadowing" />
-        <div v-else class="tools">
-          <UButton size="sm" variant="outline" @click="listenAll">
-            {{ LISTEN_LABELS[readAloud.status.value] }}
-          </UButton>
-          <UButton
-            v-if="readAloud.status.value !== 'parado'"
-            size="sm"
-            variant="ghost"
-            @click="readAloud.stop()"
-          >
-            Parar
-          </UButton>
-          <span v-else class="lbl">ouça uma vez antes de ler</span>
-          <UButton size="sm" variant="outline" class="ms-auto" @click="startShadowing()">
-            Shadowing
-          </UButton>
-        </div>
-
-        <ReaderProse
-          :tokens="view.tokens"
-          :marks="view.marks"
-          :locale="adapter.locale"
-          :spoken="shadowing.active.value ? shadowing.spoken.value : readAloud.spoken.value"
-          :hearing="hearing"
-          :focus="shadowing.sentence.value"
-          :definition="definition"
-          @listen="onListen"
-          @mark="onMark"
-          @know="onKnow"
-          @known="onKnown"
-          @open="onOpen"
-          @translate="onTranslate"
-          @shadow="onShadow"
-          @define="onDefine"
-          @close-definition="closeDefinition"
-        />
-
-        <div class="reader-hint">
-          Clique = ouve a palavra · clique direito, segurar o dedo ou tecla de menu = ações da palavra (inclusive o shadowing a partir dela) · arraste = seleciona o trecho · Esc fecha
-          <div class="legend">
-            <span><i style="background: var(--mk-user)" />marcada por você</span>
-            <span><i style="background: var(--mk-alvo)" />alvo do treino</span>
-            <span><i style="background: var(--mk-trava)" />onde travou</span>
-            <span><i style="background: var(--mk-sabida)" />já sei neste sentido</span>
-            <span><i class="studied" />já estudou ou já sabe um sentido desta palavra</span>
-            <span><i style="background: var(--mk-fala)" />sendo lida agora</span>
-          </div>
-        </div>
+    <div v-else-if="view" ref="doc" class="reader-doc" :style="docHeight ? { height: `${docHeight}px` } : undefined">
+      <ReaderShadowing v-if="shadowing.active.value" :shadowing="shadowing" />
+      <div v-else class="tools">
+        <UButton size="sm" variant="outline" @click="listenAll">
+          {{ LISTEN_LABELS[readAloud.status.value] }}
+        </UButton>
+        <UButton
+          v-if="readAloud.status.value !== 'parado'"
+          size="sm"
+          variant="ghost"
+          @click="readAloud.stop()"
+        >
+          Parar
+        </UButton>
+        <span v-else class="lbl">ouça uma vez antes de ler</span>
+        <UButton size="sm" variant="outline" class="ms-auto" @click="startShadowing()">
+          Shadowing
+        </UButton>
       </div>
 
-      <aside class="panel" aria-label="Marcadas nesta sessão">
-        <div v-if="translation" class="translation" aria-live="polite">
-          <div class="translation-top">
-            <span class="lbl">{{ translation.title }}</span>
-            <UButton
-              size="xs"
-              variant="ghost"
-              color="neutral"
-              icon="i-lucide-x"
-              aria-label="Fechar a tradução"
-              @click="closeTranslation"
-            />
-          </div>
-          <template v-if="translation.scope === 'palavra' && translation.view">
-            <p class="term">
-              <span :lang="adapter.locale">{{ translation.view.term.text }}</span>
-              <span class="arrow" aria-hidden="true">→</span>
-              <span class="translated" lang="pt-BR">{{ translation.view.translation }}</span>
-            </p>
-            <p class="original" :lang="adapter.locale">
-              {{ translation.view.sentence.text }}
-            </p>
-          </template>
-          <template v-else-if="translation.scope === 'frase' && translation.view">
-            <p class="original" :lang="adapter.locale">
-              {{ translation.view.sentence.text }}
-            </p>
-            <p class="translated" lang="pt-BR">
-              {{ translation.view.translation }}
-            </p>
-          </template>
-          <p v-else class="pending">
-            Traduzindo…
-          </p>
-        </div>
+      <ReaderProse
+        v-model:page="page"
+        class="book-area"
+        :tokens="view.tokens"
+        :marks="view.marks"
+        :locale="adapter.locale"
+        :settings="settings"
+        :spoken="shadowing.active.value ? shadowing.spoken.value : readAloud.spoken.value"
+        :hearing="hearing"
+        :focus="shadowing.sentence.value"
+        :bubble="bubble"
+        @listen="onListen"
+        @mark="onMark"
+        @know="onKnow"
+        @known="onKnown"
+        @open="onOpen"
+        @translate="onTranslate"
+        @shadow="onShadow"
+        @define="onDefine"
+        @close-bubble="closeBubble"
+        @layout="onLayout"
+      />
 
-        <div class="panel-top">
-          <span class="lbl">Marcadas nesta sessão</span>
-          <span class="chip">{{ sessionMarks.length }}</span>
-        </div>
+      <nav class="pager" aria-label="Páginas">
+        <UButton
+          size="sm"
+          variant="ghost"
+          color="neutral"
+          icon="i-lucide-chevron-left"
+          aria-label="Página anterior"
+          :disabled="page <= 0"
+          @click="turn(-1)"
+        />
+        <span class="lbl" aria-live="polite">{{ pageLabel }}</span>
+        <UButton
+          size="sm"
+          variant="ghost"
+          color="neutral"
+          icon="i-lucide-chevron-right"
+          aria-label="Próxima página"
+          :disabled="page >= book.spreads - 1"
+          @click="turn(1)"
+        />
+      </nav>
+    </div>
+
+    <aside
+      id="leitor-gaveta"
+      ref="drawer"
+      class="drawer"
+      :class="{ open: drawerOpen }"
+      :inert="!drawerOpen"
+      aria-label="Marcadas nesta sessão"
+      @keydown.esc="closeDrawer"
+    >
+      <div class="panel-top">
+        <span class="lbl">Marcadas nesta sessão</span>
+        <span class="chip">{{ sessionMarks.length }}</span>
+        <UButton
+          class="drawer-close ms-auto"
+          size="xs"
+          variant="ghost"
+          color="neutral"
+          icon="i-lucide-x"
+          aria-label="Fechar a gaveta"
+          @click="closeDrawer"
+        />
+      </div>
+      <div class="drawer-body">
         <div v-if="sessionMarks.length === 0" class="empty">
           Nada marcado ainda.<br>Clique direito numa palavra (ou segure o dedo) e escolha “Marcar para estudar” — ou arraste sobre várias para pegar um trecho.
         </div>
@@ -566,27 +670,64 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
           @replaced="onReplaced"
           @removed="onRemoved"
         />
-      </aside>
-    </div>
+
+        <div class="reader-hint">
+          Clique = ouve a palavra · clique direito, segurar o dedo ou tecla de menu = ações da palavra (inclusive o shadowing a partir dela) · arraste = seleciona o trecho · ← → ou PageUp/PageDown viram a página · Esc fecha
+          <div class="legend">
+            <span><i style="background: var(--mk-user)" />marcada por você</span>
+            <span><i style="background: var(--mk-alvo)" />alvo do treino</span>
+            <span><i style="background: var(--mk-trava)" />onde travou</span>
+            <span><i style="background: var(--mk-sabida)" />já sei neste sentido</span>
+            <span><i class="studied" />já estudou ou já sabe um sentido desta palavra</span>
+            <span><i style="background: var(--mk-fala)" />sendo lida agora</span>
+          </div>
+        </div>
+      </div>
+    </aside>
   </section>
 </template>
 
 <style scoped>
-/* Leitor do protótipo (.head, .reader, .reader-doc, .panel, .legend) */
+/* Leitor do protótipo (.head, .reader-doc, .legend), agora como livro aberto */
 .head {
   display: flex; align-items: flex-end; justify-content: space-between; gap: 24px;
-  padding-bottom: 18px; margin-bottom: 26px; border-bottom: 1px solid var(--nevoa);
+  padding-bottom: 12px; margin-bottom: 16px; border-bottom: 1px solid var(--nevoa);
 }
+.head-text { min-width: 0; }
 .head .lbl { display: block; margin-bottom: 9px; }
 .head h1:lang(zh) { letter-spacing: .02em; }
 .meta { color: var(--fumaca); margin-top: 7px; font-family: var(--font-mono); font-size: 0.6875rem; }
 .meta a { color: var(--tinta); text-decoration: underline; text-underline-offset: 3px; }
-.progress { width: 150px; flex: 0 0 auto; }
-.progress .lbl { margin-top: 7px; text-align: right; }
+.head-side { display: flex; align-items: flex-end; gap: 18px; flex: 0 0 auto; }
+.progress { width: 150px; }
+.progress .lbl { margin-top: 7px; margin-bottom: 0; text-align: right; }
+.head-actions { display: flex; gap: 8px; }
+.head-actions .chip { margin-left: 4px; }
 
-.reader { display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 22vw, 420px); gap: 32px; align-items: start; }
-.reader-doc { background: var(--papel-quente); border: 1px solid var(--nevoa); border-radius: 14px; padding: 30px 34px; }
-.tools { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+/* o livro: as ferramentas em cima, as páginas no meio, o virar embaixo */
+.reader-doc {
+  display: flex; flex-direction: column;
+  background: var(--papel-quente); border: 1px solid var(--nevoa); border-radius: 14px; padding: 22px 34px 10px;
+}
+.tools { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; flex: 0 0 auto; }
+.book-area { flex: 1 1 auto; min-height: 0; }
+.pager { display: flex; align-items: center; justify-content: center; gap: 14px; padding-top: 8px; flex: 0 0 auto; }
+.pager .lbl { min-width: 11em; text-align: center; }
+
+/* a gaveta das marcas: desliza da direita, sem tapar o texto enquanto está fechada */
+.drawer {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 40;
+  width: min(420px, 100vw); display: flex; flex-direction: column;
+  background: var(--papel); border-left: 1px solid var(--nevoa);
+  box-shadow: -18px 0 40px -28px rgb(0 0 0 / .35);
+  transform: translateX(100%); visibility: hidden;
+  transition: transform .25s ease, visibility 0s linear .25s;
+}
+.drawer.open { transform: none; visibility: visible; transition: transform .25s ease; }
+@media (prefers-reduced-motion: reduce) { .drawer, .drawer.open { transition: none; } }
+.panel-top { display: flex; align-items: center; gap: 8px; padding: 18px 20px 12px; border-bottom: 1px solid var(--nevoa); }
+.drawer-body { flex: 1 1 auto; overflow-y: auto; padding: 16px 20px 24px; }
+
 .reader-hint { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--nevoa); font-size: 0.7812rem; color: var(--cinza); }
 .legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 12px; font-size: 0.7188rem; color: var(--fumaca); }
 .legend i {
@@ -595,28 +736,11 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
 }
 .legend i.studied { border: 0; border-bottom: 1px solid var(--cinza); border-radius: 0; height: 9px; }
 
-.panel { position: sticky; top: 26px; }
-.panel-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-
-.translation {
-  border: 1px solid var(--nevoa); border-radius: 12px; padding: 10px 15px 14px; margin-bottom: 18px;
-  background: var(--sup);
-}
-.translation-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
-.translation .original { font-size: 0.7812rem; line-height: 1.5; color: var(--fumaca); }
-.translation .original:lang(zh) { font-size: 1rem; }
-.translation .translated { margin-top: 8px; font-size: 0.875rem; line-height: 1.55; color: var(--tinta); }
-.translation .term { font-size: 1rem; line-height: 1.4; letter-spacing: -.01em; margin-bottom: 8px; }
-.translation .term :lang(zh) { font-size: 1.4rem; }
-.translation .term .arrow { color: var(--cinza); margin: 0 6px; }
-.translation .term .translated { margin-top: 0; font-size: 1rem; font-weight: 500; }
-.translation .pending { font-size: 0.7812rem; color: var(--cinza); animation: pend 1.4s ease-in-out infinite; }
-@keyframes pend { 50% { opacity: .5; } }
-@media (prefers-reduced-motion: reduce) { .translation .pending { animation: none; } }
-
 @media (max-width: 1000px) {
-  .reader { grid-template-columns: 1fr; }
-  .panel { position: static; }
-  .reader-doc { padding: 22px 18px; }
+  .reader-doc { padding: 16px 18px 8px; }
+}
+@media (max-width: 640px) {
+  .head { flex-direction: column; align-items: stretch; gap: 12px; }
+  .head-side { justify-content: space-between; }
 }
 </style>
