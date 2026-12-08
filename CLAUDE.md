@@ -402,7 +402,9 @@ A unidade de estudo é a palavra NUM SENTIDO, vista num contexto, nunca a palavr
     e `DELETE /audio/voices/:language` (volta para a padrão);
   - `GET /texts/:id/audio/pieces` (`TextAudioPiecesView`, não gera nada) e
     `GET /texts/:id/audio/pieces/:n` (`TextAudioPieceView`: o link e `words`, cada palavra com a
-    posição no texto inteiro e `t0`/`t1` em segundos). Erros como o `GET /audio`.
+    posição no texto inteiro e `t0`/`t1` em segundos). Erros como o `GET /audio`;
+  - `GET /texts/:id/audio/sentences` e `GET /texts/:id/audio/sentences/:n`: o mesmo, frase por
+    frase, para o shadowing (ver abaixo).
 - **Ouvir tudo, com o tempo de cada palavra** (`TextAudioService`, decisão na VUL-9).
   - O servidor corta o texto em pedaços (`speechPieces`, no shared): um por parágrafo (quebra de
     linha). Parágrafo maior que `TTS_MAX_TEXT_CHARS` (1.000) junta frases até o limite, e os
@@ -419,6 +421,22 @@ A unidade de estudo é a palavra NUM SENTIDO, vista num contexto, nunca a palavr
     falada (`wordAt`), que o `ReaderProse` pinta de verde pastel (`.w.fala`, `--mk-fala`) e mantém
     na tela. O botão começa, pausa e continua; pausar não termina o pedaço. Sem o tempo (voz do
     navegador), toca sem destaque.
+- **Shadowing no leitor** (VUL-13, `useShadowing`, `ReaderShadowing.vue`).
+  - O servidor corta em frases (`speechSentences`, no shared: cada frase do parágrafo, inteira),
+    e cada frase é **gerada sozinha**, nunca recortada do áudio do parágrafo, com as vizinhas do
+    mesmo parágrafo como contexto e o tempo de cada palavra (`useAudio().playSentence`).
+  - A volta numa frase: a voz fala (a palavra falada em verde, o resto do texto apagado pela
+    prop `focus` do `ReaderProse`), a pessoa repete e o app grava, depois toca a voz e a
+    gravação, uma depois da outra. Aí ela escolhe: anterior, repetir, comparar de novo, próxima.
+  - Dois modos: **repetir depois** (eco, o padrão) e **junto com a voz** (sombra: a gravação
+    começa antes da voz e vai até 1,5 s depois dela). No eco, a gravação para sozinha num tempo
+    proporcional à frase (`takeWindowMs`: 1,5× a voz + 1,5 s, entre 3 e 30 s) ou no "Terminei".
+  - "Mais devagar" é o `slow` de sempre (o mesmo arquivo a 0,75).
+  - Começa pelo botão "Shadowing" (primeira frase) ou pelo menu da palavra ("Shadowing desta
+    frase"). Clicar numa palavra só ouve na hora da escolha.
+  - **Nada vai ao servidor nem é guardado**: a gravação é do `useRecorder` (o mesmo do
+    `RecordAttempt.vue`), só na aba; as vezes que cada frase foi treinada valem só com o texto
+    aberto. Sem microfone, segue só ouvindo.
 - **Um som por vez.** Cada `play`/`playWord` para o anterior do mesmo `useAudio`, mesmo o que
   ainda espera o link do servidor (ele não toca quando o link chega). `onEnd` avisa uma vez quando
   o som acaba, é parado ou nem tocou.
