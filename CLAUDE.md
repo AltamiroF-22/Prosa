@@ -236,7 +236,8 @@ compile o shared antes.
 - **Endpoints** (todos com login, filtrados pelo usuário):
   - `GET /sources?language=` e `POST /sources`;
   - `GET /texts/:id`, `POST /texts/:id/marks`, `PATCH /texts/:id/progress`,
-    `POST /texts/:id/word-translation` e `POST /texts/:id/translation`;
+    `GET /texts/:id/definition`, `POST /texts/:id/word-translation` e
+    `POST /texts/:id/translation`;
   - `POST /cards/:id/reveal`.
 
   Os formatos de resposta (`SourceSummary`, `TextView`, `MarkView`, `RevealResult`) ficam em
@@ -258,9 +259,16 @@ compile o shared antes.
       sobre várias palavras (arrastar seleciona o trecho, não marca direto). Fica embaixo ou em
       cima da palavra, nunca por cima. Mostra só o que cabe: "Abrir o painel" numa palavra
       marcada, "Marcar para estudar" no resto; "Já sei (neste sentido)", ou "Voltar a estudar"
-      numa marca sabida (VUL-14, ver "Já sei" abaixo); e sempre "Traduzir a palavra" ("o
-      trecho", num trecho) e "Traduzir a frase". Esc ou clicar fora fecha sem fazer nada. As
-      outras ações entram pelas sub-issues da VUL-11.
+      numa marca sabida (VUL-14, ver "Já sei" abaixo); e sempre "Ver a definição", "Traduzir a
+      palavra" ("o trecho", num trecho) e "Traduzir a frase". Esc ou clicar fora fecha sem fazer
+      nada. As outras ações entram pelas sub-issues da VUL-11.
+      - **Ver a definição** (VUL-19, `GET /texts/:id/definition?charStart=&charEnd=`,
+        `ReadingService.definition`): um `UPopover` junto da palavra com as definições no
+        próprio idioma (`senses`, do WordNet no inglês, com a classe gramatical; sem sentidos,
+        os `glosses` no idioma) de `Lexeme.visibleTo`. **Só lê:** não cria lexema, card nem
+        ocorrência, não chama a IA e não conta como ajuda. A leitura (IPA) não vem: continua sob
+        pedido, como no painel. O termo sai do mesmo `locate` do marcar. Sem definição, o
+        popover diz e oferece "Marcar para estudar" (ou "Abrir o painel", numa palavra marcada).
       - **Traduzir** (VUL-22, `ReaderTranslationService`), em português, num cartão no topo do
         painel. Só sob pedido.
         - **A palavra** (`POST /texts/:id/word-translation`), para a leitura rápida: a frase vai
