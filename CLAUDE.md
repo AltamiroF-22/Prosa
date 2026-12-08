@@ -382,6 +382,10 @@ A unidade de estudo é a palavra NUM SENTIDO, vista num contexto, nunca a palavr
     gerado de novo para quem pede o tempo, na mesma linha do cache (o arquivo antigo é apagado).
   - No front, `useAudio().playText` toca um pedaço por vez, pede o próximo enquanto o atual toca
     e entrega cada pedaço em `onPiece`. Se um pedaço falha, a voz do navegador lê dele até o fim.
+  - O leitor usa `useReadAloud` (VUL-12): a cada quadro, o `currentTime` do pedaço diz a palavra
+    falada (`wordAt`), que o `ReaderProse` contorna (`.w.fala`, por cima da cor da marca) e mantém
+    na tela. O botão começa, pausa e continua; pausar não termina o pedaço. Sem o tempo (voz do
+    navegador), toca sem destaque.
 - **Lento (ditado).** `{ slow: true }` toca o mesmo arquivo com `playbackRate` 0,75
   (`AUDIO_SLOW_RATE`), sem gerar outro.
 - **Vozes.** Cada usuário escolhe a voz de cada idioma em Configurações (`VoiceChoice.vue`,
