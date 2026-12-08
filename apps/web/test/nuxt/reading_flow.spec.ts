@@ -243,15 +243,19 @@ mockNuxtImport('useReadingApi', () => () => {
         explanations: [],
       }
     },
-    /** Só "trust" está no dicionário falso, com os sentidos do WordNet. */
+    /**
+     * No dicionário falso, "trust" tem os sentidos do WordNet; "is" está lá
+     * sem definição (palavra gramatical); o resto não está.
+     */
     async definition(textId: number, start: number, end: number) {
       state.definitions.push({ textId, start, end })
       const source = state.sources.find((item) => item.summary.textId === textId)!
       const text = source.body.slice(start, end)
       const known = text.toLowerCase() === 'trust'
+      const inDictionary = known || text === 'is'
       return {
         term: { text, start, end },
-        lexeme: known ? { id: 1, term: 'trust', kind: 'word' as const, isOwn: false } : null,
+        lexeme: inDictionary ? { id: 1, term: text.toLowerCase(), kind: 'word' as const, isOwn: false } : null,
         senses: known
           ? [
               { partOfSpeech: 'v', gloss: 'have confidence or faith in' },
@@ -734,14 +738,33 @@ describe('Menu de ações do leitor', () => {
     expect(fake.state.marks).toEqual([])
   })
 
-  it('palavra sem definição: o popover diz e oferece marcar, com o "Desfazer"', async () => {
+  it('palavra gramatical (sem definição no WordNet): o popover explica e oferece traduzir', async () => {
+    const { leitor, word } = await openReader()
+    await word('is').trigger('contextmenu')
+    await flushPromises()
+    await choose('Ver a definição')
+
+    const popover = definitionPopover()!
+    expect(popover.querySelector('.none')!.textContent!.trim()).toContain('O dicionário tem esta palavra, mas sem definição')
+    const button = [...popover.querySelectorAll('button')].find((item) => item.textContent!.trim() === 'Traduzir a palavra')!
+    button.click()
+    await flushPromises()
+
+    expect(definitionPopover()).toBeNull()
+    const at = BODY.indexOf(' is ') + 1
+    expect(fake.state.translations).toEqual([{ scope: 'palavra', textId: 1, start: at, end: at + 2 }])
+    expect(leitor.find('.translation .term').text()).toBe('is→pt(is)')
+    expect(fake.state.marks).toEqual([])
+  })
+
+  it('palavra fora do dicionário: o popover diz e oferece marcar, com o "Desfazer"', async () => {
     const { word } = await openReader()
     await word('slowly').trigger('contextmenu')
     await flushPromises()
     await choose('Ver a definição')
 
     const popover = definitionPopover()!
-    expect(popover.querySelector('.none')!.textContent!.trim()).toBe('O dicionário não tem definição para esta palavra.')
+    expect(popover.querySelector('.none')!.textContent!.trim()).toBe('O dicionário não tem esta palavra.')
     const button = [...popover.querySelectorAll('button')].find((item) => item.textContent!.trim() === 'Marcar para estudar')!
     button.click()
     await flushPromises()

@@ -268,7 +268,10 @@ compile o shared antes.
         os `glosses` no idioma) de `Lexeme.visibleTo`. **Só lê:** não cria lexema, card nem
         ocorrência, não chama a IA e não conta como ajuda. A leitura (IPA) não vem: continua sob
         pedido, como no painel. O termo sai do mesmo `locate` do marcar. Sem definição, o
-        popover diz e oferece "Marcar para estudar" (ou "Abrir o painel", numa palavra marcada).
+        popover diz e oferece "Marcar para estudar" (ou "Abrir o painel", numa palavra marcada)
+        e "Traduzir a palavra" (a mesma do menu). O WordNet só cobre substantivos, verbos,
+        adjetivos e advérbios: 297 das 8.652 palavras do inglês ficam sem definição, e são as
+        mais comuns (the, of, that, is…). O popover diz isso quando o lexema existe.
       - **Traduzir** (VUL-22, `ReaderTranslationService`), em português, num cartão no topo do
         painel. Só sob pedido.
         - **A palavra** (`POST /texts/:id/word-translation`), para a leitura rápida: a frase vai

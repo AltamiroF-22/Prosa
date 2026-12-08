@@ -344,6 +344,21 @@ function markFromDefinition() {
   emit('closeDefinition')
 }
 
+/** Uma palavra só (não um trecho). */
+const definitionSingle = computed(() => definitionTokens.value?.from === definitionTokens.value?.to)
+
+/**
+ * Sem definição (as palavras gramaticais que o WordNet não cobre): a
+ * tradução no sentido da frase, a mesma do menu (IA, só sob pedido).
+ */
+function translateFromDefinition() {
+  const view = props.definition?.view
+  if (!view) return
+  const { start, end } = view.term
+  emit('translate', { start, end, scope: 'palavra', phrase: !definitionSingle.value })
+  emit('closeDefinition')
+}
+
 function openFromDefinition(markId: number) {
   emit('open', markId)
   emit('closeDefinition')
@@ -555,14 +570,25 @@ onBeforeUnmount(() => {
                 {{ sense.gloss }}
               </li>
             </ol>
+            <p v-else-if="definition.view.lexeme" class="none">
+              O dicionário tem {{ definitionSingle ? 'esta palavra' : 'este trecho' }}, mas sem definição: o WordNet só define substantivos, verbos, adjetivos e advérbios (palavras como “the”, “of”, “that” ficam de fora).
+            </p>
             <p v-else class="none">
-              O dicionário não tem definição para {{ definitionTokens?.from === definitionTokens?.to ? 'esta palavra' : 'este trecho' }}.
+              O dicionário não tem {{ definitionSingle ? 'esta palavra' : 'este trecho' }}.
             </p>
           </template>
           <p v-else class="pending">
             Procurando no dicionário…
           </p>
           <div class="definition-actions">
+            <UButton
+              v-if="definition.view && definition.view.senses.length === 0"
+              size="xs"
+              variant="ghost"
+              @click="translateFromDefinition"
+            >
+              {{ definitionSingle ? 'Traduzir a palavra' : 'Traduzir o trecho' }}
+            </UButton>
             <UButton
               v-if="definitionMark !== null"
               size="xs"
@@ -642,7 +668,7 @@ onBeforeUnmount(() => {
 .definition .none { font-size: 0.8125rem; color: var(--fumaca); }
 .definition .pending { font-size: 0.7812rem; color: var(--cinza); animation: pend 1.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .definition .pending { animation: none; } }
-.definition-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
+.definition-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 12px; }
 
 /* shadowing: só a frase em treino fica no tom normal */
 .fora { opacity: .35; transition: opacity .2s; }
