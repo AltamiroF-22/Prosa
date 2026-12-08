@@ -11,6 +11,8 @@ import BaralhosPage from '~/pages/baralhos.vue'
 const fake = vi.hoisted(() => {
   const state = {
     archived: [] as number[],
+    /** Os cards com o sentido sabido ("já sei"). */
+    known: [] as number[],
     unmarked: [] as number[],
     chosen: [] as { occurrenceId: number; senseId: number }[],
     senseOf: new Map<number, { id: number; gloss: string }>(),
@@ -34,7 +36,14 @@ mockNuxtImport('useReadingApi', () => () => {
           language: 'en',
           cards: [
             {
-              card: { id: 3, step: 1, state: 'user', archived: state.archived.includes(3), reps: 0 },
+              card: {
+                id: 3,
+                step: 1,
+                state: state.known.includes(3) ? 'sabida' : 'user',
+                archived: state.archived.includes(3),
+                known: state.known.includes(3),
+                reps: 0,
+              },
               lexeme: { id: 30, term: 'like', kind: 'word' },
               sense: {
                 id: state.senseOf.get(3)?.id ?? 10,
@@ -51,7 +60,7 @@ mockNuxtImport('useReadingApi', () => () => {
                   ],
             },
             {
-              card: { id: 4, step: 1, state: 'user', archived: false, reps: 0 },
+              card: { id: 4, step: 1, state: 'user', archived: false, known: false, reps: 0 },
               lexeme: { id: 40, term: 'rain', kind: 'word' },
               sense: null,
               translation: null,
@@ -82,12 +91,15 @@ mockNuxtImport('useReadingApi', () => () => {
     async archiveCard(cardId: number) {
       state.archived.push(cardId)
     },
+    async forgetCard(cardId: number) {
+      state.known = state.known.filter((id) => id !== cardId)
+    },
   }
 })
 
 describe('Baralhos', () => {
   beforeEach(() => {
-    Object.assign(fake.state, { archived: [], unmarked: [], chosen: [], senseOf: new Map() })
+    Object.assign(fake.state, { archived: [], known: [], unmarked: [], chosen: [], senseOf: new Map() })
     const session = useSessionStore()
     session.user = { id: 1, fullName: 'Ana', email: 'ana@prosa.test', role: 'member' }
     session.ready = true
@@ -130,5 +142,25 @@ describe('Baralhos', () => {
     await button('Desmarcar').trigger('click')
     await flushPromises()
     expect(fake.state.unmarked).toEqual([70])
+  })
+
+  it('o sentido sabido ("já sei") tem o selo e o "Voltar a estudar"', async () => {
+    fake.state.known = [3]
+    const page = await mountSuspended(BaralhosPage)
+    await flushPromises()
+
+    const like = () => page.findAll('li.card-row')[0]!
+    const rain = page.findAll('li.card-row')[1]!
+    expect(like().text()).toContain('já sei')
+    expect(rain.text()).not.toContain('já sei')
+    expect(rain.text()).not.toContain('Voltar a estudar')
+
+    const back = like()
+      .findAll('button')
+      .find((item) => item.text().includes('Voltar a estudar'))!
+    await back.trigger('click')
+    await flushPromises()
+    expect(fake.state.known).toEqual([])
+    expect(like().text()).not.toContain('já sei')
   })
 })

@@ -86,16 +86,30 @@ function show(mark: MarkView) {
   ]
 }
 
-async function onMark(range: { start: number; end: number }) {
+/** Título do aviso depois de marcar: para estudar ou como "já sei". */
+function markedTitle(mark: MarkView, known: boolean) {
+  const phrase = mark.lexeme.kind === 'phrase'
+  if (!known) return phrase ? 'Trecho marcado.' : 'Palavra marcada.'
+  return mark.sense
+    ? 'Já sei: este sentido saiu da fila.'
+    : 'Já sei: o sentido daqui fica sabido assim que for definido.'
+}
+
+/**
+ * Marcar para estudar ou, com `known`, "já sei (neste sentido)": a marca
+ * passa pela análise do sentido (ou a pessoa escolhe), e o sentido daqui é
+ * o que fica sabido.
+ */
+async function onMark(range: { start: number; end: number }, { known = false } = {}) {
   if (!view.value || marking.value) return
   marking.value = true
   try {
-    const mark = await reading.mark(view.value.text.id, range.start, range.end)
+    const mark = await reading.mark(view.value.text.id, range.start, range.end, { known })
     show(mark)
     await reload()
     // marcar é instantâneo; dá para voltar atrás por alguns segundos
     toast.add({
-      title: mark.lexeme.kind === 'phrase' ? 'Trecho marcado.' : 'Palavra marcada.',
+      title: markedTitle(mark, known),
       duration: UNDO_MS,
       actions: [
         { label: 'Desfazer', size: 'xs', variant: 'outline', onClick: () => undo(mark.occurrence.id) },
@@ -113,6 +127,22 @@ async function undo(occurrenceId: number) {
     await reading.unmark(occurrenceId)
     sessionMarks.value = sessionMarks.value.filter((item) => item.occurrence.id !== occurrenceId)
     await reload()
+  } catch (cause) {
+    toast.add({ title: apiErrorMessage(cause), color: 'error' })
+  }
+}
+
+function onKnow(range: { start: number; end: number }) {
+  return onMark(range, { known: true })
+}
+
+/** "Já sei" ou "voltar a estudar" numa marca (pelo menu): vale para o sentido dela. */
+async function onKnown(markId: number, known: boolean) {
+  try {
+    const mark = await reading.setKnown(markId, known)
+    show(mark)
+    await reload()
+    toast.add({ title: known ? markedTitle(mark, true) : 'De volta à fila: este sentido volta a ser estudado.' })
   } catch (cause) {
     toast.add({ title: apiErrorMessage(cause), color: 'error' })
   }
@@ -363,7 +393,7 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
         </h1>
         <p v-if="view" class="meta">
           {{ KIND_LABELS[view.text.kind] }} · {{ view.text.wordCount }} palavras ·
-          <span title="A palavra sem marca conta pelo melhor card dela: o domínio é do sentido">{{ view.text.coverage }}% cobertura aproximada</span>
+          <span title="Conta a palavra marcada aqui como “já sei” (o sentido é o certo); a sem marca conta pelo melhor card dela">{{ view.text.coverage }}% cobertura aproximada</span>
           <template v-if="view.text.url">
             · <a :href="view.text.url" target="_blank" rel="noopener noreferrer">origem</a>
           </template>
@@ -430,6 +460,8 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
           :focus="shadowing.sentence.value"
           @listen="onListen"
           @mark="onMark"
+          @know="onKnow"
+          @known="onKnown"
           @open="onOpen"
           @translate="onTranslate"
           @shadow="onShadow"
@@ -441,7 +473,8 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
             <span><i style="background: var(--mk-user)" />marcada por você</span>
             <span><i style="background: var(--mk-alvo)" />alvo do treino</span>
             <span><i style="background: var(--mk-trava)" />onde travou</span>
-            <span><i class="studied" />já estudou um sentido desta palavra</span>
+            <span><i class="studied" />já estudou ou já sabe um sentido desta palavra</span>
+            <span><i style="background: transparent" />já sei neste sentido — sem cor</span>
             <span><i style="background: var(--mk-fala)" />sendo lida agora</span>
           </div>
         </div>

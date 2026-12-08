@@ -65,12 +65,27 @@ export function useReadingApi() {
       return response.data
     },
 
-    async mark(textId: number, charStart: number, charEnd: number) {
+    /** Marca para estudar ou, com `known`, como "já sei" (neste sentido). */
+    async mark(textId: number, charStart: number, charEnd: number, { known = false } = {}) {
       const response = await api<{ data: MarkView }>(`/texts/${textId}/marks`, {
         method: 'POST',
-        body: { charStart, charEnd },
+        body: { charStart, charEnd, known },
       })
       return response.data
+    },
+
+    /** "Já sei" (true) ou "voltar a estudar" (false) numa marca: vale para o sentido dela. */
+    async setKnown(occurrenceId: number, known: boolean) {
+      const response = await api<{ data: MarkView }>(`/occurrences/${occurrenceId}/known`, {
+        method: 'PUT',
+        body: { known },
+      })
+      return response.data
+    },
+
+    /** "Voltar a estudar" um sentido sabido, pelo card (tela Baralhos). */
+    async forgetCard(cardId: number) {
+      await api(`/cards/${cardId}/known`, { method: 'DELETE' })
     },
 
     /** Com a marca, a leitura é a escolhida naquele texto e vem a explicação em contexto. */

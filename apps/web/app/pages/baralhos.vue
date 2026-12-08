@@ -14,6 +14,8 @@ useHead({ title: 'Baralhos — Prosa' })
  * Um baralho por texto. Cada card é uma palavra NUM SENTIDO: mostra o
  * sentido e as frases onde apareceu. Dá para trocar o sentido, desmarcar
  * (tira as marcas deste texto) e arquivar (sai da fila, mantém o histórico).
+ * O sentido marcado como "já sei" ganha o selo e o "Voltar a estudar": é
+ * aqui que a pessoa vê e desfaz o que disse que sabia.
  */
 const preferences = usePreferencesStore()
 const reading = useReadingApi()
@@ -107,6 +109,15 @@ function archive(deck: DeckView, item: DeckCardView) {
   )
 }
 
+/** O sentido sabido ("já sei") volta para a fila, com o histórico. */
+function forget(deck: DeckView, item: DeckCardView) {
+  return act(
+    `${keyOf(deck, item)}:forget`,
+    () => reading.forgetCard(item.card.id),
+    'De volta à fila: este sentido volta a ser estudado.'
+  )
+}
+
 const senseText = (item: DeckCardView) => item.sense?.gloss ?? item.translation
 </script>
 
@@ -157,6 +168,7 @@ const senseText = (item: DeckCardView) => item.sense?.gloss ?? item.translation
               <span class="term" :lang="adapter.locale">{{ item.lexeme.term }}</span>
               <span class="chip">{{ STEP_LABELS[item.card.step as Step] }}</span>
               <span v-if="item.card.archived" class="chip">arquivado</span>
+              <span v-if="item.card.known" class="chip" title="Fora da fila; o histórico fica">já sei</span>
             </div>
 
             <p class="sense" :class="{ none: !item.sense }">
@@ -206,6 +218,15 @@ const senseText = (item: DeckCardView) => item.sense?.gloss ?? item.translation
                 @click="unmark(deck, item)"
               >
                 Desmarcar
+              </UButton>
+              <UButton
+                v-if="item.card.known"
+                size="xs"
+                variant="ghost"
+                :loading="busy === `${keyOf(deck, item)}:forget`"
+                @click="forget(deck, item)"
+              >
+                Voltar a estudar
               </UButton>
               <UButton
                 v-if="!item.card.archived"

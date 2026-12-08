@@ -31,6 +31,8 @@ const fake = vi.hoisted(() => {
       end: number
       cardId: number
       senseId: number | null
+      /** "Já sei": aqui, o card fica sabido com qualquer marca sabida. */
+      known: boolean
     }[],
     navigations: [] as unknown[],
     /** Os pedidos de áudio gerado (GET /audio). */
@@ -85,6 +87,10 @@ mockNuxtImport('useReadingApi', () => () => {
   const { state, senses } = fake
   const en = getLanguageAdapter('en')
 
+  const cardKnown = (cardId: number) =>
+    state.marks.some((item) => item.cardId === cardId && item.known)
+  const stateOf = (cardId: number) => (cardKnown(cardId) ? ('sabida' as const) : ('user' as const))
+
   function markView(id: number): MarkView {
     const mark = state.marks.find((item) => item.id === id)!
     const card = state.cards.find((item) => item.id === mark.cardId)!
@@ -97,10 +103,18 @@ mockNuxtImport('useReadingApi', () => () => {
         sentence: 'Trust is built slowly.',
         status: sense ? 'resolvida' : 'sem_analise',
         senseChosenBy: sense ? 'usuario' : null,
+        known: mark.known,
       },
       sense: sense ? { id: sense.id, partOfSpeech: 'v', gloss: sense.gloss, isOwn: false } : null,
       analysis: null,
-      card: { id: card.id, step: 1, state: 'user', helpReveals: card.helpReveals, archived: false },
+      card: {
+        id: card.id,
+        step: 1,
+        state: stateOf(card.id),
+        helpReveals: card.helpReveals,
+        archived: false,
+        known: cardKnown(card.id),
+      },
       lexeme: {
         id: 100 + card.id,
         term: card.term,
@@ -158,7 +172,7 @@ mockNuxtImport('useReadingApi', () => () => {
             ...token,
             lexemeId: null,
             markId: mark?.id ?? null,
-            state: mark && token.isWord ? ('user' as const) : null,
+            state: mark && token.isWord ? stateOf(mark.cardId) : null,
           }
         }),
         marks: state.marks
@@ -169,12 +183,12 @@ mockNuxtImport('useReadingApi', () => () => {
             start: item.start,
             end: item.end,
             kind: 'word' as const,
-            state: 'user' as const,
+            state: stateOf(item.cardId),
             status: item.senseId ? ('resolvida' as const) : ('sem_analise' as const),
           })),
       }
     },
-    async mark(textId: number, start: number, end: number): Promise<MarkView> {
+    async mark(textId: number, start: number, end: number, { known = false } = {}): Promise<MarkView> {
       const source = state.sources.find((item) => item.summary.textId === textId)!
       const term = en.normalize(source.body.slice(start, end))
       let card = state.cards.find((item) => item.term === term)
@@ -183,7 +197,13 @@ mockNuxtImport('useReadingApi', () => () => {
         state.cards.push(card)
       }
       const id = Math.max(0, ...state.marks.map((item) => item.id)) + 1
-      state.marks.push({ id, textId, start, end, cardId: card.id, senseId: null })
+      state.marks.push({ id, textId, start, end, cardId: card.id, senseId: null, known })
+      return markView(id)
+    },
+    async setKnown(id: number, known: boolean) {
+      const mark = state.marks.find((item) => item.id === id)!
+      if (known) mark.known = true
+      else state.marks.filter((item) => item.cardId === mark.cardId).forEach((item) => (item.known = false))
       return markView(id)
     },
     async getMark(id: number) {
@@ -349,7 +369,7 @@ describe('Fontes → Leitor → fila', () => {
     // 3b. O clique direito abre o menu de ações; "Marcar para estudar" marca
     await trust.trigger('contextmenu')
     await flushPromises()
-    expect(menuActions()).toEqual(['Marcar para estudar', 'Traduzir a palavra', 'Traduzir a frase', 'Shadowing desta frase'])
+    expect(menuActions()).toEqual(['Marcar para estudar', 'Já sei (neste sentido)', 'Traduzir a palavra', 'Traduzir a frase', 'Shadowing desta frase'])
     expect(fake.state.marks).toEqual([])
     await choose('Marcar para estudar')
 
@@ -404,7 +424,7 @@ describe('Fontes → Leitor → fila', () => {
     expect(fake.state.marks).toHaveLength(1)
     await marked.trigger('contextmenu')
     await flushPromises()
-    expect(menuActions()).toEqual(['Abrir o painel', 'Traduzir a palavra', 'Traduzir a frase', 'Shadowing desta frase'])
+    expect(menuActions()).toEqual(['Abrir o painel', 'Já sei (neste sentido)', 'Traduzir a palavra', 'Traduzir a frase', 'Shadowing desta frase'])
     await choose('Abrir o painel')
     expect(fake.state.marks).toHaveLength(1)
 
@@ -508,7 +528,7 @@ describe('Menu de ações do leitor', () => {
     await word('talk').trigger('keydown', { key: 'ContextMenu' })
     await flushPromises()
     expect(menuLabel()).toBe('talk')
-    expect(menuActions()).toEqual(['Marcar para estudar', 'Traduzir a palavra', 'Traduzir a frase', 'Shadowing desta frase'])
+    expect(menuActions()).toEqual(['Marcar para estudar', 'Já sei (neste sentido)', 'Traduzir a palavra', 'Traduzir a frase', 'Shadowing desta frase'])
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await flushPromises()
 
@@ -537,7 +557,7 @@ describe('Menu de ações do leitor', () => {
     document.dispatchEvent(new Event('pointerup'))
     await flushPromises()
     expect(menuLabel()).toBe('Trust')
-    expect(menuActions()).toEqual(['Marcar para estudar', 'Traduzir a palavra', 'Traduzir a frase', 'Shadowing desta frase'])
+    expect(menuActions()).toEqual(['Marcar para estudar', 'Já sei (neste sentido)', 'Traduzir a palavra', 'Traduzir a frase', 'Shadowing desta frase'])
     expect(fake.state.clips).toEqual([])
 
     await choose('Marcar para estudar')
@@ -573,6 +593,42 @@ describe('Menu de ações do leitor', () => {
     onClick(new MouseEvent('click'))
     await flushPromises()
     expect(fake.state.marks).toEqual([])
+  })
+
+  it('"Já sei (neste sentido)" pelo menu: a palavra fica sem cor, o painel diz e "Voltar a estudar" desfaz', async () => {
+    const { leitor, word } = await openReader()
+    await word('Trust').trigger('contextmenu')
+    await flushPromises()
+    await choose('Já sei (neste sentido)')
+
+    expect(fake.state.marks).toMatchObject([
+      { start: BODY.indexOf('Trust'), end: BODY.indexOf('Trust') + 5, known: true },
+    ])
+    // sabida: sem a cor de marcada, como o "já dominada" do protótipo
+    expect(word('Trust').classes()).toContain('sabida')
+    expect(word('Trust').classes()).not.toContain('user')
+    expect(word('Trust').attributes('title')).toBe('Você já sabe esta palavra neste sentido')
+    const panel = leitor.find('.mark-item')
+    expect(panel.find('.known').text()).toContain('já sei')
+    // com o "Desfazer", como marcar
+    expect(
+      useToast().toasts.value.flatMap((item) => item.actions ?? []).map((action) => action.label)
+    ).toContain('Desfazer')
+
+    // no menu, a palavra sabida oferece "Voltar a estudar"
+    await word('Trust').trigger('contextmenu')
+    await flushPromises()
+    expect(menuActions()).toContain('Voltar a estudar')
+    await choose('Voltar a estudar')
+    expect(fake.state.marks[0]?.known).toBe(false)
+    expect(word('Trust').classes()).toContain('user')
+    expect(leitor.find('.mark-item .known').exists()).toBe(false)
+
+    // e pelo painel, "Já sei" de novo
+    const button = leitor.findAll('.mark-item button').find((item) => item.text() === 'Já sei')!
+    await button.trigger('click')
+    await flushPromises()
+    expect(fake.state.marks[0]?.known).toBe(true)
   })
 
   it('"Traduzir a frase" mostra a frase em português no painel, sem marcar nem contar ajuda', async () => {
@@ -623,7 +679,7 @@ describe('Menu de ações do leitor', () => {
     document.dispatchEvent(new Event('pointerup'))
     await flushPromises()
 
-    expect(menuActions()).toEqual(['Marcar para estudar', 'Traduzir o trecho', 'Traduzir a frase', 'Shadowing desta frase'])
+    expect(menuActions()).toEqual(['Marcar para estudar', 'Já sei (neste sentido)', 'Traduzir o trecho', 'Traduzir a frase', 'Shadowing desta frase'])
     await choose('Traduzir o trecho')
     expect(leitor.find('.translation .lbl').text()).toBe('Tradução do trecho')
     expect(leitor.find('.translation .term').text()).toBe('talk a lot→pt(talk a lot)')

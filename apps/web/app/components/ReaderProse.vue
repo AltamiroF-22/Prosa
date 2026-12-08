@@ -18,7 +18,8 @@ import type { AnalyzedToken, TextMark, TranslationScope } from '@prosa/shared'
  *
  * O menu abre junto da palavra (ou do trecho), sem cobri-la, e só mostra o
  * que cabe: "Abrir o painel" numa palavra marcada, "Marcar para estudar" no
- * resto, e sempre "Traduzir a palavra" (ou "o trecho": no sentido da frase) e
+ * resto; "Já sei (neste sentido)", ou "Voltar a estudar" numa marca sabida
+ * (VUL-14); e sempre "Traduzir a palavra" (ou "o trecho": no sentido da frase) e
  * "Traduzir a frase" (a frase em que ela aparece), da VUL-22. Esc ou clicar fora fecha sem fazer nada; Esc também
  * cancela um arrastar no meio. As outras ações entram pelas sub-issues da
  * VUL-11.
@@ -32,7 +33,8 @@ import type { AnalyzedToken, TextMark, TranslationScope } from '@prosa/shared'
  * Cores do protótipo, pelo card do sentido marcado neste texto: marcada
  * por você, alvo do treino, onde travou. Não existe "dominada" por
  * palavra: palavra sem marca aqui, mas com card de algum sentido, ganha só
- * um sublinhado leve e neutro. Trechos marcados ganham a faixa de
+ * um sublinhado leve e neutro. A marca com o sentido sabido ("já sei") fica
+ * sem cor, como o "já dominada" do protótipo. Trechos marcados ganham a faixa de
  * "marcada"; marca esperando a análise do sentido pulsa de leve.
  *
  * No shadowing (VUL-13), a frase em treino (`focus`) fica em destaque e o
@@ -57,12 +59,17 @@ const props = defineProps<{
 const emit = defineEmits<{
   listen: [word: { start: number; end: number; text: string }]
   mark: [range: { start: number; end: number }]
+  /** "Já sei (neste sentido)" numa palavra ou num trecho sem marca. */
+  know: [range: { start: number; end: number }]
+  /** "Já sei" (true) ou "voltar a estudar" (false) numa marca. */
+  known: [markId: number, known: boolean]
   open: [markId: number]
   translate: [request: { start: number; end: number; scope: TranslationScope; phrase: boolean }]
   shadow: [range: { start: number; end: number }]
 }>()
 
-const STUDIED_TITLE = 'Você já estudou um sentido desta palavra'
+const STUDIED_TITLE = 'Você já estudou (ou já sabe) um sentido desta palavra'
+const KNOWN_TITLE = 'Você já sabe esta palavra neste sentido'
 /** Quanto tempo o dedo fica parado na palavra para abrir o menu. */
 const LONG_PRESS_MS = 450
 /** Quanto o dedo pode se mexer, em px, sem cancelar o "segurar". */
@@ -92,13 +99,18 @@ const analyzing = computed(
   () => new Set(props.marks.filter((mark) => mark.status === 'analisando').map((mark) => mark.id))
 )
 
+/** As marcas com o sentido sabido: sem cor no texto, como o "já dominada" do protótipo. */
+const knownMarks = computed(
+  () => new Set(props.marks.filter((mark) => mark.state === 'sabida').map((mark) => mark.id))
+)
+
 function classes(token: AnalyzedToken, index: number) {
   const ownMark = token.markId !== null
   const phrase = phraseOf.value.get(index)
   const state = token.state === 'estudada' && phrase !== undefined ? null : token.state
   return {
     [state ?? '']: state !== null,
-    phr: !ownMark && phrase !== undefined,
+    phr: !ownMark && phrase !== undefined && !knownMarks.value.has(phrase),
     pend: analyzing.value.has(token.markId ?? phrase ?? -1),
     sel: token.isWord && (selecting(index) || inMenu(index)),
     fala: overlaps(token, props.spoken) || overlaps(token, props.hearing),
@@ -211,6 +223,13 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
     markId !== null
       ? { label: 'Abrir o painel', onSelect: () => emit('open', markId) }
       : { label: 'Marcar para estudar', onSelect: () => emit('mark', range) }
+  // o saber é do sentido em que a palavra aparece AQUI, nunca da palavra solta
+  const know: DropdownMenuItem =
+    markId === null
+      ? { label: 'Já sei (neste sentido)', onSelect: () => emit('know', range) }
+      : knownMarks.value.has(markId)
+        ? { label: 'Voltar a estudar', onSelect: () => emit('known', markId, false) }
+        : { label: 'Já sei (neste sentido)', onSelect: () => emit('known', markId, true) }
   const phrase = target.from !== target.to
   const translateTerm: DropdownMenuItem = {
     label: phrase ? 'Traduzir o trecho' : 'Traduzir a palavra',
@@ -226,7 +245,7 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
   }
   return [
     [{ type: 'label', label: excerpt(target) }],
-    [action, translateTerm, translateSentence],
+    [action, know, translateTerm, translateSentence],
     [shadow],
   ]
 })
@@ -406,7 +425,7 @@ onBeforeUnmount(() => {
     <!-- Um span por token, cada um numa linha só: com white-space: pre-wrap,
          qualquer espaço a mais no template apareceria no meio do texto. -->
     <div ref="root" class="prose" :lang="locale" role="group" aria-label="Texto. Setas andam pelas palavras, Enter ouve, a tecla de menu abre as ações.">
-      <span v-for="(token, index) in tokens" :key="token.start" :class="token.isWord ? ['w', classes(token, index), { fora: outside(token) }] : { fora: outside(token) }" :data-i="token.isWord ? index : undefined" :tabindex="token.isWord ? (index === tabStop ? 0 : -1) : undefined" :title="token.state === 'estudada' ? STUDIED_TITLE : undefined" @pointerdown="token.isWord && start($event, index)" @contextmenu="token.isWord && onContextMenu($event, index)" @keydown="token.isWord && onKey($event, index)">{{ token.text }}</span>
+      <span v-for="(token, index) in tokens" :key="token.start" :class="token.isWord ? ['w', classes(token, index), { fora: outside(token) }] : { fora: outside(token) }" :data-i="token.isWord ? index : undefined" :tabindex="token.isWord ? (index === tabStop ? 0 : -1) : undefined" :title="token.state === 'estudada' ? STUDIED_TITLE : token.state === 'sabida' ? KNOWN_TITLE : undefined" @pointerdown="token.isWord && start($event, index)" @contextmenu="token.isWord && onContextMenu($event, index)" @keydown="token.isWord && onKey($event, index)">{{ token.text }}</span>
     </div>
 
     <UDropdownMenu

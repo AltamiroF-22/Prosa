@@ -40,6 +40,8 @@ const busy = ref<string | null>(null)
 const choices = ref<SenseChoice[] | null>(null)
 
 const status = computed(() => props.mark.occurrence.status)
+/** O sentido está sabido, ou a marca disse "já sei" e espera o sentido. */
+const known = computed(() => props.mark.card.known || props.mark.occurrence.known)
 const readingLabel = computed(() =>
   props.adapter.readingSystem === 'pinyin' ? 'pinyin' : 'pronúncia (IPA)'
 )
@@ -104,6 +106,15 @@ async function acceptSuggestion() {
   if (replaced) emit('replaced', props.mark.occurrence.id, replaced)
 }
 
+/**
+ * "Já sei (neste sentido)" ou "voltar a estudar": vale para o sentido da
+ * marca, e o card do sentido sai (ou volta) da fila, com o histórico.
+ */
+async function setKnown(known: boolean) {
+  const updated = await run('known', () => reading.setKnown(props.mark.occurrence.id, known))
+  if (updated) emit('updated', updated)
+}
+
 async function unmark() {
   const result = await run('unmark', () => reading.unmark(props.mark.occurrence.id))
   if (result) emit('removed', props.mark.occurrence.id, result)
@@ -131,6 +142,9 @@ async function listen(slow = false) {
     <div class="term" :lang="adapter.locale">
       {{ mark.lexeme.term }}
     </div>
+    <p v-if="known" class="known">
+      {{ mark.sense && mark.card.known ? 'já sei neste sentido · fora da fila' : 'já sei · esperando o sentido daqui' }}
+    </p>
 
     <!-- o sentido neste texto -->
     <section class="sense" aria-live="polite">
@@ -260,6 +274,14 @@ async function listen(slow = false) {
       <UButton size="sm" variant="outline" @click="listen(true)">
         Devagar
       </UButton>
+      <UButton
+        size="sm"
+        variant="outline"
+        :loading="busy === 'known'"
+        @click="setKnown(!known)"
+      >
+        {{ known ? 'Voltar a estudar' : 'Já sei' }}
+      </UButton>
       <UButton size="sm" variant="ghost" class="unmark" :loading="busy === 'unmark'" @click="unmark">
         Desmarcar
       </UButton>
@@ -281,6 +303,7 @@ async function listen(slow = false) {
 .own { letter-spacing: .06em; }
 .term { font-weight: 500; font-size: 1rem; letter-spacing: -.02em; }
 .term:lang(zh) { font-size: 1.9rem; line-height: 1.2; }
+.known { margin-top: 5px; font-family: var(--font-mono); font-size: 0.6562rem; letter-spacing: .04em; color: var(--fumaca); }
 
 .sense { margin-top: 11px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .sense .lbl { font-size: 0.5938rem; }
