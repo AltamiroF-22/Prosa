@@ -1,5 +1,6 @@
 import type {
   DeckView,
+  DefinitionView,
   HelpKind,
   LanguageCode,
   MarkView,
@@ -139,6 +140,17 @@ export function useReadingApi() {
 
     async archiveCard(cardId: number) {
       await api(`/cards/${cardId}/archive`, { method: 'POST' })
+    },
+
+    /**
+     * As definições da palavra (ou do trecho) no próprio idioma, com a
+     * classe gramatical. Só consulta: não cria nada e não chama a IA.
+     */
+    async definition(textId: number, charStart: number, charEnd: number) {
+      const response = await api<{ data: DefinitionView }>(`/texts/${textId}/definition`, {
+        query: { charStart, charEnd },
+      })
+      return response.data
     },
 
     /**

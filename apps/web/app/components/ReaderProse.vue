@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from '@nuxt/ui'
-import type { AnalyzedToken, TextMark, TranslationScope } from '@prosa/shared'
+import type { AnalyzedToken, DefinitionView, TextMark, TranslationScope } from '@prosa/shared'
 
 /**
  * O texto no leitor, do jeito que foi colado (quebras de linha e espaços
@@ -20,7 +20,10 @@ import type { AnalyzedToken, TextMark, TranslationScope } from '@prosa/shared'
  * que cabe: "Abrir o painel" numa palavra marcada, "Marcar para estudar" no
  * resto; "Já sei (neste sentido)", ou "Voltar a estudar" numa marca sabida
  * (VUL-14); e sempre "Traduzir a palavra" (ou "o trecho": no sentido da frase) e
- * "Traduzir a frase" (a frase em que ela aparece), da VUL-22. Esc ou clicar fora fecha sem fazer nada; Esc também
+ * "Traduzir a frase" (a frase em que ela aparece), da VUL-22; e "Ver a
+ * definição" (VUL-19), que abre um popover junto da palavra com as
+ * definições do dicionário e a classe gramatical de cada sentido, sem criar
+ * nada, e dali marca para estudar. Esc ou clicar fora fecha sem fazer nada; Esc também
  * cancela um arrastar no meio. As outras ações entram pelas sub-issues da
  * VUL-11.
  *
@@ -55,6 +58,8 @@ const props = defineProps<{
   hearing?: { start: number; end: number } | null
   /** A frase do shadowing: o resto do texto se apaga. */
   focus?: { start: number; end: number } | null
+  /** A consulta do "Ver a definição": `view` nulo enquanto busca. */
+  definition?: { start: number; end: number; view: DefinitionView | null } | null
 }>()
 
 const emit = defineEmits<{
@@ -67,6 +72,9 @@ const emit = defineEmits<{
   open: [markId: number]
   translate: [request: { start: number; end: number; scope: TranslationScope; phrase: boolean }]
   shadow: [range: { start: number; end: number }]
+  /** "Ver a definição": só consulta, nada é gravado. */
+  define: [range: { start: number; end: number }]
+  closeDefinition: []
 }>()
 
 const STUDIED_TITLE = 'Você já estudou (ou já sabe) um sentido desta palavra'
@@ -246,16 +254,100 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
     label: 'Traduzir a frase',
     onSelect: () => emit('translate', { ...range, scope: 'frase', phrase }),
   }
+  const define: DropdownMenuItem = {
+    label: 'Ver a definição',
+    onSelect: () => {
+      definitionKeyboard = menu.keyboard
+      emit('define', range)
+    },
+  }
   const shadow: DropdownMenuItem = {
     label: 'Shadowing desta frase',
     onSelect: () => emit('shadow', range),
   }
   return [
     [{ type: 'label', label: excerpt(target) }],
-    [action, know, translateTerm, translateSentence],
+    [action, know, define, translateTerm, translateSentence],
     [shadow],
   ]
 })
+
+/** A caixa do primeiro ao último token: onde o menu e o popover se apoiam. */
+function rangeReference(first: HTMLElement | null, last: HTMLElement | null) {
+  return {
+    contextElement: first ?? undefined,
+    getBoundingClientRect() {
+      const a = first?.getBoundingClientRect() ?? new DOMRect()
+      const b = last?.getBoundingClientRect() ?? a
+      const left = Math.min(a.left, b.left)
+      const top = Math.min(a.top, b.top)
+      return new DOMRect(left, top, Math.max(a.right, b.right) - left, Math.max(a.bottom, b.bottom) - top)
+    },
+  }
+}
+
+/* ---------- o popover do "Ver a definição" ---------- */
+/** O popover veio do menu aberto pelo teclado: ao fechar, o foco volta para a palavra. */
+let definitionKeyboard = false
+
+/** WordNet: n, v, a (e s, adjetivo satélite), r. */
+const PART_OF_SPEECH: Record<string, string> = {
+  n: 'substantivo',
+  v: 'verbo',
+  a: 'adjetivo',
+  s: 'adjetivo',
+  r: 'advérbio',
+}
+const partOfSpeech = (code: string) => PART_OF_SPEECH[code] ?? code
+
+/** Os índices dos tokens consultados (do primeiro ao último). */
+const definitionTokens = computed(() => {
+  const range = props.definition
+  if (!range) return null
+  const indexes = props.tokens.flatMap((token, index) =>
+    token.isWord && token.start < range.end && token.end > range.start ? [index] : []
+  )
+  return indexes.length ? { from: indexes[0]!, to: indexes.at(-1)! } : null
+})
+
+/** A palavra consultada já está marcada aqui: o popover oferece o painel. */
+const definitionMark = computed(() => {
+  const tokens = definitionTokens.value
+  if (!tokens || tokens.from !== tokens.to) return null
+  return props.tokens[tokens.from]?.markId ?? phraseOf.value.get(tokens.from) ?? null
+})
+
+const definitionContent = computed(() => {
+  const tokens = definitionTokens.value
+  const first = tokens ? wordElement(tokens.from) : null
+  const last = tokens ? wordElement(tokens.to) : null
+  return {
+    reference: rangeReference(first, last),
+    side: 'bottom' as const,
+    align: 'start' as const,
+    sideOffset: 6,
+    onCloseAutoFocus(event: Event) {
+      event.preventDefault()
+      if (definitionKeyboard) first?.focus({ preventScroll: true })
+    },
+  }
+})
+
+function onDefinitionOpen(open: boolean) {
+  if (!open) emit('closeDefinition')
+}
+
+function markFromDefinition() {
+  const range = props.definition
+  if (!range) return
+  emit('mark', range.view ? { start: range.view.term.start, end: range.view.term.end } : range)
+  emit('closeDefinition')
+}
+
+function openFromDefinition(markId: number) {
+  emit('open', markId)
+  emit('closeDefinition')
+}
 
 /**
  * Onde o menu se apoia: a caixa da palavra (ou do primeiro ao último
@@ -269,25 +361,16 @@ const menuContent = computed(() => {
   const target = menu.target
   const first = target ? wordElement(target.from) : null
   const last = target ? wordElement(target.to) : null
-  const reference = {
-    contextElement: first ?? undefined,
-    getBoundingClientRect() {
-      const a = first?.getBoundingClientRect() ?? new DOMRect()
-      const b = last?.getBoundingClientRect() ?? a
-      const left = Math.min(a.left, b.left)
-      const top = Math.min(a.top, b.top)
-      return new DOMRect(left, top, Math.max(a.right, b.right) - left, Math.max(a.bottom, b.bottom) - top)
-    },
-  }
   return {
-    reference,
+    reference: rangeReference(first, last),
     side: 'bottom' as const,
     align: 'start' as const,
     sideOffset: 6,
     onCloseAutoFocus(event: Event) {
       // sem gatilho, o foco iria para o corpo da página
       event.preventDefault()
-      if (menu.keyboard) wordElement(cursor.value ?? -1)?.focus({ preventScroll: true })
+      // o popover da definição, aberto pelo menu, fica com o foco
+      if (menu.keyboard && !props.definition) wordElement(cursor.value ?? -1)?.focus({ preventScroll: true })
     },
   }
 })
@@ -442,6 +525,59 @@ onBeforeUnmount(() => {
       :ui="{ content: 'min-w-44' }"
       @update:open="onMenuOpen"
     />
+
+    <UPopover
+      :open="!!definition && !!definitionTokens"
+      :content="definitionContent"
+      :ui="{ content: 'w-80 max-w-[calc(100vw-2rem)]' }"
+      @update:open="onDefinitionOpen"
+    >
+      <template #content>
+        <div v-if="definition" class="definition" aria-live="polite" data-testid="definition">
+          <div class="definition-top">
+            <span class="lbl">Definição</span>
+            <UButton
+              size="xs"
+              variant="ghost"
+              color="neutral"
+              icon="i-lucide-x"
+              aria-label="Fechar a definição"
+              @click="emit('closeDefinition')"
+            />
+          </div>
+          <template v-if="definition.view">
+            <p class="term" :lang="locale">
+              {{ definition.view.term.text }}
+            </p>
+            <ol v-if="definition.view.senses.length" class="senses" :lang="locale">
+              <li v-for="(sense, index) in definition.view.senses" :key="index">
+                <span v-if="sense.partOfSpeech" class="pos" lang="pt-BR">{{ partOfSpeech(sense.partOfSpeech) }}</span>
+                {{ sense.gloss }}
+              </li>
+            </ol>
+            <p v-else class="none">
+              O dicionário não tem definição para {{ definitionTokens?.from === definitionTokens?.to ? 'esta palavra' : 'este trecho' }}.
+            </p>
+          </template>
+          <p v-else class="pending">
+            Procurando no dicionário…
+          </p>
+          <div class="definition-actions">
+            <UButton
+              v-if="definitionMark !== null"
+              size="xs"
+              variant="outline"
+              @click="openFromDefinition(definitionMark)"
+            >
+              Abrir o painel
+            </UButton>
+            <UButton v-else size="xs" variant="outline" @click="markFromDefinition">
+              Marcar para estudar
+            </UButton>
+          </div>
+        </div>
+      </template>
+    </UPopover>
   </div>
 </template>
 
@@ -491,6 +627,22 @@ onBeforeUnmount(() => {
 @keyframes pend { 50% { opacity: .55; } }
 @media (prefers-reduced-motion: reduce) { .w.pend { animation: none; opacity: .7; } }
 .w.sel { color: inherit; }
+
+/* o popover do "Ver a definição" */
+.definition { padding: 10px 14px 12px; }
+.definition-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.definition .term { font-size: 1rem; font-weight: 500; letter-spacing: -.01em; margin-bottom: 8px; }
+.definition .term:lang(zh) { font-size: 1.4rem; }
+.definition .senses {
+  list-style: decimal; padding-left: 1.2em; max-height: 16rem; overflow-y: auto;
+  font-size: 0.8125rem; line-height: 1.5; color: var(--tinta);
+}
+.definition .senses li + li { margin-top: 5px; }
+.definition .pos { font-family: var(--font-mono); font-size: 0.6875rem; color: var(--fumaca); margin-right: 4px; }
+.definition .none { font-size: 0.8125rem; color: var(--fumaca); }
+.definition .pending { font-size: 0.7812rem; color: var(--cinza); animation: pend 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .definition .pending { animation: none; } }
+.definition-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
 
 /* shadowing: só a frase em treino fica no tom normal */
 .fora { opacity: .35; transition: opacity .2s; }

@@ -4,6 +4,7 @@ import {
   getLanguageAdapter,
   isLanguageCode,
   TRANSLATION_ERROR_CODES,
+  type DefinitionView,
   type MarkView,
   type SentenceTranslationView,
   type TranslationScope,
@@ -238,6 +239,35 @@ function closeTranslation() {
   translation.value = null
 }
 
+/* ---------- ver a definição (menu): só consulta ---------- */
+/** A consulta aberta no popover: `view` nulo enquanto busca. */
+const definition = shallowRef<{ id: number; start: number; end: number; view: DefinitionView | null } | null>(null)
+let definitionId = 0
+
+/**
+ * As definições do dicionário, com a classe gramatical, num popover junto
+ * da palavra. Não cria card nem ocorrência, não chama a IA e não conta como
+ * ajuda; dali dá para marcar para estudar.
+ */
+async function onDefine(range: { start: number; end: number }) {
+  if (!view.value) return
+  const id = ++definitionId
+  definition.value = { id, ...range, view: null }
+  try {
+    const result = await reading.definition(view.value.text.id, range.start, range.end)
+    if (definition.value?.id === id) definition.value = { id, ...range, view: result }
+  } catch (cause) {
+    if (definition.value?.id !== id) return
+    definition.value = null
+    toast.add({ title: apiErrorMessage(cause), color: 'error' })
+  }
+}
+
+function closeDefinition() {
+  definitionId++
+  definition.value = null
+}
+
 /* ---------- a análise do sentido, que chega depois ---------- */
 const polls = new Map<number, number>()
 let pollTimer: ReturnType<typeof setInterval> | undefined
@@ -365,6 +395,7 @@ watch(view, (current, previous) => {
     wordAudio.stop()
     shadowing.close()
     closeTranslation()
+    closeDefinition()
   }
   if (current && current.text.id !== previous?.text.id) {
     progress.value = current.text.progress
@@ -458,6 +489,7 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
           :spoken="shadowing.active.value ? shadowing.spoken.value : readAloud.spoken.value"
           :hearing="hearing"
           :focus="shadowing.sentence.value"
+          :definition="definition"
           @listen="onListen"
           @mark="onMark"
           @know="onKnow"
@@ -465,6 +497,8 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
           @open="onOpen"
           @translate="onTranslate"
           @shadow="onShadow"
+          @define="onDefine"
+          @close-definition="closeDefinition"
         />
 
         <div class="reader-hint">

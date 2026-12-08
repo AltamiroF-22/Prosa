@@ -41,6 +41,8 @@ const fake = vi.hoisted(() => {
     translations: [] as { scope: 'palavra' | 'frase'; textId: number; start: number; end: number }[],
     /** Sem IA no servidor: o corpo do 503/429. */
     translationFails: null as TranslationUnavailable | null,
+    /** Os pedidos do "Ver a definição". */
+    definitions: [] as { textId: number; start: number; end: number }[],
   }
   /** Os sentidos de "trust" no dicionário falso. */
   const senses = [
@@ -241,6 +243,23 @@ mockNuxtImport('useReadingApi', () => () => {
         explanations: [],
       }
     },
+    /** Só "trust" está no dicionário falso, com os sentidos do WordNet. */
+    async definition(textId: number, start: number, end: number) {
+      state.definitions.push({ textId, start, end })
+      const source = state.sources.find((item) => item.summary.textId === textId)!
+      const text = source.body.slice(start, end)
+      const known = text.toLowerCase() === 'trust'
+      return {
+        term: { text, start, end },
+        lexeme: known ? { id: 1, term: 'trust', kind: 'word' as const, isOwn: false } : null,
+        senses: known
+          ? [
+              { partOfSpeech: 'v', gloss: 'have confidence or faith in' },
+              { partOfSpeech: 'n', gloss: 'a trustworthy state or quality' },
+            ]
+          : [],
+      }
+    },
     async translateWord(textId: number, start: number, end: number) {
       state.translations.push({ scope: 'palavra', textId, start, end })
       const source = state.sources.find((item) => item.summary.textId === textId)!
@@ -300,6 +319,7 @@ describe('Fontes → Leitor → fila', () => {
       navigations: [],
       clips: [],
       translations: [],
+      definitions: [],
       translationFails: null,
     })
     players.length = 0
@@ -369,7 +389,7 @@ describe('Fontes → Leitor → fila', () => {
     // 3b. O clique direito abre o menu de ações; "Marcar para estudar" marca
     await trust.trigger('contextmenu')
     await flushPromises()
-    expect(menuActions()).toEqual(['Marcar para estudar', 'Já sei (neste sentido)', 'Traduzir a palavra', 'Traduzir a frase', 'Shadowing desta frase'])
+    expect(menuActions()).toEqual(['Marcar para estudar', 'Já sei (neste sentido)', 'Ver a definição', 'Traduzir a palavra', 'Traduzir a frase', 'Shadowing desta frase'])
     expect(fake.state.marks).toEqual([])
     await choose('Marcar para estudar')
 
@@ -424,7 +444,7 @@ describe('Fontes → Leitor → fila', () => {
     expect(fake.state.marks).toHaveLength(1)
     await marked.trigger('contextmenu')
     await flushPromises()
-    expect(menuActions()).toEqual(['Abrir o painel', 'Já sei (neste sentido)', 'Traduzir a palavra', 'Traduzir a frase', 'Shadowing desta frase'])
+    expect(menuActions()).toEqual(['Abrir o painel', 'Já sei (neste sentido)', 'Ver a definição', 'Traduzir a palavra', 'Traduzir a frase', 'Shadowing desta frase'])
     await choose('Abrir o painel')
     expect(fake.state.marks).toHaveLength(1)
 
@@ -454,6 +474,7 @@ describe('Menu de ações do leitor', () => {
       navigations: [],
       clips: [],
       translations: [],
+      definitions: [],
       translationFails: null,
     })
     players.length = 0
@@ -528,7 +549,7 @@ describe('Menu de ações do leitor', () => {
     await word('talk').trigger('keydown', { key: 'ContextMenu' })
     await flushPromises()
     expect(menuLabel()).toBe('talk')
-    expect(menuActions()).toEqual(['Marcar para estudar', 'Já sei (neste sentido)', 'Traduzir a palavra', 'Traduzir a frase', 'Shadowing desta frase'])
+    expect(menuActions()).toEqual(['Marcar para estudar', 'Já sei (neste sentido)', 'Ver a definição', 'Traduzir a palavra', 'Traduzir a frase', 'Shadowing desta frase'])
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await flushPromises()
 
@@ -557,7 +578,7 @@ describe('Menu de ações do leitor', () => {
     document.dispatchEvent(new Event('pointerup'))
     await flushPromises()
     expect(menuLabel()).toBe('Trust')
-    expect(menuActions()).toEqual(['Marcar para estudar', 'Já sei (neste sentido)', 'Traduzir a palavra', 'Traduzir a frase', 'Shadowing desta frase'])
+    expect(menuActions()).toEqual(['Marcar para estudar', 'Já sei (neste sentido)', 'Ver a definição', 'Traduzir a palavra', 'Traduzir a frase', 'Shadowing desta frase'])
     expect(fake.state.clips).toEqual([])
 
     await choose('Marcar para estudar')
@@ -679,10 +700,57 @@ describe('Menu de ações do leitor', () => {
     document.dispatchEvent(new Event('pointerup'))
     await flushPromises()
 
-    expect(menuActions()).toEqual(['Marcar para estudar', 'Já sei (neste sentido)', 'Traduzir o trecho', 'Traduzir a frase', 'Shadowing desta frase'])
+    expect(menuActions()).toEqual(['Marcar para estudar', 'Já sei (neste sentido)', 'Ver a definição', 'Traduzir o trecho', 'Traduzir a frase', 'Shadowing desta frase'])
     await choose('Traduzir o trecho')
     expect(leitor.find('.translation .lbl').text()).toBe('Tradução do trecho')
     expect(leitor.find('.translation .term').text()).toBe('talk a lot→pt(talk a lot)')
+  })
+
+  /** O popover da definição (sai num portal, fora da página montada). */
+  const definitionPopover = () => document.querySelector<HTMLElement>('[data-testid="definition"]')
+
+  it('"Ver a definição" mostra os sentidos com a classe gramatical, sem criar nada', async () => {
+    const { word } = await openReader()
+    await word('Trust').trigger('contextmenu')
+    await flushPromises()
+    await choose('Ver a definição')
+
+    expect(fake.state.definitions).toEqual([{ textId: 1, start: BODY.indexOf('Trust'), end: BODY.indexOf('Trust') + 5 }])
+    const popover = definitionPopover()!
+    expect(popover.querySelector('.term')!.textContent!.trim()).toBe('Trust')
+    expect([...popover.querySelectorAll('.senses li')].map((item) => item.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+      'verbo have confidence or faith in',
+      'substantivo a trustworthy state or quality',
+    ])
+    // nada é gravado: nem marca, nem card, nem tradução
+    expect(fake.state.marks).toEqual([])
+    expect(fake.state.cards).toEqual([])
+    expect(fake.state.translations).toEqual([])
+
+    // Esc fecha sem fazer nada
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await flushPromises()
+    expect(definitionPopover()).toBeNull()
+    expect(fake.state.marks).toEqual([])
+  })
+
+  it('palavra sem definição: o popover diz e oferece marcar, com o "Desfazer"', async () => {
+    const { word } = await openReader()
+    await word('slowly').trigger('contextmenu')
+    await flushPromises()
+    await choose('Ver a definição')
+
+    const popover = definitionPopover()!
+    expect(popover.querySelector('.none')!.textContent!.trim()).toBe('O dicionário não tem definição para esta palavra.')
+    const button = [...popover.querySelectorAll('button')].find((item) => item.textContent!.trim() === 'Marcar para estudar')!
+    button.click()
+    await flushPromises()
+
+    expect(fake.state.marks).toHaveLength(1)
+    expect(definitionPopover()).toBeNull()
+    const toast = useToast().toasts.value.at(-1)!
+    expect(toast.title).toBe('Palavra marcada.')
+    expect(toast.actions?.[0]?.label).toBe('Desfazer')
   })
 
   it('sem IA, "Traduzir a frase" avisa o motivo e nada trava', async () => {
