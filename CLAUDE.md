@@ -213,16 +213,20 @@ compile o shared antes.
 - **Cores no texto**, por `wordState` do card do sentido marcado NESTE texto:
   - `trava`: lapses ≥ 2;
   - `alvo`: degrau ≥ 3;
-  - `user`: tem card.
+  - `user`: tem card;
+  - `sabida`: o sentido está sabido ("já sei", ver abaixo). Sem cor, como o "já dominada" do mock.
 
-  Não existe "dominada" por palavra: o domínio é do sentido, no histórico do card. Uma palavra sem
-  marca neste texto, mas com card (ativo) de algum sentido, ganha o estado `estudada`: só um
-  sublinhado leve e neutro, com a dica "você já estudou um sentido desta palavra".
+  Não existe "dominada" por palavra: o domínio é do sentido. Uma palavra sem marca neste texto,
+  mas com card (ativo, estudado ou sabido) de algum sentido, ganha o estado `estudada`: só um
+  sublinhado leve e neutro, com a dica "você já estudou (ou já sabe) um sentido desta palavra".
+  Ela **nunca** aparece como sabida sem marca: o app não sabe em que sentido ela foi usada ali.
 
   Nos textos em mandarim, só os caracteres aparecem, sem pinyin sobre o texto.
-- **Cobertura aproximada.** É a % das palavras do texto, contando repetições, cuja palavra tem
-  algum card ativo no degrau ≥ 3. É aproximada porque uma palavra sem marca não diz em que
-  sentido foi usada. É calculada ao salvar e recalculada ao abrir o texto no leitor.
+- **Cobertura aproximada.** É a % das palavras do texto, contando repetições, que estão numa
+  marca deste texto com o sentido sabido, ou cuja palavra tem algum card em estudo (não sabido)
+  no degrau ≥ 3. É aproximada porque uma palavra sem marca não diz em que sentido foi usada; por
+  isso o "já sei" só conta onde está marcado. É calculada ao salvar e recalculada ao abrir o
+  texto no leitor.
 - **Progresso.** `PATCH /texts/:id/progress` registra até onde a pessoa leu, e o valor só aumenta.
 - **Endpoints** (todos com login, filtrados pelo usuário):
   - `GET /sources?language=` e `POST /sources`;
@@ -248,9 +252,10 @@ compile o shared antes.
       mexe), pela tecla de menu ou Shift+F10 na palavra com foco e ao soltar um **arrastar**
       sobre várias palavras (arrastar seleciona o trecho, não marca direto). Fica embaixo ou em
       cima da palavra, nunca por cima. Mostra só o que cabe: "Abrir o painel" numa palavra
-      marcada, "Marcar para estudar" no resto, e sempre "Traduzir a palavra" ("o trecho", num
-      trecho) e "Traduzir a frase". Esc ou clicar fora fecha sem fazer nada. As outras ações
-      entram pelas sub-issues da VUL-11.
+      marcada, "Marcar para estudar" no resto; "Já sei (neste sentido)", ou "Voltar a estudar"
+      numa marca sabida (VUL-14, ver "Já sei" abaixo); e sempre "Traduzir a palavra" ("o
+      trecho", num trecho) e "Traduzir a frase". Esc ou clicar fora fecha sem fazer nada. As
+      outras ações entram pelas sub-issues da VUL-11.
       - **Traduzir** (VUL-22, `ReaderTranslationService`), em português, num cartão no topo do
         painel. Só sob pedido.
         - **A palavra** (`POST /texts/:id/word-translation`), para a leitura rápida: a frase vai
@@ -271,8 +276,11 @@ compile o shared antes.
     - **Teclado:** o texto é uma parada só do Tab (roving tabindex); as setas andam pelas
       palavras, Enter ouve. Fechar o menu aberto pelo teclado devolve o foco à palavra.
   - `components/MarkPanelItem.vue`: o painel da marca (sentido, "não é esse", sugestão, ajuda,
-    ouvir, desmarcar). Depois de marcar, um aviso com "Desfazer" fica 6 segundos.
-  - `pages/baralhos.vue`: um baralho por texto, cada card com o sentido e as frases.
+    ouvir, "Já sei"/"Voltar a estudar", desmarcar). Depois de marcar (ou do "já sei" pelo menu),
+    um aviso com "Desfazer" fica 6 segundos.
+  - `pages/baralhos.vue`: um baralho por texto, cada card com o sentido e as frases. O sentido
+    sabido ganha o selo "já sei" e o "Voltar a estudar": é ali que se vê e desfaz o que se disse
+    saber.
   - **Fonte chinesa:** entra por `:lang(zh)` no CSS, com o atributo `lang` igual ao locale do
     adapter.
   - **Voz:** sai do `useAudio` (ver "Áudio" abaixo). A voz do navegador é só o último recurso.
@@ -289,7 +297,8 @@ A unidade de estudo é a palavra NUM SENTIDO, vista num contexto, nunca a palavr
   - Criado pela IA para um usuário: `owner_user_id` preenchido e `source = 'ia'`, só dele até
     o admin promover. Quais sentidos alguém enxerga é decidido em `Sense.visibleTo(user)`.
 - **Card.** Um por (usuário, sentido): `sense_id` nulo é "sentido a definir", no máximo um por
-  palavra. `archived_at`: saiu da fila (`QueueService` ignora) e mantém o histórico.
+  palavra. `archived_at`: saiu da fila (`QueueService` ignora) e mantém o histórico. `known_at`:
+  o sentido está sabido ("já sei", abaixo), também fora da fila.
 - **Ocorrência.** `status`: `analisando`, `resolvida` ou `sem_analise`. `sense_chosen_by`:
   `ia` ou `usuario`. **A escolha do usuário sempre vence**: a IA nunca troca um sentido que ele
   escolheu. Quando o usuário troca o sentido da IA, a explicação e a leitura daquele sentido saem.
@@ -299,6 +308,27 @@ A unidade de estudo é a palavra NUM SENTIDO, vista num contexto, nunca a palavr
   - pôr no sentido: se o card "a definir" só tem esta ocorrência, ele mesmo vira o card do sentido
     (o histórico fica); senão a ocorrência muda para o card do sentido, criado ou desarquivado;
   - card que fica sem ocorrência: sem revisão é apagado; com revisão é arquivado.
+- **Já sei (neste sentido)** (VUL-14). O saber é do SENTIDO, nunca da palavra solta: "like"
+  (gostar) sabido não faz "like" (parecido) sabido.
+  - **É uma marca.** "Já sei" pelo menu é `POST /texts/:id/marks` com `known: true`: a
+    ocorrência nasce com `occurrences.known` e passa pelo mesmo caminho de marcar (a análise da IA
+    acha o sentido; sem IA, a pessoa escolhe à mão, como no "não é esse"). Vale para trechos.
+    Num lugar já marcado, `PUT /occurrences/:id/known` (`known`).
+  - **Fica no card do sentido.** `cards.known_at` = o sentido está sabido: o card sai da fila
+    (`QueueService` ignora, como o arquivado) e mantém o histórico. Um card em estudo do mesmo
+    sentido também sai. Quem decide é `OccurrenceService.syncKnown`, a partir das marcas: o card
+    do sentido é sabido quando alguma marca dele diz "já sei"; o card "a definir", só quando
+    todas dizem (espera fora da fila; uma marca para estudar na mesma palavra o devolve).
+    `syncKnown` roda ao marcar, ao pôr no sentido (inclusive no "não é esse", que leva o "já sei"
+    junto), ao desmarcar e ao trocar o "já sei".
+  - **Desfazer.** "Desfazer" (desmarcar) logo depois; "Voltar a estudar" no painel, no menu da
+    marca sabida (`PUT /occurrences/:id/known` com `false`) ou no baralho
+    (`DELETE /cards/:id/known`). Voltar a estudar vale para o sentido: todas as marcas do card
+    deixam de dizer "já sei".
+  - **Em outro texto**, a palavra sem marca não diz o sentido: fica `estudada`, nunca `sabida`, e
+    não conta na cobertura. Para valer ali, a pessoa diz "já sei" nela também (e a análise
+    confere o sentido daquele texto). Não há análise automática ao abrir o texto (decisão da
+    VUL-14: custaria IA em toda abertura).
 - **A IA por baixo** (`app/services/ai`, fora do core; o motor não sabe que ela existe).
   - `AiProvider` (JSON por saída estruturada, a chave entra em cada chamada) com dois provedores
     em `Ai.providers`, nesta ordem (o primeiro é o padrão de quem não escolheu):
@@ -343,6 +373,8 @@ A unidade de estudo é a palavra NUM SENTIDO, vista num contexto, nunca a palavr
   - `GET` e `DELETE /occurrences/:id` (painel; desmarcar e "Desfazer");
   - `GET /occurrences/:id/senses` e `PUT /occurrences/:id/sense` (`senseId`);
   - `POST /occurrences/:id/suggestion` (aceitar o trecho maior);
+  - `PUT /occurrences/:id/known` (`known`) e `DELETE /cards/:id/known` ("já sei" e "voltar a
+    estudar");
   - `GET /decks?language=` e `POST /cards/:id/archive`;
   - `GET /ai/settings` (`AiSettingsView`), `PUT /ai/provider` (`provider`), `PUT` e
     `DELETE /ai/keys/:provider`.
