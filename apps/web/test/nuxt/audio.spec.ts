@@ -79,6 +79,8 @@ function installSpeech(voices: { name: string; lang: string }[]) {
         voice: utterance.voice?.name,
       }),
     cancel: vi.fn(),
+    pause: vi.fn(),
+    resume: vi.fn(),
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
   }
@@ -320,6 +322,59 @@ describe('useAudio: a ordem do áudio', () => {
 
       expect(result.reason).toBe('rede')
       expect(spoken.map((item) => item.text)).toEqual([body])
+    })
+
+    it('pausar não pula para o próximo pedaço; continuar e parar sim', async () => {
+      installSpeech([])
+      // um arquivo que só acaba quando o teste manda
+      const players: { paused: boolean; end: () => void }[] = []
+      vi.stubGlobal(
+        'Audio',
+        class {
+          playbackRate = 1
+          paused = true
+          private ended: (() => void)[] = []
+          constructor() {
+            players.push(this as never)
+          }
+          addEventListener(event: string, listener: () => void) {
+            if (event === 'ended') this.ended.push(listener)
+          }
+          play() {
+            this.paused = false
+            return Promise.resolve()
+          }
+          pause() {
+            this.paused = true
+          }
+          end() {
+            this.ended.forEach((listener) => listener())
+          }
+        }
+      )
+      const audio = useAudio()
+      let done = false
+      const playing = audio.playText(7, body, en).then((result) => {
+        done = true
+        return result
+      })
+      await vi.advanceTimersByTimeAsync(10)
+
+      audio.pause()
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(players[0]!.paused).toBe(true)
+      expect(fake.pieceRequests).toEqual(['lista', 'pedaço 0', 'pedaço 1'])
+      expect(done).toBe(false)
+
+      audio.resume()
+      expect(players[0]!.paused).toBe(false)
+      players[0]!.end()
+      await vi.advanceTimersByTimeAsync(10)
+      expect(fake.pieceRequests).toContain('pedaço 2')
+
+      audio.stop()
+      const result = await playing
+      expect(result.via).toBe('generated')
     })
 
     it('stop() no meio: não toca o resto', async () => {

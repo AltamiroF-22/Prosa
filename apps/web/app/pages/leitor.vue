@@ -12,7 +12,7 @@ useHead({ title: 'Leitor — Prosa' })
 const route = useRoute()
 const preferences = usePreferencesStore()
 const reading = useReadingApi()
-const audio = useAudio()
+const readAloud = useReadAloud()
 const toast = useToast()
 
 const LAST_TEXT_KEY = 'prosa.leitor.ultimo'
@@ -174,14 +174,19 @@ onMounted(() => {
 })
 onBeforeUnmount(() => clearInterval(pollTimer))
 
+/** O botão do "Ouvir tudo": começa, pausa e continua. */
 async function listenAll() {
+  if (readAloud.status.value === 'tocando') return readAloud.pause()
+  if (readAloud.status.value === 'pausado') return readAloud.resume()
   if (!view.value) return
-  // parágrafo a parágrafo, como o servidor corta: cada um com o próprio cache
+  // parágrafo a parágrafo, como o servidor corta, com a palavra falada destacada
   const { id, body } = view.value.text
-  const result = await audio.playText(id, body, adapter.value)
-  const message = audio.notice(adapter.value, result)
+  const result = await readAloud.start(id, body, adapter.value)
+  const message = readAloud.notice(adapter.value, result)
   if (message) toast.add({ title: message, color: 'neutral' })
 }
+
+const LISTEN_LABELS = { parado: 'Ouvir tudo', tocando: 'Pausar', pausado: 'Continuar' } as const
 
 /* ---------- progresso de leitura ---------- */
 const doc = ref<HTMLElement | null>(null)
@@ -213,6 +218,8 @@ watch(progress, (value) => {
 })
 
 watch(view, (current, previous) => {
+  // outro texto: a leitura do anterior para
+  if (current?.text.id !== previous?.text.id) readAloud.stop()
   if (current && current.text.id !== previous?.text.id) {
     progress.value = current.text.progress
     saved = current.text.progress
@@ -223,7 +230,7 @@ watch(view, (current, previous) => {
 onMounted(() => window.addEventListener('scroll', measure, { passive: true }))
 onBeforeUnmount(() => {
   window.removeEventListener('scroll', measure)
-  audio.stop()
+  readAloud.stop()
 })
 
 const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' } as const
@@ -280,15 +287,24 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
       <div ref="doc" class="reader-doc">
         <div class="tools">
           <UButton size="sm" variant="outline" @click="listenAll">
-            Ouvir tudo
+            {{ LISTEN_LABELS[readAloud.status.value] }}
           </UButton>
-          <span class="lbl">ouça uma vez antes de ler</span>
+          <UButton
+            v-if="readAloud.status.value !== 'parado'"
+            size="sm"
+            variant="ghost"
+            @click="readAloud.stop()"
+          >
+            Parar
+          </UButton>
+          <span v-else class="lbl">ouça uma vez antes de ler</span>
         </div>
 
         <ReaderProse
           :tokens="view.tokens"
           :marks="view.marks"
           :locale="adapter.locale"
+          :spoken="readAloud.spoken.value"
           @mark="onMark"
           @open="onOpen"
         />

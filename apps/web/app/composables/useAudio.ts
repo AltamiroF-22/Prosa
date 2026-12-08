@@ -90,14 +90,6 @@ function preload(src: string) {
   return audio
 }
 
-/** Termina quando o arquivo acaba, é pausado (stop) ou dá erro. */
-const finished = (audio: HTMLAudioElement) =>
-  new Promise<void>((resolve) => {
-    for (const event of ['ended', 'pause', 'error']) {
-      audio.addEventListener(event, () => resolve(), { once: true })
-    }
-  })
-
 /**
  * Todo áudio do app, na ordem:
  * 1. mandarim, palavra solta: a gravação humana (audio-cmn), quando existe;
@@ -111,12 +103,44 @@ export function useAudio() {
   let player: HTMLAudioElement | null = null
   /** Muda a cada stop(): uma sequência em andamento vê e para. */
   let run = 0
+  /** Solta quem espera o arquivo atual acabar (stop). */
+  let interrupt: (() => void) | null = null
 
   function stop() {
     run++
     player?.pause()
     player = null
+    interrupt?.()
     if (speechSupported()) window.speechSynthesis.cancel()
+  }
+
+  /**
+   * Pausa o que está tocando, sem perder o lugar. Pausar não termina o
+   * arquivo: a sequência do "Ouvir tudo" espera o continuar.
+   */
+  function pause() {
+    player?.pause()
+    if (speechSupported()) window.speechSynthesis.pause()
+  }
+
+  /** Continua de onde pausou. */
+  function resume() {
+    void player?.play().catch(() => undefined)
+    if (speechSupported()) window.speechSynthesis.resume()
+  }
+
+  /** Termina quando o arquivo acaba, dá erro ou o stop() interrompe. Pausar não termina. */
+  function finished(audio: HTMLAudioElement) {
+    return new Promise<void>((resolve) => {
+      const done = () => {
+        if (interrupt === done) interrupt = null
+        resolve()
+      }
+      interrupt = done
+      for (const event of ['ended', 'error']) {
+        audio.addEventListener(event, done, { once: true })
+      }
+    })
   }
 
   async function playFile(src: string, slow: boolean) {
@@ -249,6 +273,7 @@ export function useAudio() {
         player = audio
         await audio.play()
         options.onPiece?.(fetched.piece, audio)
+        if (run !== mine) break
         await finished(audio)
       } catch {
         player = null
@@ -277,7 +302,7 @@ export function useAudio() {
     return null
   }
 
-  return { play, playWord, playText, stop, notice }
+  return { play, playWord, playText, stop, pause, resume, notice }
 }
 
 /** Só para testes: esquece os avisos já dados. */

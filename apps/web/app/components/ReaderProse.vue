@@ -12,11 +12,16 @@ import type { AnalyzedToken, TextMark } from '@prosa/shared'
  * palavra: palavra sem marca aqui, mas com card de algum sentido, ganha só
  * um sublinhado leve e neutro. Trechos marcados ganham a faixa de
  * "marcada"; marca esperando a análise do sentido pulsa de leve.
+ *
+ * Durante o "Ouvir tudo", a palavra falada (`spoken`) ganha um contorno,
+ * por cima da cor da marca (as duas aparecem juntas), e o texto rola para
+ * ela não sair da tela.
  */
 const props = defineProps<{
   tokens: AnalyzedToken[]
   marks: TextMark[]
   locale: string
+  spoken?: { start: number; end: number } | null
 }>()
 
 const emit = defineEmits<{
@@ -57,8 +62,33 @@ function classes(token: AnalyzedToken, index: number) {
     phr: !ownMark && phrase !== undefined,
     pend: analyzing.value.has(token.markId ?? phrase ?? -1),
     sel: selection.active && index >= low.value && index <= high.value && token.isWord,
+    fala: isSpoken(token),
   }
 }
+
+function isSpoken(token: AnalyzedToken) {
+  const spoken = props.spoken
+  return !!spoken && token.start < spoken.end && token.end > spoken.start
+}
+
+/* ---------- a palavra falada não sai da tela ---------- */
+const root = ref<HTMLElement | null>(null)
+/** Margem, em px, do topo e do pé da tela: a palavra passou dela, o texto rola. */
+const SCROLL_MARGIN = 96
+
+watch(
+  () => props.spoken,
+  (spoken) => {
+    if (!spoken) return
+    const element = root.value?.querySelector<HTMLElement>('.w.fala')
+    if (!element) return
+    const rect = element.getBoundingClientRect()
+    if (rect.top >= SCROLL_MARGIN && rect.bottom <= window.innerHeight - SCROLL_MARGIN) return
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    element.scrollIntoView?.({ block: 'center', behavior: reduced ? 'auto' : 'smooth' })
+  },
+  { flush: 'post' }
+)
 
 function wordIndexAt(x: number, y: number): number | null {
   const element = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-i]')
@@ -117,7 +147,7 @@ onBeforeUnmount(() => {
 <template>
   <!-- Um span por token, cada um numa linha só: com white-space: pre-wrap,
        qualquer espaço a mais no template apareceria no meio do texto. -->
-  <div class="prose" :lang="locale">
+  <div ref="root" class="prose" :lang="locale">
     <span v-for="(token, index) in tokens" :key="token.start" :class="token.isWord ? ['w', classes(token, index)] : undefined" :data-i="token.isWord ? index : undefined" :title="token.state === 'estudada' ? STUDIED_TITLE : undefined" @pointerdown="token.isWord && start($event, index)">{{ token.text }}</span>
   </div>
 </template>
@@ -161,4 +191,7 @@ onBeforeUnmount(() => {
 @keyframes pend { 50% { opacity: .55; } }
 @media (prefers-reduced-motion: reduce) { .w.pend { animation: none; opacity: .7; } }
 .w.sel { color: inherit; }
+
+/* a palavra falada no "Ouvir tudo": um contorno, que não apaga a cor da marca */
+.w.fala { outline: 2px solid var(--tinta); outline-offset: 1px; border-radius: 3px; }
 </style>
