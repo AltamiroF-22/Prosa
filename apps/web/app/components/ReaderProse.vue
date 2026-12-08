@@ -3,9 +3,16 @@ import type { AnalyzedToken, TextMark } from '@prosa/shared'
 
 /**
  * O texto no leitor, do jeito que foi colado (quebras de linha e espaços
- * preservados). Clique numa palavra = marca a palavra; arrastar sobre
- * várias = marca o trecho; Esc cancela um arrastar no meio. Clique numa
- * marca já feita abre o painel dela. Funciona com mouse e com toque.
+ * preservados). Clique (ou toque) numa palavra = ouve a palavra, e só:
+ * não marca nem abre painel, inclusive numa palavra marcada. Arrastar
+ * sobre várias = marca o trecho; Esc cancela um arrastar no meio.
+ * Funciona com mouse e com toque.
+ *
+ * Até o menu de ações (VUL-11), o clique direito faz o que o clique fazia:
+ * marca a palavra, ou abre o painel de uma palavra já marcada.
+ *
+ * A palavra que está tocando (`hearing`) ganha o mesmo verde pastel da
+ * palavra falada.
  *
  * Cores do protótipo, pelo card do sentido marcado neste texto: marcada
  * por você, alvo do treino, onde travou. Não existe "dominada" por
@@ -23,9 +30,11 @@ const props = defineProps<{
   marks: TextMark[]
   locale: string
   spoken?: { start: number; end: number } | null
+  hearing?: { start: number; end: number } | null
 }>()
 
 const emit = defineEmits<{
+  listen: [word: { start: number; end: number; text: string }]
   mark: [range: { start: number; end: number }]
   open: [markId: number]
 }>()
@@ -63,13 +72,12 @@ function classes(token: AnalyzedToken, index: number) {
     phr: !ownMark && phrase !== undefined,
     pend: analyzing.value.has(token.markId ?? phrase ?? -1),
     sel: selection.active && index >= low.value && index <= high.value && token.isWord,
-    fala: isSpoken(token),
+    fala: overlaps(token, props.spoken) || overlaps(token, props.hearing),
   }
 }
 
-function isSpoken(token: AnalyzedToken) {
-  const spoken = props.spoken
-  return !!spoken && token.start < spoken.end && token.end > spoken.start
+function overlaps(token: AnalyzedToken, range: { start: number; end: number } | null | undefined) {
+  return !!range && token.start < range.end && token.end > range.start
 }
 
 /* ---------- a palavra falada não sai da tela ---------- */
@@ -115,15 +123,26 @@ function finish() {
   const last = props.tokens[high.value]
   if (!first || !last) return
 
-  // clique numa marca já feita: abre o painel dela
+  // clique numa palavra (marcada ou não): só ouve
   if (low.value === high.value) {
-    const markId = first.markId ?? phraseOf.value.get(low.value)
-    if (markId !== undefined && markId !== null) {
-      emit('open', markId)
-      return
-    }
+    emit('listen', { start: first.start, end: first.end, text: first.text })
+    return
   }
   emit('mark', { start: first.start, end: last.end })
+}
+
+/**
+ * Provisório, até o menu de ações (VUL-11): o clique direito marca a
+ * palavra, ou abre o painel de uma palavra já marcada.
+ */
+function menu(event: MouseEvent, index: number) {
+  event.preventDefault()
+  selection.active = false
+  const token = props.tokens[index]
+  if (!token) return
+  const markId = token.markId ?? phraseOf.value.get(index)
+  if (markId !== undefined && markId !== null) emit('open', markId)
+  else emit('mark', { start: token.start, end: token.end })
 }
 
 /** Esc cancela um arrastar no meio, sem marcar nada. */
@@ -131,17 +150,22 @@ function cancel(event: KeyboardEvent) {
   if (event.key === 'Escape' && selection.active) selection.active = false
 }
 
+/** O navegador tomou o toque (para rolar a página): não é clique nem arrastar. */
+function abandon() {
+  selection.active = false
+}
+
 onMounted(() => {
   document.addEventListener('pointermove', move)
   document.addEventListener('pointerup', finish)
-  document.addEventListener('pointercancel', finish)
+  document.addEventListener('pointercancel', abandon)
   document.addEventListener('keydown', cancel)
 })
 onBeforeUnmount(() => {
   document.removeEventListener('keydown', cancel)
   document.removeEventListener('pointermove', move)
   document.removeEventListener('pointerup', finish)
-  document.removeEventListener('pointercancel', finish)
+  document.removeEventListener('pointercancel', abandon)
 })
 </script>
 
@@ -149,7 +173,7 @@ onBeforeUnmount(() => {
   <!-- Um span por token, cada um numa linha só: com white-space: pre-wrap,
        qualquer espaço a mais no template apareceria no meio do texto. -->
   <div ref="root" class="prose" :lang="locale">
-    <span v-for="(token, index) in tokens" :key="token.start" :class="token.isWord ? ['w', classes(token, index)] : undefined" :data-i="token.isWord ? index : undefined" :title="token.state === 'estudada' ? STUDIED_TITLE : undefined" @pointerdown="token.isWord && start($event, index)">{{ token.text }}</span>
+    <span v-for="(token, index) in tokens" :key="token.start" :class="token.isWord ? ['w', classes(token, index)] : undefined" :data-i="token.isWord ? index : undefined" :title="token.state === 'estudada' ? STUDIED_TITLE : undefined" @pointerdown="token.isWord && start($event, index)" @contextmenu="token.isWord && menu($event, index)">{{ token.text }}</span>
   </div>
 </template>
 
@@ -193,7 +217,7 @@ onBeforeUnmount(() => {
 @media (prefers-reduced-motion: reduce) { .w.pend { animation: none; opacity: .7; } }
 .w.sel { color: inherit; }
 
-/* a palavra falada no "Ouvir tudo": verde pastel, que só cobre a cor da marca enquanto é falada */
+/* a palavra falada no "Ouvir tudo", ou a que toca depois de um clique: verde pastel, que só cobre a cor da marca enquanto é falada */
 .w.fala {
   background: var(--mk-fala); color: var(--mk-ink);
   box-shadow: -.22em 0 0 var(--mk-fala), .22em 0 0 var(--mk-fala);

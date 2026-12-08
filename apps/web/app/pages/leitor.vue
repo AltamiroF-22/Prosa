@@ -179,6 +179,7 @@ async function listenAll() {
   if (readAloud.status.value === 'tocando') return readAloud.pause()
   if (readAloud.status.value === 'pausado') return readAloud.resume()
   if (!view.value) return
+  wordAudio.stop()
   // parágrafo a parágrafo, como o servidor corta, com a palavra falada destacada
   const { id, body } = view.value.text
   const result = await readAloud.start(id, body, adapter.value)
@@ -187,6 +188,30 @@ async function listenAll() {
 }
 
 const LISTEN_LABELS = { parado: 'Ouvir tudo', tocando: 'Pausar', pausado: 'Continuar' } as const
+
+/* ---------- clique numa palavra: ouve a palavra ---------- */
+const wordAudio = useAudio()
+/** A palavra que está tocando, para o destaque no texto. */
+const hearing = shallowRef<{ start: number; end: number } | null>(null)
+
+/**
+ * Ouve a palavra sozinha (nunca recortada do áudio da frase), na voz de
+ * Configurações e pelo cache do servidor. Não cria nada e não conta como
+ * ajuda. Clicar de novo recomeça; outra palavra para a anterior; o "Ouvir
+ * tudo" pausa, e continua de onde estava.
+ */
+async function onListen(word: { start: number; end: number; text: string }) {
+  if (readAloud.status.value === 'tocando') readAloud.pause()
+  const range = { start: word.start, end: word.end }
+  hearing.value = range
+  const result = await wordAudio.playWord(word.text, adapter.value, {
+    onEnd: () => {
+      if (hearing.value === range) hearing.value = null
+    },
+  })
+  const message = wordAudio.notice(adapter.value, result)
+  if (message) toast.add({ title: message, color: 'neutral' })
+}
 
 /* ---------- progresso de leitura ---------- */
 const doc = ref<HTMLElement | null>(null)
@@ -219,7 +244,10 @@ watch(progress, (value) => {
 
 watch(view, (current, previous) => {
   // outro texto: a leitura do anterior para
-  if (current?.text.id !== previous?.text.id) readAloud.stop()
+  if (current?.text.id !== previous?.text.id) {
+    readAloud.stop()
+    wordAudio.stop()
+  }
   if (current && current.text.id !== previous?.text.id) {
     progress.value = current.text.progress
     saved = current.text.progress
@@ -231,6 +259,7 @@ onMounted(() => window.addEventListener('scroll', measure, { passive: true }))
 onBeforeUnmount(() => {
   window.removeEventListener('scroll', measure)
   readAloud.stop()
+  wordAudio.stop()
 })
 
 const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' } as const
@@ -305,12 +334,14 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
           :marks="view.marks"
           :locale="adapter.locale"
           :spoken="readAloud.spoken.value"
+          :hearing="hearing"
+          @listen="onListen"
           @mark="onMark"
           @open="onOpen"
         />
 
         <div class="reader-hint">
-          Clique = palavra · arraste = trecho · Esc cancela · clique numa marca abre o painel
+          Clique = ouve a palavra · arraste = marca o trecho · clique direito = marca a palavra ou abre a marca · Esc cancela
           <div class="legend">
             <span><i style="background: var(--mk-user)" />marcada por você</span>
             <span><i style="background: var(--mk-alvo)" />alvo do treino</span>
@@ -327,7 +358,7 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
           <span class="chip">{{ sessionMarks.length }}</span>
         </div>
         <div v-if="sessionMarks.length === 0" class="empty">
-          Nada marcado ainda.<br>Clique numa palavra — ou arraste sobre várias para pegar um trecho.
+          Nada marcado ainda.<br>Clique direito numa palavra para marcar — ou arraste sobre várias para pegar um trecho.
         </div>
         <MarkPanelItem
           v-for="mark in sessionMarks"
