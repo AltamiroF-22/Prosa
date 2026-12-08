@@ -236,10 +236,10 @@ export interface Registry {
       body: {}
       paramsTuple: [ParamValue]
       params: { id: ParamValue }
-      query: {}
+      query: ExtractQueryForGet<InferInput<(typeof import('#validators/reading').definitionValidator)>>
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/texts_controller').default['definition']>>>
-      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/texts_controller').default['definition']>>>
-      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/texts_controller').default['definition']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/texts_controller').default['definition']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/texts_controller').default['definition']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'texts.word_translation': {
