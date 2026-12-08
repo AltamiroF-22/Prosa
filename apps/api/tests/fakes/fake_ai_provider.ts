@@ -25,10 +25,15 @@ export interface FakeExerciseItem {
   source_sentence: string | null
 }
 
-/** Uma frase como a IA recebe no pedido de tradução (menu do leitor). */
+/**
+ * Um pedido de tradução do menu do leitor, como a IA recebe. Na frase,
+ * `context` é o parágrafo; na palavra, `term` vem preenchido e a frase traz
+ * o termo entre ⟦ ⟧.
+ */
 export interface FakeTranslationItem {
   sentence: string
-  context: string | null
+  context?: string | null
+  term?: string
 }
 
 /** O que o teste quer responder para um exercício. */
@@ -71,11 +76,11 @@ export default class FakeAiProvider implements AiProvider {
   readonly exerciseCalls: { items: FakeExerciseItem[]; apiKey: string }[] = []
   /** A resposta de cada exercício (attempt conta os pedidos de exercícios, a partir de 1). */
   exercise: (item: FakeExerciseItem, attempt: number) => FakeExerciseAnswer = simpleExercise
-  /** Os pedidos de tradução de frase. */
+  /** Os pedidos de tradução do leitor (palavra e frase). */
   readonly translationCalls: { item: FakeTranslationItem; system: string; apiKey: string }[] = []
   /** A resposta de cada tradução (attempt conta os pedidos de tradução, a partir de 1). */
   translation: (item: FakeTranslationItem, attempt: number) => unknown = (item) => ({
-    translation_pt: `tradução de: ${item.sentence}`,
+    translation_pt: item.term ? `pt(${item.term})` : `tradução de: ${item.sentence}`,
   })
   usage: AiUsage = { inputTokens: 1000, outputTokens: 200 }
   fail: AiErrorCode | null | ((apiKey: string) => AiErrorCode | null) = null
@@ -105,9 +110,11 @@ export default class FakeAiProvider implements AiProvider {
       marks?: FakeMark[]
       items?: FakeExerciseItem[]
       translate?: FakeTranslationItem
+      translate_term?: FakeTranslationItem
     }
     if (body.items) return this.exercises(body.items, request.apiKey)
     if (body.translate) return this.translate(body.translate, request)
+    if (body.translate_term) return this.translate(body.translate_term, request)
     const marks = body.marks ?? []
     this.calls.push({ marks, system: request.system, apiKey: request.apiKey })
     const code = typeof this.fail === 'function' ? this.fail(request.apiKey) : this.fail

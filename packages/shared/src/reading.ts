@@ -175,6 +175,28 @@ export interface DeckView {
   cards: DeckCardView[]
 }
 
+/**
+ * O que o menu do leitor traduz para o português:
+ * - `palavra`: a palavra (ou o trecho) no sentido da frase;
+ * - `frase`: a frase inteira em que ela aparece.
+ */
+export const TRANSLATION_SCOPES = ['palavra', 'frase'] as const
+export type TranslationScope = (typeof TRANSLATION_SCOPES)[number]
+
+/**
+ * POST /texts/:id/word-translation: a palavra (ou o trecho) traduzida no
+ * sentido da frase, para a leitura rápida. A frase vai para a IA só como
+ * contexto.
+ */
+export interface WordTranslationView {
+  /** A palavra ou o trecho, com a posição no texto. */
+  term: { text: string; start: number; end: number }
+  sentence: { text: string; start: number; end: number }
+  translation: string
+  /** true quando a tradução já estava guardada: nada foi gasto. */
+  cached: boolean
+}
+
 /** POST /texts/:id/translation: a frase em que o trecho aparece, traduzida para o português. */
 export interface SentenceTranslationView {
   /** A frase, com a posição no texto (o trecho que cruza frases leva todas). */
@@ -185,7 +207,7 @@ export interface SentenceTranslationView {
 }
 
 /**
- * Por que a frase não foi traduzida:
+ * Por que a palavra ou a frase não foi traduzida:
  * - `nao_configurado`: sem chave de IA (nem do usuário, nem do app);
  * - `limite_usuario`: o limite de gasto do dia com a chave do app;
  * - `teto_mensal`: o teto do mês do app;
@@ -199,7 +221,7 @@ export const TRANSLATION_ERROR_CODES = [
 ] as const
 export type TranslationErrorCode = (typeof TRANSLATION_ERROR_CODES)[number]
 
-/** Corpo do erro de POST /texts/:id/translation (429 nos limites, 503 no resto). */
+/** Corpo do erro das traduções do leitor (429 nos limites, 503 no resto). */
 export interface TranslationUnavailable {
   code: TranslationErrorCode
   message: string

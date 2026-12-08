@@ -35,8 +35,8 @@ const fake = vi.hoisted(() => {
     navigations: [] as unknown[],
     /** Os pedidos de áudio gerado (GET /audio). */
     clips: [] as { text: string; language: string }[],
-    /** Os pedidos de tradução da frase (POST /texts/:id/translation). */
-    translations: [] as { textId: number; start: number; end: number }[],
+    /** Os pedidos de tradução da palavra e da frase. */
+    translations: [] as { scope: 'palavra' | 'frase'; textId: number; start: number; end: number }[],
     /** Sem IA no servidor: o corpo do 503/429. */
     translationFails: null as TranslationUnavailable | null,
   }
@@ -221,8 +221,15 @@ mockNuxtImport('useReadingApi', () => () => {
         explanations: [],
       }
     },
+    async translateWord(textId: number, start: number, end: number) {
+      state.translations.push({ scope: 'palavra', textId, start, end })
+      const source = state.sources.find((item) => item.summary.textId === textId)!
+      const term = source.body.slice(start, end)
+      const sentence = sentenceAround(en, source.body, start, end)
+      return { term: { text: term, start, end }, sentence, translation: `pt(${term})`, cached: false }
+    },
     async translateSentence(textId: number, start: number, end: number) {
-      state.translations.push({ textId, start, end })
+      state.translations.push({ scope: 'frase', textId, start, end })
       if (state.translationFails) {
         const error = new FetchError('sem IA')
         Object.assign(error, { status: 503, data: state.translationFails })
@@ -342,7 +349,7 @@ describe('Fontes → Leitor → fila', () => {
     // 3b. O clique direito abre o menu de ações; "Marcar para estudar" marca
     await trust.trigger('contextmenu')
     await flushPromises()
-    expect(menuActions()).toEqual(['Marcar para estudar', 'Traduzir a frase'])
+    expect(menuActions()).toEqual(['Marcar para estudar', 'Traduzir a palavra', 'Traduzir a frase'])
     expect(fake.state.marks).toEqual([])
     await choose('Marcar para estudar')
 
@@ -397,7 +404,7 @@ describe('Fontes → Leitor → fila', () => {
     expect(fake.state.marks).toHaveLength(1)
     await marked.trigger('contextmenu')
     await flushPromises()
-    expect(menuActions()).toEqual(['Abrir o painel', 'Traduzir a frase'])
+    expect(menuActions()).toEqual(['Abrir o painel', 'Traduzir a palavra', 'Traduzir a frase'])
     await choose('Abrir o painel')
     expect(fake.state.marks).toHaveLength(1)
 
@@ -501,7 +508,7 @@ describe('Menu de ações do leitor', () => {
     await word('talk').trigger('keydown', { key: 'ContextMenu' })
     await flushPromises()
     expect(menuLabel()).toBe('talk')
-    expect(menuActions()).toEqual(['Marcar para estudar', 'Traduzir a frase'])
+    expect(menuActions()).toEqual(['Marcar para estudar', 'Traduzir a palavra', 'Traduzir a frase'])
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await flushPromises()
 
@@ -530,7 +537,7 @@ describe('Menu de ações do leitor', () => {
     document.dispatchEvent(new Event('pointerup'))
     await flushPromises()
     expect(menuLabel()).toBe('Trust')
-    expect(menuActions()).toEqual(['Marcar para estudar', 'Traduzir a frase'])
+    expect(menuActions()).toEqual(['Marcar para estudar', 'Traduzir a palavra', 'Traduzir a frase'])
     expect(fake.state.clips).toEqual([])
 
     await choose('Marcar para estudar')
@@ -575,8 +582,9 @@ describe('Menu de ações do leitor', () => {
     await choose('Traduzir a frase')
 
     expect(fake.state.translations).toEqual([
-      { textId: 1, start: BODY.indexOf('built'), end: BODY.indexOf('built') + 5 },
+      { scope: 'frase', textId: 1, start: BODY.indexOf('built'), end: BODY.indexOf('built') + 5 },
     ])
+    expect(leitor.find('.translation .lbl').text()).toBe('Tradução da frase')
     const card = leitor.find('.translation')
     expect(card.find('.original').text()).toBe('Trust is built slowly.')
     expect(card.find('.original').attributes('lang')).toBe('en-US')
@@ -588,6 +596,37 @@ describe('Menu de ações do leitor', () => {
     // fechar tira a tradução do painel
     await card.find('button[aria-label="Fechar a tradução"]').trigger('click')
     expect(leitor.find('.translation').exists()).toBe(false)
+  })
+
+  it('"Traduzir a palavra" mostra só a palavra em português, com a frase de contexto', async () => {
+    const { leitor, word } = await openReader()
+    await word('built').trigger('contextmenu')
+    await flushPromises()
+    await choose('Traduzir a palavra')
+
+    expect(fake.state.translations).toEqual([
+      { scope: 'palavra', textId: 1, start: BODY.indexOf('built'), end: BODY.indexOf('built') + 5 },
+    ])
+    const card = leitor.find('.translation')
+    expect(card.find('.lbl').text()).toBe('Tradução da palavra')
+    expect(card.find('.term').text()).toBe('built→pt(built)')
+    expect(card.find('.original').text()).toBe('Trust is built slowly.')
+    expect(fake.state.marks).toEqual([])
+    expect(fake.state.cards).toEqual([])
+  })
+
+  it('num trecho arrastado, a ação vira "Traduzir o trecho"', async () => {
+    const { leitor, word } = await openReader()
+    vi.spyOn(document, 'elementFromPoint').mockReturnValue(word('lot').element)
+    await word('talk').trigger('pointerdown', { button: 0 })
+    document.dispatchEvent(new PointerEvent('pointermove', { clientX: 1, clientY: 1 }))
+    document.dispatchEvent(new Event('pointerup'))
+    await flushPromises()
+
+    expect(menuActions()).toEqual(['Marcar para estudar', 'Traduzir o trecho', 'Traduzir a frase'])
+    await choose('Traduzir o trecho')
+    expect(leitor.find('.translation .lbl').text()).toBe('Tradução do trecho')
+    expect(leitor.find('.translation .term').text()).toBe('talk a lot→pt(talk a lot)')
   })
 
   it('sem IA, "Traduzir a frase" avisa o motivo e nada trava', async () => {

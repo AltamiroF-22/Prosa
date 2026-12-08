@@ -72,7 +72,12 @@ router
       .patch('texts/:id/progress', [controllers.Texts, 'progress'])
       .where('id', router.matchers.number())
       .as('texts.progress')
-    // Menu do leitor: traduzir a frase (IA, só sob pedido)
+    // Menu do leitor: traduzir a palavra e a frase (IA, só sob pedido)
+    router
+      .post('texts/:id/word-translation', [controllers.Texts, 'translateWord'])
+      .where('id', router.matchers.number())
+      .use(throttleTranslations)
+      .as('texts.word_translation')
     router
       .post('texts/:id/translation', [controllers.Texts, 'translate'])
       .where('id', router.matchers.number())

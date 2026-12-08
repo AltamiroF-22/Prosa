@@ -6,9 +6,11 @@ import {
   TRANSLATION_ERROR_CODES,
   type MarkView,
   type SentenceTranslationView,
+  type TranslationScope,
   type TextView,
   type TranslationUnavailable,
   type UnmarkResult,
+  type WordTranslationView,
 } from '@prosa/shared'
 
 useHead({ title: 'Leitor — Prosa' })
@@ -145,9 +147,12 @@ function onRemoved(occurrenceId: number, result: UnmarkResult) {
   void reload()
 }
 
-/* ---------- traduzir a frase (menu), só sob pedido ---------- */
-/** A tradução no topo do painel: pedida (sem `view` ainda) ou pronta. */
-const translation = shallowRef<{ id: number; view: SentenceTranslationView | null } | null>(null)
+/* ---------- traduzir a palavra ou a frase (menu), só sob pedido ---------- */
+/** A tradução no topo do painel: pedida (sem resultado ainda) ou pronta. */
+type TranslationCard =
+  | { id: number; scope: 'palavra'; title: string; view: WordTranslationView | null }
+  | { id: number; scope: 'frase'; title: string; view: SentenceTranslationView | null }
+const translation = shallowRef<TranslationCard | null>(null)
 let translationId = 0
 
 /** O motivo que o servidor deu (sem IA, no limite…) ou a mensagem de sempre. */
@@ -158,17 +163,36 @@ function translationError(cause: unknown) {
 }
 
 /**
- * A frase em que a palavra (ou o trecho) aparece, em português. A mesma
- * frase já traduzida volta do servidor sem gastar. Sem IA, avisa e nada
+ * Em português, no topo do painel:
+ * - a palavra (ou o trecho) no sentido da frase, para a leitura rápida (a
+ *   frase vai para a IA só como contexto);
+ * - ou a frase inteira em que ela aparece.
+ *
+ * O que já foi traduzido volta do servidor sem gastar. Sem IA, avisa e nada
  * trava. Não conta como ajuda nos cards.
  */
-async function onTranslate(range: { start: number; end: number }) {
+async function onTranslate(request: {
+  start: number
+  end: number
+  scope: TranslationScope
+  phrase: boolean
+}) {
   if (!view.value) return
   const id = ++translationId
-  translation.value = { id, view: null }
+  const textId = view.value.text.id
+  const { start, end } = request
   try {
-    const result = await reading.translateSentence(view.value.text.id, range.start, range.end)
-    if (translation.value?.id === id) translation.value = { id, view: result }
+    if (request.scope === 'palavra') {
+      const title = request.phrase ? 'Tradução do trecho' : 'Tradução da palavra'
+      translation.value = { id, scope: 'palavra', title, view: null }
+      const result = await reading.translateWord(textId, start, end)
+      if (translation.value?.id === id) translation.value = { id, scope: 'palavra', title, view: result }
+    } else {
+      const title = 'Tradução da frase'
+      translation.value = { id, scope: 'frase', title, view: null }
+      const result = await reading.translateSentence(textId, start, end)
+      if (translation.value?.id === id) translation.value = { id, scope: 'frase', title, view: result }
+    }
   } catch (cause) {
     if (translation.value?.id !== id) return
     translation.value = null
@@ -397,7 +421,7 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
       <aside class="panel" aria-label="Marcadas nesta sessão">
         <div v-if="translation" class="translation" aria-live="polite">
           <div class="translation-top">
-            <span class="lbl">Tradução da frase</span>
+            <span class="lbl">{{ translation.title }}</span>
             <UButton
               size="xs"
               variant="ghost"
@@ -407,7 +431,17 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
               @click="closeTranslation"
             />
           </div>
-          <template v-if="translation.view">
+          <template v-if="translation.scope === 'palavra' && translation.view">
+            <p class="term">
+              <span :lang="adapter.locale">{{ translation.view.term.text }}</span>
+              <span class="arrow" aria-hidden="true">→</span>
+              <span class="translated" lang="pt-BR">{{ translation.view.translation }}</span>
+            </p>
+            <p class="original" :lang="adapter.locale">
+              {{ translation.view.sentence.text }}
+            </p>
+          </template>
+          <template v-else-if="translation.scope === 'frase' && translation.view">
             <p class="original" :lang="adapter.locale">
               {{ translation.view.sentence.text }}
             </p>
@@ -476,6 +510,10 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
 .translation .original { font-size: 0.7812rem; line-height: 1.5; color: var(--fumaca); }
 .translation .original:lang(zh) { font-size: 1rem; }
 .translation .translated { margin-top: 8px; font-size: 0.875rem; line-height: 1.55; color: var(--tinta); }
+.translation .term { font-size: 1rem; line-height: 1.4; letter-spacing: -.01em; margin-bottom: 8px; }
+.translation .term :lang(zh) { font-size: 1.4rem; }
+.translation .term .arrow { color: var(--cinza); margin: 0 6px; }
+.translation .term .translated { margin-top: 0; font-size: 1rem; font-weight: 500; }
 .translation .pending { font-size: 0.7812rem; color: var(--cinza); animation: pend 1.4s ease-in-out infinite; }
 @keyframes pend { 50% { opacity: .5; } }
 @media (prefers-reduced-motion: reduce) { .translation .pending { animation: none; } }

@@ -2,11 +2,11 @@ import { test } from '@japa/runner'
 import app from '@adonisjs/core/services/app'
 import testUtils from '@adonisjs/core/services/test_utils'
 import type { ApiClient } from '@japa/api-client'
-import type { LanguageCode, SentenceTranslationView } from '@prosa/shared'
+import type { LanguageCode, SentenceTranslationView, WordTranslationView } from '@prosa/shared'
 import aiConfig from '#config/ai'
 import AiCall from '#models/ai_call'
 import Card from '#models/card'
-import SentenceTranslation from '#models/sentence_translation'
+import ReaderTranslation from '#models/reader_translation'
 import type User from '#models/user'
 import Ai from '#services/ai/ai'
 import Clock, { FixedClock } from '#services/clock'
@@ -47,6 +47,34 @@ async function translated(
   const response = await translate(client, user, textId, term, body)
   response.assertStatus(200)
   return data(response) as SentenceTranslationView
+}
+
+/** Pede a tradução da palavra (ou do trecho) na `nth` ocorrência de `term` (a partir de 0). */
+function translateWord(
+  client: ApiClient,
+  user: User,
+  textId: number,
+  term: string,
+  { body = BODY, nth = 0 } = {}
+) {
+  let at = body.indexOf(term)
+  for (let i = 0; i < nth; i++) at = body.indexOf(term, at + 1)
+  return client
+    .post(`/texts/${textId}/word-translation`)
+    .json({ charStart: at, charEnd: at + term.length })
+    .loginAs(user)
+}
+
+async function wordTranslated(
+  client: ApiClient,
+  user: User,
+  textId: number,
+  term: string,
+  options: { body?: string; nth?: number } = {}
+) {
+  const response = await translateWord(client, user, textId, term, options)
+  response.assertStatus(200)
+  return data(response) as WordTranslationView
 }
 
 async function saveKey(client: ApiClient, user: User, provider: string, apiKey: string) {
@@ -125,7 +153,7 @@ test.group('Leitor: traduzir a frase', (group) => {
 
     assert.lengthOf(ai.translationCalls, 1)
     assert.lengthOf(await AiCall.all(), 1)
-    assert.lengthOf(await SentenceTranslation.all(), 1)
+    assert.lengthOf(await ReaderTranslation.all(), 1)
   })
 
   test('um trecho que cruza frases traduz as duas', async ({ client, assert }) => {
@@ -149,7 +177,7 @@ test.group('Leitor: traduzir a frase', (group) => {
     await client.get(`/texts/${textId}`).loginAs(ana)
 
     assert.lengthOf(ai.translationCalls, 0)
-    assert.lengthOf(await SentenceTranslation.all(), 0)
+    assert.lengthOf(await ReaderTranslation.all(), 0)
   })
 
   test('não conta como ajuda nos cards das palavras da frase', async ({ client, assert }) => {
@@ -240,7 +268,7 @@ test.group('Leitor: traduzir a frase', (group) => {
       calls.map((call) => call.status),
       ['invalida', 'invalida']
     )
-    assert.lengthOf(await SentenceTranslation.all(), 0)
+    assert.lengthOf(await ReaderTranslation.all(), 0)
 
     // a segunda tentativa vale
     ai.translation = (item, attempt) => ({
@@ -310,8 +338,8 @@ test.group('Leitor: traduzir a frase', (group) => {
     const own = await translated(client, bia, biaText, 'reluctant')
     assert.isFalse(own.cached)
     assert.lengthOf(ai.translationCalls, 2)
-    assert.lengthOf(await SentenceTranslation.query().where('user_id', bia.id), 1)
-    assert.lengthOf(await SentenceTranslation.ownedBy(bia).where('user_id', ana.id), 0)
+    assert.lengthOf(await ReaderTranslation.query().where('user_id', bia.id), 1)
+    assert.lengthOf(await ReaderTranslation.ownedBy(bia).where('user_id', ana.id), 0)
   })
 
   test('pede login e um trecho dentro do texto', async ({ client }) => {
@@ -335,6 +363,152 @@ test.group('Leitor: traduzir a frase', (group) => {
       .json({ charStart: 5, charEnd: 5 })
       .loginAs(ana)
     backwards.assertStatus(422)
+  })
+})
+
+const LIKES = 'I like tea. It looks like rain.\nI like tea.'
+
+test.group('Leitor: traduzir a palavra no sentido da frase', (group) => {
+  group.each.setup(() => testUtils.db().truncate())
+  group.each.setup(() => {
+    app.container.swap(Clock, () => new FixedClock(NOON))
+    return () => app.container.restoreAll()
+  })
+
+  test('manda a frase inteira, com a palavra marcada, e volta só a palavra', async ({
+    client,
+    assert,
+  }) => {
+    const ai = useAi()
+    const ana = await createUser('ana@prosa.test')
+    const textId = await paste(client, ana)
+
+    const view = await wordTranslated(client, ana, textId, 'reluctant')
+
+    assert.deepEqual(view, {
+      term: { text: 'reluctant', start: 13, end: 22 },
+      sentence: { text: 'The team was reluctant at first.', start: 0, end: 32 },
+      translation: 'pt(reluctant)',
+      cached: false,
+    })
+    assert.lengthOf(ai.translationCalls, 1)
+    const [{ item, system }] = ai.translationCalls
+    assert.equal(item.term, 'reluctant')
+    assert.equal(item.sentence, 'The team was ⟦reluctant⟧ at first.')
+    assert.include(system, 'in the sense it has in this sentence')
+
+    const [call] = await AiCall.all()
+    assert.deepEqual(
+      [call.purpose, call.textId, call.keyOwner, call.status],
+      ['traducao_palavra', textId, 'app', 'ok']
+    )
+  })
+
+  test('a mesma palavra em outra frase pede de novo; na mesma frase, não paga duas vezes', async ({
+    client,
+    assert,
+  }) => {
+    const ai = useAi()
+    const ana = await createUser('ana@prosa.test')
+    const textId = await paste(client, ana, LIKES)
+
+    // "like" gostar e "like" como: frases diferentes, pedidos diferentes
+    const enjoy = await wordTranslated(client, ana, textId, 'like', { body: LIKES })
+    const similar = await wordTranslated(client, ana, textId, 'like', { body: LIKES, nth: 1 })
+    assert.equal(enjoy.sentence.text, 'I like tea.')
+    assert.equal(similar.sentence.text, 'It looks like rain.')
+    assert.deepEqual(
+      ai.translationCalls.map((call) => call.item.sentence),
+      ['I ⟦like⟧ tea.', 'It looks ⟦like⟧ rain.']
+    )
+
+    // a mesma frase de novo (outro parágrafo, ou outro texto): vem guardada
+    const again = await wordTranslated(client, ana, textId, 'like', { body: LIKES, nth: 2 })
+    assert.isTrue(again.cached)
+    assert.equal(again.term.start, LIKES.lastIndexOf('like'))
+    const otherBody = 'Notes.\nI like tea.'
+    const otherId = await paste(client, ana, otherBody)
+    const elsewhere = await wordTranslated(client, ana, otherId, 'like', { body: otherBody })
+    assert.isTrue(elsewhere.cached)
+    assert.lengthOf(ai.translationCalls, 2)
+
+    // a tradução da frase é outra coisa: não sai do cache da palavra
+    const sentence = await translated(client, ana, textId, 'like', LIKES)
+    assert.isFalse(sentence.cached)
+    assert.lengthOf(ai.translationCalls, 3)
+    const rows = await ReaderTranslation.query().orderBy('id')
+    assert.deepEqual(
+      rows.map((row) => [row.scope, row.term]),
+      [
+        ['palavra', 'like'],
+        ['palavra', 'like'],
+        ['frase', null],
+      ]
+    )
+  })
+
+  test('um trecho de várias palavras é traduzido junto', async ({ client, assert }) => {
+    const ai = useAi()
+    const ana = await createUser('ana@prosa.test')
+    const textId = await paste(client, ana)
+
+    const view = await wordTranslated(client, ana, textId, 'at first')
+    assert.equal(view.translation, 'pt(at first)')
+    assert.equal(ai.translationCalls[0].item.sentence, 'The team was reluctant ⟦at first⟧.')
+  })
+
+  test('a IA devolveu uma frase em vez da palavra: tenta de novo e, se insiste, avisa', async ({
+    client,
+    assert,
+  }) => {
+    const ai = useAi()
+    ai.translation = () => ({ translation_pt: 'palavra '.repeat(30) })
+    const ana = await createUser('ana@prosa.test')
+    const textId = await paste(client, ana)
+
+    const response = await translateWord(client, ana, textId, 'reluctant')
+
+    response.assertStatus(503)
+    response.assertBodyContains({ code: 'indisponivel' })
+    assert.lengthOf(ai.translationCalls, 2)
+    assert.lengthOf(await ReaderTranslation.all(), 0)
+  })
+
+  test('não conta como ajuda no card da palavra', async ({ client, assert }) => {
+    useAi()
+    const ana = await createUser('ana@prosa.test')
+    const textId = await paste(client, ana)
+    const at = BODY.indexOf('reluctant')
+    const marked = await client
+      .post(`/texts/${textId}/marks`)
+      .json({ charStart: at, charEnd: at + 9 })
+      .loginAs(ana)
+    marked.assertStatus(201)
+
+    await wordTranslated(client, ana, textId, 'reluctant')
+
+    const card = await Card.findOrFail(data(marked).card.id)
+    assert.equal(card.helpReveals, 0)
+  })
+
+  test('usuário B não traduz palavra do texto de A; pede login e uma palavra', async ({
+    client,
+    assert,
+  }) => {
+    const ai = useAi()
+    const ana = await createUser('ana@prosa.test')
+    const bia = await createUser('bia@prosa.test')
+    const textId = await paste(client, ana)
+
+    const foreign = await translateWord(client, bia, textId, 'reluctant')
+    foreign.assertStatus(404)
+    const anonymous = await client
+      .post(`/texts/${textId}/word-translation`)
+      .json({ charStart: 0, charEnd: 3 })
+    anonymous.assertStatus(401)
+    const blank = await translateWord(client, ana, textId, '. ')
+    blank.assertStatus(422)
+    assert.lengthOf(ai.translationCalls, 0)
   })
 })
 

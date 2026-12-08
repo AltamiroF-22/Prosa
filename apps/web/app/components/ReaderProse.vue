@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from '@nuxt/ui'
-import type { AnalyzedToken, TextMark } from '@prosa/shared'
+import type { AnalyzedToken, TextMark, TranslationScope } from '@prosa/shared'
 
 /**
  * O texto no leitor, do jeito que foi colado (quebras de linha e espaços
@@ -18,8 +18,8 @@ import type { AnalyzedToken, TextMark } from '@prosa/shared'
  *
  * O menu abre junto da palavra (ou do trecho), sem cobri-la, e só mostra o
  * que cabe: "Abrir o painel" numa palavra marcada, "Marcar para estudar" no
- * resto, e "Traduzir a frase" sempre (VUL-22: a frase em que a palavra ou o
- * trecho aparece). Esc ou clicar fora fecha sem fazer nada; Esc também
+ * resto, e sempre "Traduzir a palavra" (ou "o trecho": no sentido da frase) e
+ * "Traduzir a frase" (a frase em que ela aparece), da VUL-22. Esc ou clicar fora fecha sem fazer nada; Esc também
  * cancela um arrastar no meio. As outras ações entram pelas sub-issues da
  * VUL-11.
  *
@@ -52,7 +52,7 @@ const emit = defineEmits<{
   listen: [word: { start: number; end: number; text: string }]
   mark: [range: { start: number; end: number }]
   open: [markId: number]
-  translate: [range: { start: number; end: number }]
+  translate: [request: { start: number; end: number; scope: TranslationScope; phrase: boolean }]
 }>()
 
 const STUDIED_TITLE = 'Você já estudou um sentido desta palavra'
@@ -198,11 +198,16 @@ const menuItems = computed<DropdownMenuItem[][]>(() => {
     markId !== null
       ? { label: 'Abrir o painel', onSelect: () => emit('open', markId) }
       : { label: 'Marcar para estudar', onSelect: () => emit('mark', range) }
-  const translate: DropdownMenuItem = {
-    label: 'Traduzir a frase',
-    onSelect: () => emit('translate', range),
+  const phrase = target.from !== target.to
+  const translateTerm: DropdownMenuItem = {
+    label: phrase ? 'Traduzir o trecho' : 'Traduzir a palavra',
+    onSelect: () => emit('translate', { ...range, scope: 'palavra', phrase }),
   }
-  return [[{ type: 'label', label: excerpt(target) }], [action, translate]]
+  const translateSentence: DropdownMenuItem = {
+    label: 'Traduzir a frase',
+    onSelect: () => emit('translate', { ...range, scope: 'frase', phrase }),
+  }
+  return [[{ type: 'label', label: excerpt(target) }], [action, translateTerm, translateSentence]]
 })
 
 /**

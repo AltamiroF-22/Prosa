@@ -68,7 +68,7 @@ export const throttleExercises = limiter.define('exercises', (ctx) => {
 })
 
 /**
- * Traduzir a frase no leitor: 30 pedidos por minuto por usuário (cada um
+ * Traduzir a palavra ou a frase no leitor: 30 pedidos por minuto por usuário (cada um
  * pode chamar a IA). O gasto da chave do app tem limite próprio (config/ai.ts).
  */
 export const throttleTranslations = limiter.define('translations', (ctx) => {

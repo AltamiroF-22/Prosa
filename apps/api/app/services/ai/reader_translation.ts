@@ -1,0 +1,135 @@
+import { createHash } from 'node:crypto'
+import vine, { errors } from '@vinejs/vine'
+import type { LanguageCode } from '@prosa/shared'
+import { LANGUAGE_NAMES } from '#services/ai/exercise_generation'
+
+/**
+ * A parte pura das traduções do menu do leitor: os pedidos, o esquema da
+ * resposta, a conferência e a chave do cache. A IA só traduz; quem recorta
+ * a palavra e a frase é o servidor (pelo trecho do menu e sentenceAround).
+ *
+ * - Palavra: a frase vai inteira, com a palavra marcada, para a IA acertar o
+ *   sentido ("like" gostar ou "like" como); volta só a palavra traduzida.
+ * - Frase: a frase inteira traduzida, com o parágrafo como contexto.
+ */
+
+/** A frase mais longa que se manda de uma vez, em caracteres. */
+export const MAX_SENTENCE_CHARS = 1000
+/** O trecho mais longo que se traduz como "palavra" (o mesmo de marcar). */
+export const MAX_TERM_CHARS = 300
+/** Quanto do parágrafo vai junto na tradução da frase, em caracteres. */
+export const MAX_CONTEXT_CHARS = 1500
+
+/** Marcas em volta da palavra na frase que vai para a IA. */
+const OPEN = '⟦'
+const CLOSE = '⟧'
+
+const sha256 = (value: string) => createHash('sha256').update(value).digest('hex')
+const clean = (sentence: string) => sentence.normalize('NFC').trim()
+
+/** A chave do cache da frase: o sha256 da frase, em NFC e sem espaços nas pontas. */
+export function sentenceKey(sentence: string) {
+  return sha256(clean(sentence))
+}
+
+/**
+ * A chave do cache da palavra: a frase e a posição do termo nela. A mesma
+ * palavra em outra frase é outra chave (pode ser outro sentido).
+ */
+export function termKey(sentence: string, termStart: number, termEnd: number) {
+  return sha256(`${clean(sentence)}\u0000${termStart}:${termEnd}`)
+}
+
+/** A frase com a palavra entre ⟦ ⟧ (posições relativas à frase). */
+export function markTerm(sentence: string, termStart: number, termEnd: number) {
+  return `${sentence.slice(0, termStart)}${OPEN}${sentence.slice(termStart, termEnd)}${CLOSE}${sentence.slice(termEnd)}`
+}
+
+/**
+ * O parágrafo da frase (até a quebra de linha), para a IA acertar quem é
+ * "ele", "isso"… Parágrafo longo é cortado em volta da frase. Null quando
+ * o parágrafo é só a frase.
+ */
+export function paragraphAround(body: string, start: number, end: number): string | null {
+  let from = body.lastIndexOf('\n', start - 1) + 1
+  let to = body.indexOf('\n', end)
+  if (to === -1) to = body.length
+  const room = Math.max(0, MAX_CONTEXT_CHARS - (end - start))
+  from = Math.max(from, start - Math.ceil(room / 2))
+  to = Math.min(to, end + Math.floor(room / 2))
+  const paragraph = body.slice(from, to).trim()
+  return paragraph === body.slice(start, end).trim() ? null : paragraph
+}
+
+export function sentenceSystemPrompt(language: LanguageCode) {
+  const name = LANGUAGE_NAMES[language]
+  return `You translate sentences from ${name} into natural Brazilian Portuguese for a Brazilian learner who is reading a text in ${name}.
+
+Translate only "sentence", the whole of it and nothing else. "context" is the paragraph around it: use it only to understand who or what the sentence talks about, and never translate it. Keep the meaning, the tone and the register (formal, informal, slang). Do not explain, comment or add notes; return only the translation in translation_pt.`
+}
+
+export function sentencePrompt(language: LanguageCode, sentence: string, context: string | null) {
+  return JSON.stringify({ language, translate: { sentence, context } })
+}
+
+export function termSystemPrompt(language: LanguageCode) {
+  const name = LANGUAGE_NAMES[language]
+  return `You help a Brazilian learner read a text in ${name} quickly. The learner points at one word or expression in a sentence and wants to know what it means right there.
+
+"sentence" has the term between ${OPEN} and ${CLOSE}. Translate only that term into Brazilian Portuguese, in the sense it has in this sentence (for example, English "like" is "gostar" in "I like tea" but "como" in "it looks like rain"). Read the whole sentence to choose the sense, but never translate the rest of it.
+
+Return in translation_pt the shortest natural Portuguese that fits there: a word or a short expression, with the grammatical form it has in the sentence. No explanations, no alternatives, no quotes.`
+}
+
+export function termPrompt(
+  language: LanguageCode,
+  term: string,
+  sentence: string,
+  termStart: number,
+  termEnd: number
+) {
+  return JSON.stringify({
+    language,
+    translate_term: { term, sentence: markTerm(sentence, termStart, termEnd) },
+  })
+}
+
+/** JSON Schema da resposta (saída estruturada), o mesmo para palavra e frase. */
+export const RESPONSE_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['translation_pt'],
+  properties: {
+    translation_pt: { type: 'string' },
+  },
+} as const
+
+const sentenceValidator = vine.create({
+  translation_pt: vine
+    .string()
+    .trim()
+    .minLength(1)
+    .maxLength(MAX_SENTENCE_CHARS * 3),
+})
+
+const termValidator = vine.create({
+  translation_pt: vine.string().trim().minLength(1).maxLength(200),
+})
+
+/**
+ * A tradução, ou null se a resposta não serve (vazia, longa demais, fora
+ * do esquema). A da palavra é curta: uma frase inteira de volta não serve.
+ */
+export async function parseTranslation(
+  json: unknown,
+  scope: 'palavra' | 'frase'
+): Promise<string | null> {
+  try {
+    const validator = scope === 'palavra' ? termValidator : sentenceValidator
+    const { translation_pt: translation } = await validator.validate(json)
+    return translation
+  } catch (error) {
+    if (error instanceof errors.E_VALIDATION_ERROR) return null
+    throw error
+  }
+}

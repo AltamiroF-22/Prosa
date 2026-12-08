@@ -8,13 +8,13 @@ const MESSAGES: Record<TranslationErrorCode, string> = {
     'Você chegou ao limite de uso da IA de hoje. Com a sua chave em Configurações, não há limite.',
   teto_mensal:
     'O app chegou ao teto de uso da IA deste mês. Com a sua chave em Configurações, não há limite.',
-  indisponivel: 'A IA não conseguiu traduzir esta frase agora. Tente de novo em instantes.',
+  indisponivel: 'A IA não conseguiu traduzir agora. Tente de novo em instantes.',
 }
 
 /** Limites: 429. O resto: 503. */
 const TOO_MANY: readonly TranslationErrorCode[] = ['limite_usuario', 'teto_mensal']
 
-/** Não deu para traduzir a frase. O corpo diz por quê; nada mais trava. */
+/** Não deu para traduzir a palavra ou a frase. O corpo diz por quê; nada mais trava. */
 export default class TranslationUnavailableException extends Exception {
   constructor(readonly reason: TranslationErrorCode) {
     super(MESSAGES[reason], {
