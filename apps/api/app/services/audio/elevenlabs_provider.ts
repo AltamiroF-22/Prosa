@@ -2,6 +2,7 @@ import { VOICE_FITS, type LanguageCode, type VoiceFit, type VoiceOption } from '
 import type { VoiceTable } from '#config/audio'
 import {
   TtsError,
+  type CharAlignment,
   type SynthesisRequest,
   type SynthesizedAudio,
   type TtsErrorCode,
@@ -66,25 +67,60 @@ export default class ElevenLabsProvider implements TtsProvider {
     return voiceOptions(voices, language)
   }
 
-  async synthesize({ text, voiceId, apiKey }: SynthesisRequest): Promise<SynthesizedAudio> {
+  /**
+   * Com `timed`, usa o /with-timestamps: o mesmo áudio, pelo mesmo preço,
+   * em JSON com o tempo de cada caractere do texto enviado (`alignment`;
+   * o `normalized_alignment` é do texto com os números por extenso e não
+   * serve para achar a palavra no texto).
+   */
+  async synthesize({
+    text,
+    voiceId,
+    apiKey,
+    timed,
+    context,
+  }: SynthesisRequest): Promise<SynthesizedAudio> {
+    const body: Record<string, string> = { text, model_id: this.model }
+    if (context?.previous) body.previous_text = context.previous
+    if (context?.next) body.next_text = context.next
+
+    const voice = encodeURIComponent(voiceId)
     const response = await this.call(
-      `/v1/text-to-speech/${encodeURIComponent(voiceId)}?output_format=mp3_44100_128`,
+      `/v1/text-to-speech/${voice}${timed ? '/with-timestamps' : ''}?output_format=mp3_44100_128`,
       {
         method: 'POST',
         headers: {
           'xi-api-key': apiKey,
           'content-type': 'application/json',
-          'accept': 'audio/mpeg',
+          'accept': timed ? 'application/json' : 'audio/mpeg',
         },
-        body: JSON.stringify({ text, model_id: this.model }),
+        body: JSON.stringify(body),
       }
     )
     if (!response.ok) throw await elevenLabsError(response)
 
+    if (!timed) {
+      return {
+        audio: new Uint8Array(await response.arrayBuffer()),
+        contentType: 'audio/mpeg',
+        extension: 'mp3',
+      }
+    }
+
+    let timedBody: ElevenLabsTimedAudio
+    try {
+      timedBody = (await response.json()) as ElevenLabsTimedAudio
+    } catch {
+      throw new TtsError('provedor_fora', 'A ElevenLabs respondeu sem o áudio.')
+    }
+    if (!timedBody.audio_base64) {
+      throw new TtsError('provedor_fora', 'A ElevenLabs respondeu sem o áudio.')
+    }
     return {
-      audio: new Uint8Array(await response.arrayBuffer()),
+      audio: new Uint8Array(Buffer.from(timedBody.audio_base64, 'base64')),
       contentType: 'audio/mpeg',
       extension: 'mp3',
+      alignment: charAlignment(text, timedBody.alignment),
     }
   }
 
@@ -117,6 +153,47 @@ export interface ElevenLabsVoice {
   name: string
   labels?: { language?: string; accent?: string; gender?: string } | null
   verified_languages?: { language?: string; accent?: string | null }[] | null
+}
+
+/** O tempo de cada caractere, como a ElevenLabs devolve (em segundos). */
+export interface ElevenLabsAlignment {
+  characters: string[]
+  character_start_times_seconds: number[]
+  character_end_times_seconds: number[]
+}
+
+interface ElevenLabsTimedAudio {
+  audio_base64?: string
+  alignment?: ElevenLabsAlignment | null
+}
+
+/**
+ * O tempo de cada caractere de `text`, em ms, a partir do `alignment` da
+ * ElevenLabs. Um "caractere" dela que ocupa mais de uma unidade de UTF-16
+ * (um emoji) repete o tempo em cada unidade. Null se o alinhamento não
+ * corresponde ao texto enviado: melhor sem tempo que com o tempo errado.
+ */
+export function charAlignment(
+  text: string,
+  alignment: ElevenLabsAlignment | null | undefined
+): CharAlignment | null {
+  if (!alignment?.characters) return null
+  const {
+    characters,
+    character_start_times_seconds: starts,
+    character_end_times_seconds: ends,
+  } = alignment
+  if (starts?.length !== characters.length || ends?.length !== characters.length) return null
+
+  const start: number[] = []
+  const end: number[] = []
+  characters.forEach((character, index) => {
+    for (let unit = 0; unit < character.length; unit++) {
+      start.push(Math.round(starts[index] * 1000))
+      end.push(Math.round(ends[index] * 1000))
+    }
+  })
+  return characters.join('') === text ? { start, end } : null
 }
 
 interface ElevenLabsVoicesPage {

@@ -119,6 +119,18 @@ router
     router
       .delete('audio/voices/:language', [controllers.Audio, 'deleteVoice'])
       .as('audio.voices.delete')
+
+    // O "Ouvir tudo" do leitor: um pedaço (parágrafo) por vez, com o tempo de cada palavra
+    router
+      .get('texts/:id/audio/pieces', [controllers.Audio, 'textPieces'])
+      .where('id', router.matchers.number())
+      .as('texts.audio.pieces')
+    router
+      .get('texts/:id/audio/pieces/:n', [controllers.Audio, 'textPiece'])
+      .where('id', router.matchers.number())
+      .where('n', router.matchers.number())
+      .as('texts.audio.piece')
+      .use(throttleAudio)
   })
   .use(middleware.auth())
 

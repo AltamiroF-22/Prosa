@@ -1,9 +1,12 @@
 import { test } from '@japa/runner'
 import ElevenLabsProvider, {
+  charAlignment,
   classifyElevenLabsError,
   voiceOptions,
 } from '#services/audio/elevenlabs_provider'
 import { TtsError } from '#services/audio/tts_provider'
+import { spokenWords } from '#services/audio/text_audio_service'
+import { getLanguageAdapter } from '@prosa/shared'
 
 /** Um fetch falso: devolve a resposta dada e guarda o pedido. Nada vai para a rede. */
 function fakeFetch(respond: () => Response | Promise<Response>) {
@@ -167,5 +170,81 @@ test.group('ElevenLabsProvider', () => {
     await provider(restricted.fetcher).checkKey('chave')
     assert.equal(await failure(provider(wrong.fetcher).checkKey('chave')), 'chave_invalida')
     assert.match(ok.calls[0].url, /\/v1\/user\/subscription$/)
+  })
+  test('com o tempo: usa o /with-timestamps, manda o contexto e lê o tempo de cada caractere', async ({
+    assert,
+  }) => {
+    const { fetcher, calls } = fakeFetch(() =>
+      json(200, {
+        audio_base64: Buffer.from([7, 8, 9]).toString('base64'),
+        alignment: {
+          characters: ['h', 'i', '!'],
+          character_start_times_seconds: [0, 0.1, 0.2],
+          character_end_times_seconds: [0.1, 0.2, 0.25],
+        },
+        normalized_alignment: { characters: [' ', 'h', 'i', '!', ' '] },
+      })
+    )
+
+    const result = await provider(fetcher).synthesize({
+      ...request,
+      text: 'hi!',
+      timed: true,
+      context: { previous: 'Before.', next: 'After.' },
+    })
+
+    assert.deepEqual([...result.audio], [7, 8, 9])
+    assert.deepEqual(result.alignment, { start: [0, 100, 200], end: [100, 200, 250] })
+    assert.include(calls[0].url, '/v1/text-to-speech/voz-f/with-timestamps?output_format=mp3_')
+    assert.deepEqual(JSON.parse(String(calls[0].init.body)), {
+      text: 'hi!',
+      model_id: 'eleven_multilingual_v2',
+      previous_text: 'Before.',
+      next_text: 'After.',
+    })
+  })
+
+  test('com o tempo, sem o áudio no corpo: provedor_fora', async ({ assert }) => {
+    const { fetcher } = fakeFetch(() => json(200, { alignment: null }))
+
+    const code = await failure(provider(fetcher).synthesize({ ...request, timed: true }))
+
+    assert.equal(code, 'provedor_fora')
+  })
+
+  test('o tempo só vale se corresponde ao texto enviado', ({ assert }) => {
+    const times = (characters: string[]) => ({
+      characters,
+      character_start_times_seconds: characters.map((_, index) => index / 10),
+      character_end_times_seconds: characters.map((_, index) => (index + 1) / 10),
+    })
+
+    // emoji: um caractere da ElevenLabs, duas unidades de UTF-16
+    assert.deepEqual(charAlignment('a😀', times(['a', '😀'])), {
+      start: [0, 100, 100],
+      end: [100, 200, 200],
+    })
+    assert.isNull(charAlignment('won’t', times(['w', 'o', 'n', "'", 't'])))
+    assert.isNull(charAlignment('hi', null))
+    assert.isNull(charAlignment('hi', { ...times(['h', 'i']), character_end_times_seconds: [0.1] }))
+  })
+
+  test('o tempo de cada palavra: do primeiro ao último caractere dela, na posição do texto inteiro', ({
+    assert,
+  }) => {
+    const en = getLanguageAdapter('en')
+    const text = "Don't stop—ok."
+    const alignment = {
+      start: [...text].map((_, index) => index * 100),
+      end: [...text].map((_, index) => index * 100 + 80),
+    }
+
+    assert.deepEqual(spokenWords(en, text, 40, alignment), [
+      { start: 40, end: 45, t0: 0, t1: 0.48 },
+      { start: 46, end: 50, t0: 0.6, t1: 0.98 },
+      { start: 51, end: 53, t0: 1.1, t1: 1.28 },
+    ])
+    assert.deepEqual(spokenWords(en, text, 0, null), [])
+    assert.deepEqual(spokenWords(en, text, 0, { start: [0], end: [1] }), [])
   })
 })

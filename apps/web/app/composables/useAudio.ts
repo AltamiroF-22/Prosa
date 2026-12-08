@@ -3,10 +3,11 @@ import {
   AUDIO_ERROR_CODES,
   AUDIO_SLOW_RATE,
   pickVoice,
-  splitForSpeech,
   type AudioErrorCode,
   type AudioUnavailable,
   type LanguageAdapter,
+  type SpeechPiece,
+  type TextAudioPieceView,
 } from '@prosa/shared'
 
 /** Por onde o áudio saiu. `none`: nada tocou. */
@@ -28,8 +29,16 @@ export interface PlayOptions {
   slow?: boolean
 }
 
-/** Tamanho de cada pedaço de um texto longo, abaixo do máximo da API. */
-const CHUNK_CHARS = 280
+export interface PlayTextOptions extends PlayOptions {
+  /** Cada pedaço quando começa a tocar: as palavras dele com o tempo, e o áudio. */
+  onPiece?: (piece: TextAudioPieceView, audio: HTMLAudioElement) => void
+}
+
+/** Um pedaço pedido ao servidor: o áudio (já carregando), ou por que não veio. */
+type FetchedPiece =
+  | { piece: TextAudioPieceView; audio: HTMLAudioElement }
+  | { reason: AudioFallbackReason }
+
 const VOICES_TIMEOUT_MS = 1500
 
 const REASONS: Record<AudioFallbackReason, string> = {
@@ -73,6 +82,13 @@ function loadVoices(): Promise<SpeechSynthesisVoice[]> {
 }
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** Um arquivo que começa a carregar já, para tocar depois. */
+function preload(src: string) {
+  const audio = new Audio(src)
+  audio.preload = 'auto'
+  return audio
+}
 
 /** Termina quando o arquivo acaba, é pausado (stop) ou dá erro. */
 const finished = (audio: HTMLAudioElement) =>
@@ -188,35 +204,58 @@ export function useAudio() {
   }
 
   /**
-   * Um texto longo (o leitor): frase a frase, cada uma pelo mesmo caminho e
-   * com o próprio cache. Se o áudio gerado falha no meio, a voz do navegador
-   * lê o resto.
+   * Um texto do leitor (o "Ouvir tudo"): um pedaço (parágrafo) por vez,
+   * como o servidor cortou, cada um com o próprio cache e o tempo de cada
+   * palavra (`onPiece`). O próximo pedaço é pedido enquanto o atual toca,
+   * para não haver pausa. Se o áudio gerado falha, a voz do navegador lê
+   * do pedaço que falhou até o fim.
    */
-  async function playLong(
-    text: string,
+  async function playText(
+    textId: number,
+    body: string,
     adapter: LanguageAdapter,
-    options: PlayOptions = {}
+    options: PlayTextOptions = {}
   ): Promise<PlayResult> {
     stop()
     const mine = run
     const slow = options.slow ?? false
-    const chunks = splitForSpeech(adapter, text, CHUNK_CHARS)
 
-    for (const [index, chunk] of chunks.entries()) {
-      if (run !== mine) break
-      const server = await serverUrl(chunk, adapter)
-      if (run !== mine) break
+    let pieces: SpeechPiece[]
+    try {
+      pieces = (await audioApi.textPieces(textId)).pieces
+    } catch (error) {
+      if (run !== mine) return { via: 'none', reason: null, browser: null }
+      return speakWithBrowser(body, adapter, slow, reasonOf(error))
+    }
 
-      const rest = () => chunks.slice(index).join(' ')
-      if (!('url' in server)) return speakWithBrowser(rest(), adapter, slow, server.reason)
+    // o arquivo já começa a carregar antes da vez dele
+    const fetchPiece = (index: number): Promise<FetchedPiece> =>
+      audioApi.textPiece(textId, index).then(
+        (piece) => ({ piece, audio: preload(piece.url) }),
+        (error: unknown) => ({ reason: reasonOf(error) })
+      )
+
+    let next = pieces.length > 0 ? fetchPiece(0) : null
+    for (const [index, piece] of pieces.entries()) {
+      const fetched = await (next ?? fetchPiece(index))
+      if (run !== mine) break
+      next = index + 1 < pieces.length ? fetchPiece(index + 1) : null
+
+      const rest = body.slice(piece.start)
+      if ('reason' in fetched) return speakWithBrowser(rest, adapter, slow, fetched.reason)
       try {
-        await finished(await playFile(server.url, slow))
+        const audio = fetched.audio
+        audio.playbackRate = slow ? AUDIO_SLOW_RATE : 1
+        player = audio
+        await audio.play()
+        options.onPiece?.(fetched.piece, audio)
+        await finished(audio)
       } catch {
         player = null
-        return speakWithBrowser(rest(), adapter, slow, 'rede')
+        return speakWithBrowser(rest, adapter, slow, 'rede')
       }
     }
-    return { via: chunks.length > 0 ? 'generated' : 'none', reason: null, browser: null }
+    return { via: pieces.length > 0 ? 'generated' : 'none', reason: null, browser: null }
   }
 
   /**
@@ -238,7 +277,7 @@ export function useAudio() {
     return null
   }
 
-  return { play, playWord, playLong, stop, notice }
+  return { play, playWord, playText, stop, notice }
 }
 
 /** Só para testes: esquece os avisos já dados. */

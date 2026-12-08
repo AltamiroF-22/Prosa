@@ -3,6 +3,8 @@ import type {
   AudioSettingsView,
   AudioVoicesView,
   LanguageCode,
+  TextAudioPiecesView,
+  TextAudioPieceView,
   VoiceRef,
 } from '@prosa/shared'
 
@@ -24,6 +26,23 @@ export function useAudioApi() {
       const response = await api<{ data: AudioClipView }>('/audio', {
         query: { text, language, ...voice },
       })
+      return response.data
+    },
+
+    /** Os pedaços (parágrafos) do texto para o "Ouvir tudo", sem gerar nada. */
+    async textPieces(textId: number) {
+      const response = await api<{ data: TextAudioPiecesView }>(`/texts/${textId}/audio/pieces`)
+      return response.data
+    },
+
+    /**
+     * O áudio de um pedaço do texto e o tempo de cada palavra. Erro 429/503
+     * traz um AudioUnavailable no corpo, como `clip`.
+     */
+    async textPiece(textId: number, index: number) {
+      const response = await api<{ data: TextAudioPieceView }>(
+        `/texts/${textId}/audio/pieces/${index}`
+      )
       return response.data
     },
 

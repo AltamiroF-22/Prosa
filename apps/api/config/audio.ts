@@ -9,8 +9,11 @@ export type VoiceTable = Record<LanguageCode, readonly string[]>
  * sabe que ele existe.
  */
 const audioConfig = {
-  /** Maior texto aceito num pedido (o leitor corta textos longos em frases). */
-  maxTextChars: env.get('TTS_MAX_TEXT_CHARS') ?? 500,
+  /**
+   * Maior texto aceito num pedido. É também o maior pedaço do "Ouvir tudo":
+   * um parágrafo maior que isso é cortado em frases.
+   */
+  maxTextChars: env.get('TTS_MAX_TEXT_CHARS') ?? 1000,
 
   /** Limites da chave do app, em caracteres gerados. A chave do próprio usuário não tem limite aqui. */
   userDailyChars: env.get('TTS_USER_DAILY_CHARS') ?? 5000,

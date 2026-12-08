@@ -411,6 +411,32 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['deleteVoice']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
+  'texts.audio.pieces': {
+    methods: ["GET","HEAD"]
+    pattern: '/texts/:id/audio/pieces'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['textPieces']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['textPieces']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['textPieces']>>>
+    }
+  }
+  'texts.audio.piece': {
+    methods: ["GET","HEAD"]
+    pattern: '/texts/:id/audio/pieces/:n'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue, ParamValue]
+      params: { id: ParamValue; n: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['textPiece']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['textPiece']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['textPiece']>>>
+    }
+  }
   'ai.settings': {
     methods: ["GET","HEAD"]
     pattern: '/ai/settings'

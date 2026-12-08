@@ -35,6 +35,8 @@ export type ScannedRoutes = {
     'audio.voices': { paramsTuple?: []; params?: {} }
     'audio.voices.save': { paramsTuple: [ParamValue]; params: {'language': ParamValue} }
     'audio.voices.delete': { paramsTuple: [ParamValue]; params: {'language': ParamValue} }
+    'texts.audio.pieces': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'texts.audio.piece': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'n': ParamValue} }
     'ai.settings': { paramsTuple?: []; params?: {} }
     'ai.provider': { paramsTuple?: []; params?: {} }
     'ai.keys.save': { paramsTuple: [ParamValue]; params: {'provider': ParamValue} }
@@ -54,6 +56,8 @@ export type ScannedRoutes = {
     'audio.show': { paramsTuple?: []; params?: {} }
     'audio.settings': { paramsTuple?: []; params?: {} }
     'audio.voices': { paramsTuple?: []; params?: {} }
+    'texts.audio.pieces': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'texts.audio.piece': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'n': ParamValue} }
     'ai.settings': { paramsTuple?: []; params?: {} }
   }
   HEAD: {
@@ -70,6 +74,8 @@ export type ScannedRoutes = {
     'audio.show': { paramsTuple?: []; params?: {} }
     'audio.settings': { paramsTuple?: []; params?: {} }
     'audio.voices': { paramsTuple?: []; params?: {} }
+    'texts.audio.pieces': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'texts.audio.piece': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'n': ParamValue} }
     'ai.settings': { paramsTuple?: []; params?: {} }
   }
   POST: {

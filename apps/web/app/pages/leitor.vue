@@ -176,8 +176,9 @@ onBeforeUnmount(() => clearInterval(pollTimer))
 
 async function listenAll() {
   if (!view.value) return
-  // frase a frase: cada uma com o próprio cache no servidor
-  const result = await audio.playLong(view.value.text.body, adapter.value)
+  // parágrafo a parágrafo, como o servidor corta: cada um com o próprio cache
+  const { id, body } = view.value.text
+  const result = await audio.playText(id, body, adapter.value)
   const message = audio.notice(adapter.value, result)
   if (message) toast.add({ title: message, color: 'neutral' })
 }

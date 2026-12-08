@@ -105,6 +105,7 @@ export class AttemptSchema extends BaseModel {
 
 export class AudioClipSchema extends BaseModel {
   static $columns = [
+    'alignment',
     'cacheKey',
     'chars',
     'createdAt',
@@ -118,6 +119,8 @@ export class AudioClipSchema extends BaseModel {
     'voiceId',
   ] as const
   $columns = AudioClipSchema.$columns
+  @column()
+  declare alignment: any | null
   @column()
   declare cacheKey: string
   @column()

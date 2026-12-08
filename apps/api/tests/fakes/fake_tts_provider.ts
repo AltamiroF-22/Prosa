@@ -19,6 +19,14 @@ export interface FakeTtsOptions {
   invalidKeys?: string[]
 }
 
+/** O tempo falso de cada caractere: o caractere i vai de i × 50 ms a (i + 1) × 50 ms. */
+export function fakeAlignment(text: string) {
+  return {
+    start: [...text.split('').keys()].map((index) => index * 50),
+    end: [...text.split('').keys()].map((index) => (index + 1) * 50),
+  }
+}
+
 /**
  * Provedor de voz simulado: guarda cada pedido e devolve um "mp3" com o
  * texto dentro. Nenhum teste chama provedor de verdade.
@@ -65,6 +73,7 @@ export default class FakeTtsProvider implements TtsProvider {
       audio: new TextEncoder().encode(`${this.name}:${request.voiceId}:${request.text}`),
       contentType: 'audio/mpeg',
       extension: 'mp3',
+      ...(request.timed ? { alignment: fakeAlignment(request.text) } : {}),
     }
   }
 

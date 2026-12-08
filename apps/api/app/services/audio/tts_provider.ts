@@ -37,12 +37,32 @@ export interface SynthesisRequest {
   language: LanguageCode
   voiceId: string
   apiKey: string
+  /** Pede também o tempo de cada caractere (o leitor). */
+  timed?: boolean
+  /** O texto em volta, para a voz manter o tom entre um pedaço e outro. Não é falado. */
+  context?: SpeechContext
+}
+
+export interface SpeechContext {
+  previous?: string
+  next?: string
+}
+
+/**
+ * O tempo de cada caractere do texto pedido, em ms: `start[i]` e `end[i]`
+ * são do caractere `text[i]` (índices de UTF-16, como String.slice).
+ */
+export interface CharAlignment {
+  start: number[]
+  end: number[]
 }
 
 export interface SynthesizedAudio {
   audio: Uint8Array
   contentType: string
   extension: string
+  /** Com `timed`: o tempo de cada caractere. Null quando o provedor não deu. */
+  alignment?: CharAlignment | null
 }
 
 /**

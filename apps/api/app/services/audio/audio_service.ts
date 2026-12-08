@@ -23,6 +23,8 @@ import TtsProviders from '#services/audio/tts_providers'
 import VoiceChoiceService from '#services/audio/voice_choice_service'
 import {
   TtsError,
+  type CharAlignment,
+  type SpeechContext,
   type SynthesizedAudio,
   type TtsErrorCode,
   type TtsProvider,
@@ -33,6 +35,29 @@ export interface AudioRequest {
   language: LanguageCode
   /** Só esta voz, sem a escolhida nem a padrão (a amostra em Configurações). */
   voice?: VoiceRef
+}
+
+/** Um pedaço do texto do leitor: com o tempo de cada caractere e o texto em volta. */
+export interface TimedAudioRequest {
+  text: string
+  language: LanguageCode
+  /** Não entra na chave do cache: o mesmo pedaço é o mesmo arquivo. */
+  context?: SpeechContext
+}
+
+/** O áudio e o tempo de cada caractere do texto (como foi normalizado). */
+export interface TimedClip {
+  view: AudioClipView
+  /** Null: o provedor não deu o tempo. */
+  alignment: CharAlignment | null
+}
+
+interface Resolve {
+  text: string
+  language: LanguageCode
+  voice?: VoiceRef
+  timed: boolean
+  context?: SpeechContext
 }
 
 /** A chave do cache: o mesmo texto com a mesma voz e o mesmo modelo é o mesmo arquivo. */
@@ -83,7 +108,7 @@ interface Candidate {
 @inject()
 export default class AudioService {
   /** Pedidos iguais ao mesmo tempo esperam a mesma geração. */
-  private static inFlight = new Map<string, Promise<AudioClipView>>()
+  private static inFlight = new Map<string, Promise<TimedClip>>()
 
   constructor(
     private clock: Clock,
@@ -93,9 +118,22 @@ export default class AudioService {
   ) {}
 
   async clip(user: Owner, request: AudioRequest): Promise<AudioClipView> {
+    const { view } = await this.obtain(user, { ...request, timed: false })
+    return view
+  }
+
+  /**
+   * O áudio com o tempo de cada caractere (o leitor). Um arquivo já salvo
+   * sem o tempo não serve: é gerado de novo e a linha do cache é trocada.
+   */
+  async timedClip(user: Owner, request: TimedAudioRequest): Promise<TimedClip> {
+    return this.obtain(user, { ...request, timed: true })
+  }
+
+  private obtain(user: Owner, request: Resolve): Promise<TimedClip> {
     const text = normalizeSpeechText(request.text)
     const voice = request.voice ? `${request.voice.provider}:${request.voice.voiceId}` : ''
-    const flightKey = [user.id, request.language, voice, text].join('\u0000')
+    const flightKey = [user.id, request.language, voice, request.timed, text].join('\u0000')
 
     const pending = AudioService.inFlight.get(flightKey)
     if (pending) return pending
@@ -117,7 +155,8 @@ export default class AudioService {
     }
   }
 
-  private async resolve(user: Owner, { text, language, voice }: AudioRequest) {
+  private async resolve(user: Owner, request: Resolve): Promise<TimedClip> {
+    const { text, language, voice, timed } = request
     const chosen = voice ? new Map<string, string>() : await this.choices.chosen(user, language)
     const candidate = (provider: TtsProvider, voiceId: string): Candidate => ({
       provider,
@@ -146,9 +185,9 @@ export default class AudioService {
     const attempts: Attempt[] = []
     for (const tier of [preferred, fallback]) {
       if (tier.length === 0) continue
-      const cached = await this.fromCache(user, tier)
+      const cached = await this.fromCache(user, tier, timed)
       if (cached) return cached
-      const generated = await this.generate(user, tier, text, language, attempts)
+      const generated = await this.generate(user, tier, request, attempts)
       if (generated) return generated
     }
 
@@ -156,15 +195,23 @@ export default class AudioService {
     throw new AudioUnavailableException(attempts[0]?.code ?? 'nao_configurado', attempts)
   }
 
-  /** O arquivo já gerado com uma das vozes, na ordem delas. */
-  private async fromCache(user: Owner, candidates: Candidate[]) {
+  /** O arquivo já gerado com uma das vozes, na ordem delas. Com `timed`, só o que tem o tempo. */
+  private async fromCache(
+    user: Owner,
+    candidates: Candidate[],
+    timed: boolean
+  ): Promise<TimedClip | null> {
     const cached = await AudioClip.ownedBy(user).whereIn(
       'cache_key',
       candidates.map((candidate) => candidate.cacheKey)
     )
     for (const candidate of candidates) {
       const hit = cached.find((clip) => clip.cacheKey === candidate.cacheKey)
-      if (hit) return { url: await this.url(hit), cached: true, provider: hit.provider }
+      if (!hit || (timed && !hit.alignment)) continue
+      return {
+        view: { url: await this.url(hit), cached: true, provider: hit.provider },
+        alignment: hit.alignment,
+      }
     }
     return null
   }
@@ -173,10 +220,10 @@ export default class AudioService {
   private async generate(
     user: Owner,
     candidates: Candidate[],
-    text: string,
-    language: LanguageCode,
+    request: Resolve,
     attempts: Attempt[]
-  ): Promise<AudioClipView | null> {
+  ): Promise<TimedClip | null> {
+    const { text, language } = request
     const chars = countChars(text)
 
     for (const provider of this.providers.list) {
@@ -203,7 +250,7 @@ export default class AudioService {
           }
         }
 
-        const outcome = await this.tryVoices(provider, voices, text, language, key.apiKey)
+        const outcome = await this.tryVoices(provider, voices, request, key.apiKey)
         if ('audio' in outcome) {
           const clip = await this.store(user, {
             provider,
@@ -214,7 +261,10 @@ export default class AudioService {
             keyOwner: key.owner,
             audio: outcome.audio,
           })
-          return { url: await this.url(clip), cached: false, provider: provider.name }
+          return {
+            view: { url: await this.url(clip), cached: false, provider: provider.name },
+            alignment: clip.alignment,
+          }
         }
 
         attempts.push({ provider: provider.name, code: outcome.code })
@@ -229,13 +279,18 @@ export default class AudioService {
   private async tryVoices(
     provider: TtsProvider,
     voices: readonly string[],
-    text: string,
-    language: LanguageCode,
+    { text, language, timed, context }: Resolve,
     apiKey: string
   ): Promise<{ voiceId: string; audio: SynthesizedAudio } | { code: AudioErrorCode }> {
     for (const voiceId of voices) {
       try {
-        const audio = await provider.synthesize({ text, language, voiceId, apiKey })
+        const audio = await provider.synthesize({
+          text,
+          language,
+          voiceId,
+          apiKey,
+          ...(timed ? { timed, context } : {}),
+        })
         return { voiceId, audio }
       } catch (error) {
         const code: TtsErrorCode = error instanceof TtsError ? error.code : 'provedor_fora'
@@ -299,27 +354,44 @@ export default class AudioService {
     await drive.use().put(path, audio.audio, { contentType: audio.contentType })
 
     const now = DateTime.fromJSDate(this.clock.now())
-    return db.transaction(async (trx) => {
-      const clip = await AudioClip.create(
-        {
-          userId: user.id,
-          language,
-          cacheKey: audioCacheKey(provider.name, voiceId, provider.model, language, text),
-          provider: provider.name,
-          voiceId,
-          model: provider.model,
-          text,
-          path,
-          chars,
-          createdAt: now,
-        },
-        { client: trx }
-      )
+    const cacheKey = audioCacheKey(provider.name, voiceId, provider.model, language, text)
+    const alignment = audio.alignment ?? null
+
+    const { clip, replaced } = await db.transaction(async (trx) => {
+      // já salvo sem o tempo: a mesma linha passa a apontar para o arquivo novo
+      const old = await AudioClip.ownedBy(user, { client: trx })
+        .where('cache_key', cacheKey)
+        .first()
+      const replacedPath = old?.path ?? null
+      let saved: AudioClip
+      if (old) {
+        saved = await old
+          .merge({ path, chars, alignment, createdAt: now })
+          .useTransaction(trx)
+          .save()
+      } else {
+        saved = await AudioClip.create(
+          {
+            userId: user.id,
+            language,
+            cacheKey,
+            provider: provider.name,
+            voiceId,
+            model: provider.model,
+            text,
+            path,
+            chars,
+            alignment,
+            createdAt: now,
+          },
+          { client: trx }
+        )
+      }
       await AudioGeneration.create(
         {
           userId: user.id,
           language,
-          audioClipId: clip.id,
+          audioClipId: saved.id,
           provider: provider.name,
           keyOwner,
           voiceId,
@@ -330,8 +402,16 @@ export default class AudioService {
         },
         { client: trx }
       )
-      return clip
+      return { clip: saved, replaced: replacedPath }
     })
+
+    if (replaced) {
+      await drive
+        .use()
+        .delete(replaced)
+        .catch((error) => logger.warn({ err: error }, 'não deu para apagar o áudio antigo'))
+    }
+    return clip
   }
 
   private url(clip: AudioClip) {

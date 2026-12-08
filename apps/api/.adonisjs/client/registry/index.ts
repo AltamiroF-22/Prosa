@@ -194,6 +194,18 @@ const routes = {
     tokens: [[0,"audio"],[0,"voices"],[1,"language"]],
     types: placeholder as Registry['audio.voices.delete']['types'],
   },
+  'texts.audio.pieces': {
+    methods: ["GET","HEAD"],
+    pattern: '/texts/:id/audio/pieces',
+    tokens: [[0,"texts"],[1,"id"],[0,"audio"],[0,"pieces"]],
+    types: placeholder as Registry['texts.audio.pieces']['types'],
+  },
+  'texts.audio.piece': {
+    methods: ["GET","HEAD"],
+    pattern: '/texts/:id/audio/pieces/:n',
+    tokens: [[0,"texts"],[1,"id"],[0,"audio"],[0,"pieces"],[1,"n"]],
+    types: placeholder as Registry['texts.audio.piece']['types'],
+  },
   'ai.settings': {
     methods: ["GET","HEAD"],
     pattern: '/ai/settings',

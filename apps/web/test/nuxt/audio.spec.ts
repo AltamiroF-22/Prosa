@@ -16,7 +16,21 @@ const fake = vi.hoisted(() => ({
   requests: [] as { text: string; language: string }[],
   /** null: a API devolve o link; um código: responde o erro; 'rede': sem resposta. */
   failWith: null as null | string | ((text: string) => string | null),
+  /** O "Ouvir tudo": os pedaços do texto e os pedidos de cada um, na ordem. */
+  pieces: [] as { start: number; end: number; paragraph: number }[],
+  pieceRequests: [] as string[],
+  /** Um código: o pedido daquele pedaço (ou da lista, com -1) falha. */
+  failPiece: null as null | ((index: number) => string | null),
 }))
+
+/** O erro da API como o ofetch entrega: sem status é "rede". */
+function apiError(code: string) {
+  if (code === 'rede') return new FetchError('sem resposta')
+  return Object.assign(new FetchError('erro'), {
+    status: 503,
+    data: { code, message: '…', attempts: [] },
+  })
+}
 
 mockNuxtImport('useAudioApi', () => () => ({
   async clip(text: string, language: string) {
@@ -30,6 +44,26 @@ mockNuxtImport('useAudioApi', () => () => ({
       })
     }
     return { url: `https://arquivos.test/${encodeURIComponent(text)}.mp3`, cached: false, provider: 'x' }
+  },
+  async textPieces(textId: number) {
+    fake.pieceRequests.push('lista')
+    const code = fake.failPiece?.(-1)
+    if (code) throw apiError(code)
+    return { textId, pieces: fake.pieces }
+  },
+  async textPiece(textId: number, index: number) {
+    fake.pieceRequests.push(`pedaço ${index}`)
+    const code = fake.failPiece?.(index)
+    if (code) throw apiError(code)
+    const piece = fake.pieces[index]!
+    return {
+      ...piece,
+      index,
+      url: `https://arquivos.test/${textId}-${index}.mp3`,
+      cached: false,
+      provider: 'x',
+      words: [{ start: piece.start, end: piece.end, t0: 0, t1: 0.5 }],
+    }
   },
 }))
 
@@ -223,24 +257,80 @@ describe('useAudio: a ordem do áudio', () => {
     expect(spoken[0]?.rate).toBeCloseTo(en.speechRate * AUDIO_SLOW_RATE)
   })
 
-  it('texto longo: frase a frase, em ordem; se o servidor falha no meio, o navegador lê o resto', async () => {
-    const spoken = installSpeech([{ name: 'Microsoft Zira', lang: 'en-US' }])
-    const played = installAudio({ recordings: false })
-    const sentence = (n: number) => `Sentence number ${n} ${'is long enough to fill the chunk '.repeat(4)}.`
-    const text = [1, 2, 3].map(sentence).join(' ')
+  describe('Ouvir tudo (playText)', () => {
+    const body = 'First paragraph.\n\nSecond one.\nThird.'
+    const piecesOf = (...texts: string[]) =>
+      texts.map((text, paragraph) => {
+        const start = body.indexOf(text)
+        return { start, end: start + text.length, paragraph }
+      })
 
-    const result = await useAudio().playLong(text, en)
+    beforeEach(() => {
+      fake.pieces = piecesOf('First paragraph.', 'Second one.', 'Third.')
+      fake.pieceRequests.length = 0
+      fake.failPiece = null
+    })
 
-    expect(result.via).toBe('generated')
-    expect(fake.requests.map((item) => item.text)).toEqual([1, 2, 3].map(sentence))
-    expect(played).toHaveLength(3)
-    expect(spoken).toEqual([])
+    it('toca pedaço a pedaço, em ordem, pedindo o próximo antes de o atual acabar', async () => {
+      const spoken = installSpeech([{ name: 'Microsoft Zira', lang: 'en-US' }])
+      const played = installAudio({ recordings: false })
+      const seen: { index: number; words: number; requested: string[] }[] = []
 
-    fake.requests.length = 0
-    fake.failWith = (chunk) => (chunk.startsWith('Sentence number 2') ? 'sem_credito' : null)
-    const fallback = await useAudio().playLong(text, en)
+      const result = await useAudio().playText(7, body, en, {
+        onPiece: (piece) =>
+          seen.push({ index: piece.index, words: piece.words.length, requested: [...fake.pieceRequests] }),
+      })
 
-    expect(fallback).toEqual({ via: 'voice', reason: 'sem_credito', browser: null })
-    expect(spoken.map((item) => item.text)).toEqual([[2, 3].map(sentence).join(' ')])
+      expect(result).toEqual({ via: 'generated', reason: null, browser: null })
+      expect(played.map((item) => item.src)).toEqual([0, 1, 2].map((n) => `https://arquivos.test/7-${n}.mp3`))
+      // quando o pedaço 0 começa, o 1 já foi pedido
+      expect(seen[0]).toEqual({ index: 0, words: 1, requested: ['lista', 'pedaço 0', 'pedaço 1'] })
+      expect(seen.map((item) => item.index)).toEqual([0, 1, 2])
+      expect(fake.requests).toEqual([])
+      expect(spoken).toEqual([])
+    })
+
+    it('lento: cada pedaço no mesmo arquivo, mais devagar', async () => {
+      installSpeech([])
+      const played = installAudio({ recordings: false })
+
+      await useAudio().playText(7, body, en, { slow: true })
+
+      expect(played.map((item) => item.rate)).toEqual([AUDIO_SLOW_RATE, AUDIO_SLOW_RATE, AUDIO_SLOW_RATE])
+    })
+
+    it('um pedaço sem áudio: a voz do navegador lê dele até o fim', async () => {
+      const spoken = installSpeech([{ name: 'Microsoft Zira', lang: 'en-US' }])
+      const played = installAudio({ recordings: false })
+      fake.failPiece = (index) => (index === 1 ? 'limite_usuario' : null)
+
+      const result = await useAudio().playText(7, body, en)
+
+      expect(result).toEqual({ via: 'voice', reason: 'limite_usuario', browser: null })
+      expect(played).toHaveLength(1)
+      expect(spoken.map((item) => item.text)).toEqual(['Second one.\nThird.'])
+    })
+
+    it('sem a lista de pedaços (servidor fora): a voz do navegador lê o texto todo', async () => {
+      const spoken = installSpeech([{ name: 'Microsoft Zira', lang: 'en-US' }])
+      installAudio({ recordings: false })
+      fake.failPiece = (index) => (index === -1 ? 'rede' : null)
+
+      const result = await useAudio().playText(7, body, en)
+
+      expect(result.reason).toBe('rede')
+      expect(spoken.map((item) => item.text)).toEqual([body])
+    })
+
+    it('stop() no meio: não toca o resto', async () => {
+      installSpeech([])
+      const played = installAudio({ recordings: false })
+      const audio = useAudio()
+
+      const result = await audio.playText(7, body, en, { onPiece: () => audio.stop() })
+
+      expect(played).toHaveLength(1)
+      expect(result.via).toBe('generated')
+    })
   })
 })

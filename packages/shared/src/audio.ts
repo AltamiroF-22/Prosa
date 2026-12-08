@@ -109,41 +109,107 @@ export interface AudioSettingsView {
 }
 
 /**
- * Corta um texto em pedaços de até `maxChars` para tocar em sequência:
- * junta frases inteiras (Intl.Segmenter no locale do adapter) e só quebra
- * uma frase maior que o limite, de preferência num espaço. Os pedaços
- * saem sem espaços nas pontas e nunca vazios.
+ * Um pedaço do texto para falar (o "Ouvir tudo"), em caracteres do texto
+ * inteiro: `text.slice(start, end)`, sem espaços nas pontas. `paragraph`
+ * diz de que parágrafo ele é: os pedaços do mesmo parágrafo mandam os
+ * vizinhos como contexto, para a voz não mudar o tom entre eles.
  */
-export function splitForSpeech(
+export interface SpeechPiece {
+  start: number
+  end: number
+  paragraph: number
+}
+
+/** Uma palavra falada: a posição no texto inteiro e o tempo no áudio do pedaço, em segundos. */
+export interface SpokenWord {
+  start: number
+  end: number
+  t0: number
+  t1: number
+}
+
+/** GET /texts/:id/audio/pieces: os pedaços do texto, sem gerar nada. */
+export interface TextAudioPiecesView {
+  textId: number
+  pieces: SpeechPiece[]
+}
+
+/**
+ * GET /texts/:id/audio/pieces/:n: o áudio de um pedaço e o tempo de cada
+ * palavra dele. `words` vem vazio quando o provedor não deu o tempo.
+ */
+export interface TextAudioPieceView extends AudioClipView, SpeechPiece {
+  index: number
+  words: SpokenWord[]
+}
+
+const SPACE = /\s/
+
+/** Tira os espaços das pontas de text[start, end); null se não sobra nada. */
+function trimSpan(text: string, start: number, end: number) {
+  while (start < end && SPACE.test(text.charAt(start))) start++
+  while (end > start && SPACE.test(text.charAt(end - 1))) end--
+  return start < end ? { start, end } : null
+}
+
+/**
+ * Corta um texto em pedaços para falar: um por parágrafo (as quebras de
+ * linha). Um parágrafo maior que `maxChars` junta frases inteiras
+ * (Intl.Segmenter no locale do adapter) até o limite, e só quebra uma
+ * frase maior que o limite, de preferência num espaço. Os pedaços saem
+ * em ordem, sem espaços nas pontas e nunca vazios.
+ */
+export function speechPieces(
   adapter: Pick<LanguageAdapter, 'locale'>,
   text: string,
   maxChars: number
-): string[] {
-  const segmenter = new Intl.Segmenter(adapter.locale, { granularity: 'sentence' })
-  const chunks: string[] = []
-  let current = ''
+): SpeechPiece[] {
+  const pieces: SpeechPiece[] = []
+  let paragraph = 0
 
-  const flush = () => {
-    const trimmed = current.trim()
-    if (trimmed) chunks.push(trimmed)
-    current = ''
+  for (const line of text.matchAll(/[^\r\n]+/g)) {
+    const span = trimSpan(text, line.index, line.index + line[0].length)
+    if (!span) continue
+    const spans =
+      span.end - span.start <= maxChars ? [span] : splitParagraph(adapter, text, span, maxChars)
+    for (const { start, end } of spans) pieces.push({ start, end, paragraph })
+    paragraph++
   }
+  return pieces
+}
 
-  for (const { segment } of segmenter.segment(text)) {
-    if ((current + segment).trim().length <= maxChars) {
-      current += segment
+/** As frases de um parágrafo longo, juntadas até o limite. */
+function splitParagraph(
+  adapter: Pick<LanguageAdapter, 'locale'>,
+  text: string,
+  paragraph: { start: number; end: number },
+  maxChars: number
+) {
+  const segmenter = new Intl.Segmenter(adapter.locale, { granularity: 'sentence' })
+  const spans: { start: number; end: number }[] = []
+  let current: { start: number; end: number } | null = null
+
+  for (const { segment, index } of segmenter.segment(text.slice(paragraph.start, paragraph.end))) {
+    const from = paragraph.start + index
+    let sentence = trimSpan(text, from, from + segment.length)
+    if (!sentence) continue
+    if (current && sentence.end - current.start <= maxChars) {
+      current.end = sentence.end
       continue
     }
-    flush()
-    let rest = segment.trim()
-    while (rest.length > maxChars) {
-      const space = rest.lastIndexOf(' ', maxChars)
-      const cut = space > maxChars / 2 ? space : maxChars
-      chunks.push(rest.slice(0, cut).trim())
-      rest = rest.slice(cut).trim()
+    if (current) spans.push(current)
+    current = null
+
+    // frase maior que o limite: quebra, de preferência num espaço
+    while (sentence && sentence.end - sentence.start > maxChars) {
+      const space = text.lastIndexOf(' ', sentence.start + maxChars)
+      const cut = space > sentence.start + maxChars / 2 ? space : sentence.start + maxChars
+      const head = trimSpan(text, sentence.start, cut)
+      if (head) spans.push(head)
+      sentence = trimSpan(text, cut, sentence.end)
     }
-    current = rest
+    current = sentence
   }
-  flush()
-  return chunks
+  if (current) spans.push(current)
+  return spans
 }

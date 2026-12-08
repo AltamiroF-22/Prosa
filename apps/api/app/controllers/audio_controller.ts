@@ -2,6 +2,7 @@ import { inject } from '@adonisjs/core'
 import type { HttpContext } from '@adonisjs/core/http'
 import AudioService from '#services/audio/audio_service'
 import AudioKeyService from '#services/audio/audio_key_service'
+import TextAudioService from '#services/audio/text_audio_service'
 import VoiceChoiceService from '#services/audio/voice_choice_service'
 import {
   audioKeyValidator,
@@ -16,7 +17,8 @@ export default class AudioController {
   constructor(
     private audio: AudioService,
     private keys: AudioKeyService,
-    private choices: VoiceChoiceService
+    private choices: VoiceChoiceService,
+    private textAudio: TextAudioService
   ) {}
 
   /**
@@ -32,6 +34,21 @@ export default class AudioController {
       voice: provider && voiceId ? { provider, voiceId } : undefined,
     })
     return { data: clip }
+  }
+
+  /** GET /texts/:id/audio/pieces: os pedaços do texto para o "Ouvir tudo", sem gerar nada. */
+  async textPieces({ auth, params }: HttpContext) {
+    return { data: await this.textAudio.pieces(auth.getUserOrFail(), Number(params.id)) }
+  }
+
+  /**
+   * GET /texts/:id/audio/pieces/:n: o áudio do pedaço e o tempo de cada
+   * palavra, ou 429/503 com o motivo (AudioUnavailable), como GET /audio.
+   */
+  async textPiece({ auth, params }: HttpContext) {
+    return {
+      data: await this.textAudio.piece(auth.getUserOrFail(), Number(params.id), Number(params.n)),
+    }
   }
 
   /** GET /audio/settings: a chave do usuário (só os 4 últimos) e o gasto do dia. */

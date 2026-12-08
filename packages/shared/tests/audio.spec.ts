@@ -1,34 +1,71 @@
 import { describe, expect, it } from 'vitest'
-import { getLanguageAdapter, splitForSpeech } from '../src/index.js'
+import { getLanguageAdapter, speechPieces, type SpeechPiece } from '../src/index.js'
 
 const en = getLanguageAdapter('en')
 const zh = getLanguageAdapter('zh')
 
-describe('splitForSpeech', () => {
-  it('junta frases inteiras até o limite', () => {
-    const text = 'I like tea. She likes coffee. We all like water.'
+/** O texto de cada pedaço. */
+const texts = (text: string, pieces: SpeechPiece[]) => pieces.map((p) => text.slice(p.start, p.end))
 
-    expect(splitForSpeech(en, text, 30)).toEqual(['I like tea. She likes coffee.', 'We all like water.'])
-    expect(splitForSpeech(en, text, 500)).toEqual([text])
+describe('speechPieces', () => {
+  it('um pedaço por parágrafo, com a posição no texto inteiro', () => {
+    const text = 'Title\nFirst paragraph. Two sentences.\n\nSecond one.'
+
+    const pieces = speechPieces(en, text, 1000)
+
+    expect(texts(text, pieces)).toEqual(['Title', 'First paragraph. Two sentences.', 'Second one.'])
+    expect(pieces.map((p) => p.paragraph)).toEqual([0, 1, 2])
+    expect(pieces[1]).toMatchObject({ start: 6, end: 37 })
+  })
+
+  it('sem espaços nas pontas, e nunca vazio', () => {
+    const text = '  \r\n   Hi there.  \r\n\t\n  Bye. '
+
+    const pieces = speechPieces(en, text, 1000)
+
+    expect(texts(text, pieces)).toEqual(['Hi there.', 'Bye.'])
+    expect(speechPieces(en, '  \n\n  ', 100)).toEqual([])
+  })
+
+  it('não corta o parágrafo nas frases quando ele cabe (o segmentador erra em "Dr. Lee")', () => {
+    const text = "It's 7:45 a.m., and Dr. Lee still hasn't finished."
+
+    expect(texts(text, speechPieces(en, text, 1000))).toEqual([text])
+  })
+
+  it('parágrafo maior que o limite: junta frases inteiras até o limite, no mesmo parágrafo', () => {
+    const text = 'I like tea. She likes coffee. We all like water.\nNext.'
+
+    const pieces = speechPieces(en, text, 30)
+
+    expect(texts(text, pieces)).toEqual(['I like tea. She likes coffee.', 'We all like water.', 'Next.'])
+    expect(pieces.map((p) => p.paragraph)).toEqual([0, 0, 1])
   })
 
   it('corta o mandarim nas frases, sem espaço entre elas', () => {
-    expect(splitForSpeech(zh, '我们去北京。你呢？我不知道。', 7)).toEqual([
-      '我们去北京。',
-      '你呢？',
-      '我不知道。',
-    ])
+    const text = '我们去北京。你呢？我不知道。'
+
+    expect(texts(text, speechPieces(zh, text, 7))).toEqual(['我们去北京。', '你呢？', '我不知道。'])
   })
 
   it('quebra uma frase maior que o limite, de preferência num espaço', () => {
-    const chunks = splitForSpeech(en, 'one two three four five six seven', 14)
+    const text = 'one two three four five six seven'
 
-    expect(chunks).toEqual(['one two three', 'four five six', 'seven'])
-    for (const chunk of chunks) expect(chunk.length).toBeLessThanOrEqual(14)
+    const pieces = speechPieces(en, text, 14)
+
+    expect(texts(text, pieces)).toEqual(['one two three', 'four five six', 'seven'])
+    for (const piece of pieces) expect(piece.end - piece.start).toBeLessThanOrEqual(14)
   })
 
-  it('nunca devolve pedaço vazio', () => {
-    expect(splitForSpeech(en, '  \n\n  ', 100)).toEqual([])
-    expect(splitForSpeech(en, 'Hi.\n\n\nBye.', 4)).toEqual(['Hi.', 'Bye.'])
+  it('os pedaços seguem a ordem do texto e não se sobrepõem', () => {
+    const text = 'A long sentence here. Another long one! And a third?\n\nShort.\nVery '.repeat(5)
+
+    const pieces = speechPieces(en, text, 25)
+
+    pieces.forEach((piece, index) => {
+      expect(piece.end - piece.start).toBeLessThanOrEqual(25)
+      expect(text.slice(piece.start, piece.end)).toBe(text.slice(piece.start, piece.end).trim())
+      if (index > 0) expect(piece.start).toBeGreaterThanOrEqual(pieces[index - 1]!.end)
+    })
   })
 })
