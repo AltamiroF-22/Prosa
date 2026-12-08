@@ -236,7 +236,15 @@ compile o shared antes.
   - `pages/leitor.vue?texto=ID`: o texto, o painel das marcas da sessão e a barra de leitura.
     Sem `texto`, abre o último lido.
   - `components/ReaderProse.vue`: clique e arraste com pointer events, então funciona com mouse e
-    com toque. Esc cancela um arrastar no meio; clique numa marca já feita abre o painel dela.
+    com toque. Esc cancela um arrastar no meio.
+    - **Clique (ou toque) numa palavra só ouve** (VUL-10), marcada ou não: nunca marca, não cria
+      nada e não conta como ajuda. A palavra é gerada sozinha pelo `useAudio().playWord` (nunca
+      recortada do áudio da frase), na voz de Configurações e pelo cache. Enquanto toca, ela
+      fica verde pastel (`hearing`, o fim vem do `onEnd`). Clicar de novo recomeça; outra palavra
+      para a anterior; o "Ouvir tudo" pausa.
+    - **Arrastar** sobre várias palavras marca o trecho.
+    - **Clique direito**, provisório até o menu de ações (VUL-11): marca a palavra, ou abre o
+      painel de uma palavra já marcada.
   - `components/MarkPanelItem.vue`: o painel da marca (sentido, "não é esse", sugestão, ajuda,
     ouvir, desmarcar). Depois de marcar, um aviso com "Desfazer" fica 6 segundos.
   - `pages/baralhos.vue`: um baralho por texto, cada card com o sentido e as frases.
@@ -386,6 +394,9 @@ A unidade de estudo é a palavra NUM SENTIDO, vista num contexto, nunca a palavr
     falada (`wordAt`), que o `ReaderProse` pinta de verde pastel (`.w.fala`, `--mk-fala`) e mantém
     na tela. O botão começa, pausa e continua; pausar não termina o pedaço. Sem o tempo (voz do
     navegador), toca sem destaque.
+- **Um som por vez.** Cada `play`/`playWord` para o anterior do mesmo `useAudio`, mesmo o que
+  ainda espera o link do servidor (ele não toca quando o link chega). `onEnd` avisa uma vez quando
+  o som acaba, é parado ou nem tocou.
 - **Lento (ditado).** `{ slow: true }` toca o mesmo arquivo com `playbackRate` 0,75
   (`AUDIO_SLOW_RATE`), sem gerar outro.
 - **Vozes.** Cada usuário escolhe a voz de cada idioma em Configurações (`VoiceChoice.vue`,
