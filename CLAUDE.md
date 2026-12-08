@@ -226,7 +226,8 @@ compile o shared antes.
 - **Progresso.** `PATCH /texts/:id/progress` registra até onde a pessoa leu, e o valor só aumenta.
 - **Endpoints** (todos com login, filtrados pelo usuário):
   - `GET /sources?language=` e `POST /sources`;
-  - `GET /texts/:id`, `POST /texts/:id/marks` e `PATCH /texts/:id/progress`;
+  - `GET /texts/:id`, `POST /texts/:id/marks`, `PATCH /texts/:id/progress` e
+    `POST /texts/:id/translation`;
   - `POST /cards/:id/reveal`.
 
   Os formatos de resposta (`SourceSummary`, `TextView`, `MarkView`, `RevealResult`) ficam em
@@ -247,8 +248,17 @@ compile o shared antes.
       mexe), pela tecla de menu ou Shift+F10 na palavra com foco e ao soltar um **arrastar**
       sobre várias palavras (arrastar seleciona o trecho, não marca direto). Fica embaixo ou em
       cima da palavra, nunca por cima. Mostra só o que cabe: "Abrir o painel" numa palavra
-      marcada, "Marcar para estudar" no resto. Esc ou clicar fora fecha sem fazer nada. As
-      outras ações entram pelas sub-issues da VUL-11.
+      marcada, "Marcar para estudar" no resto, e "Traduzir a frase" sempre. Esc ou clicar fora
+      fecha sem fazer nada. As outras ações entram pelas sub-issues da VUL-11.
+      - **Traduzir a frase** (VUL-22): a frase em que a palavra ou o trecho aparece
+        (`sentenceAround`, no servidor), em português, num cartão no topo do painel. Só sob
+        pedido. Vem de `POST /texts/:id/translation` (`charStart`, `charEnd`,
+        `SentenceTranslationService`): a IA escolhida, na ordem de `AiKeyService.keys`, com os
+        limites de gasto e `ai_calls.purpose = 'traducao'`, com o parágrafo como contexto. A
+        tradução fica em `sentence_translations` (sha256 da frase, por usuário e idioma): a
+        mesma frase, em qualquer texto dele, não paga de novo. Sem IA, responde 429/503 com
+        `{ code, message }` (`TranslationUnavailable`) e o leitor só avisa. **Não conta como
+        ajuda** nos cards da frase (decisão do dono do produto).
       - A `reference` precisa existir desde a montagem (mesmo sem menu aberto): o Reka só repassa
         ao posicionamento as props que o conteúdo já tinha ao montar, e sem ela o menu fica fora
         da tela.
