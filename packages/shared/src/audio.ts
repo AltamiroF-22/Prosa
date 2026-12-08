@@ -164,26 +164,49 @@ export function speechPieces(
   text: string,
   maxChars: number
 ): SpeechPiece[] {
+  return cutParagraphs(text, (span) =>
+    span.end - span.start <= maxChars ? [span] : splitParagraph(adapter, text, span, maxChars, true)
+  )
+}
+
+/**
+ * Corta um texto em frases, para o shadowing do leitor: cada frase de cada
+ * parágrafo (Intl.Segmenter no locale do adapter) é um pedaço, inteira.
+ * Só uma frase maior que `maxChars` é quebrada, de preferência num espaço.
+ * Os pedaços saem em ordem, sem espaços nas pontas, nunca vazios.
+ */
+export function speechSentences(
+  adapter: Pick<LanguageAdapter, 'locale'>,
+  text: string,
+  maxChars: number
+): SpeechPiece[] {
+  return cutParagraphs(text, (span) => splitParagraph(adapter, text, span, maxChars, false))
+}
+
+/** Cada parágrafo (linha com texto) cortado por `split`, com o número dele. */
+function cutParagraphs(
+  text: string,
+  split: (span: { start: number; end: number }) => { start: number; end: number }[]
+): SpeechPiece[] {
   const pieces: SpeechPiece[] = []
   let paragraph = 0
 
   for (const line of text.matchAll(/[^\r\n]+/g)) {
     const span = trimSpan(text, line.index, line.index + line[0].length)
     if (!span) continue
-    const spans =
-      span.end - span.start <= maxChars ? [span] : splitParagraph(adapter, text, span, maxChars)
-    for (const { start, end } of spans) pieces.push({ start, end, paragraph })
+    for (const { start, end } of split(span)) pieces.push({ start, end, paragraph })
     paragraph++
   }
   return pieces
 }
 
-/** As frases de um parágrafo longo, juntadas até o limite. */
+/** As frases de um parágrafo; com `join`, juntadas até o limite. */
 function splitParagraph(
   adapter: Pick<LanguageAdapter, 'locale'>,
   text: string,
   paragraph: { start: number; end: number },
-  maxChars: number
+  maxChars: number,
+  join: boolean
 ) {
   const segmenter = new Intl.Segmenter(adapter.locale, { granularity: 'sentence' })
   const spans: { start: number; end: number }[] = []
@@ -193,7 +216,7 @@ function splitParagraph(
     const from = paragraph.start + index
     let sentence = trimSpan(text, from, from + segment.length)
     if (!sentence) continue
-    if (current && sentence.end - current.start <= maxChars) {
+    if (join && current && sentence.end - current.start <= maxChars) {
       current.end = sentence.end
       continue
     }

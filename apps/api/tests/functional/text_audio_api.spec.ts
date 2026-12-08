@@ -41,6 +41,9 @@ async function paste(client: Client, user: User, text = BODY) {
 const piece = (client: Client, user: User, textId: number, n: number) =>
   client.get(`/texts/${textId}/audio/pieces/${n}`).loginAs(user)
 
+const sentence = (client: Client, user: User, textId: number, n: number) =>
+  client.get(`/texts/${textId}/audio/sentences/${n}`).loginAs(user)
+
 test.group('API de áudio do texto (Ouvir tudo)', (group) => {
   let disk: ReturnType<typeof drive.fake>
 
@@ -254,6 +257,115 @@ test.group('API de áudio do texto (Ouvir tudo)', (group) => {
     pieces.assertStatus(404)
     one.assertStatus(404)
     assert.lengthOf(provider.calls, 1)
+    assert.equal(await countRows(AudioClip.query().where('user_id', bia.id)), 0)
+  })
+})
+
+test.group('API de áudio do texto (shadowing, frase por frase)', (group) => {
+  group.each.setup(() => testUtils.db().truncate())
+  group.each.setup(() => {
+    app.container.swap(Clock, () => new FixedClock(NOON))
+    drive.fake('fs')
+    return () => {
+      app.container.restore(Clock)
+      app.container.restore(TtsProviders)
+      drive.restore('fs')
+    }
+  })
+
+  test('com os provedores de verdade, o container monta o serviço (sem 500)', async ({
+    client,
+    assert,
+  }) => {
+    const ana = await createUser('ana@prosa.test')
+    const textId = await paste(client, ana)
+
+    const response = await sentence(client, ana, textId, 0)
+
+    response.assertStatus(503)
+    assert.equal(body(response).code, 'nao_configurado')
+  })
+
+  test('tudo exige login', async ({ client }) => {
+    const list = await client.get('/texts/1/audio/sentences')
+    const one = await client.get('/texts/1/audio/sentences/0')
+
+    list.assertStatus(401)
+    one.assertStatus(401)
+  })
+
+  test('as frases: uma por pedaço, com o parágrafo, sem gerar nada', async ({ client, assert }) => {
+    const ana = await createUser('ana@prosa.test')
+    const [provider] = useProviders(new FakeTtsProvider('a'))
+    const text = 'I like tea. She likes coffee.\nBye.'
+    const textId = await paste(client, ana, text)
+
+    const response = await client.get(`/texts/${textId}/audio/sentences`).loginAs(ana)
+
+    response.assertStatus(200)
+    const { pieces } = body(response).data
+    assert.deepEqual(
+      pieces.map((item: { start: number; end: number }) => text.slice(item.start, item.end)),
+      ['I like tea.', 'She likes coffee.', 'Bye.']
+    )
+    assert.deepEqual(
+      pieces.map((item: { paragraph: number }) => item.paragraph),
+      [0, 0, 1]
+    )
+    assert.lengthOf(provider.calls, 0)
+  })
+
+  test('uma frase: gerada inteira e sozinha, com as vizinhas do parágrafo como contexto e o tempo de cada palavra', async ({
+    client,
+    assert,
+  }) => {
+    const ana = await createUser('ana@prosa.test')
+    const [provider] = useProviders(new FakeTtsProvider('a'))
+    const text = 'I like tea. She likes coffee.\nBye.'
+    const textId = await paste(client, ana, text)
+
+    const response = await sentence(client, ana, textId, 1)
+
+    response.assertStatus(200)
+    const data = body(response).data
+    assert.include(data, { index: 1, start: 12, end: 29, paragraph: 0, cached: false })
+    assert.deepEqual(data.words[0], { start: 12, end: 15, t0: 0, t1: 0.15 })
+    assert.lengthOf(data.words, 3)
+    assert.deepEqual(provider.calls[0].text, 'She likes coffee.')
+    assert.deepEqual(provider.calls[0].context, { previous: 'I like tea.', next: undefined })
+    assert.isTrue(provider.calls[0].timed)
+
+    // de novo: do cache
+    const again = body(await sentence(client, ana, textId, 1)).data
+    assert.isTrue(again.cached)
+    assert.lengthOf(provider.calls, 1)
+  })
+
+  test('frase que não existe: 404', async ({ client }) => {
+    const ana = await createUser('ana@prosa.test')
+    useProviders(new FakeTtsProvider('a'))
+    const textId = await paste(client, ana, 'One. Two.')
+
+    const response = await sentence(client, ana, textId, 2)
+
+    response.assertStatus(404)
+  })
+
+  test('usuário B não enxerga nem gera o áudio das frases do texto do usuário A', async ({
+    client,
+    assert,
+  }) => {
+    const ana = await createUser('ana@prosa.test')
+    const bia = await createUser('bia@prosa.test')
+    const [provider] = useProviders(new FakeTtsProvider('a'))
+    const textId = await paste(client, ana)
+
+    const list = await client.get(`/texts/${textId}/audio/sentences`).loginAs(bia)
+    const one = await sentence(client, bia, textId, 0)
+
+    list.assertStatus(404)
+    one.assertStatus(404)
+    assert.lengthOf(provider.calls, 0)
     assert.equal(await countRows(AudioClip.query().where('user_id', bia.id)), 0)
   })
 })

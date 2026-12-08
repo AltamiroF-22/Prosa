@@ -148,6 +148,18 @@ router
       .where('n', router.matchers.number())
       .as('texts.audio.piece')
       .use(throttleAudio)
+
+    // O shadowing do leitor: uma frase inteira por vez, com o tempo de cada palavra
+    router
+      .get('texts/:id/audio/sentences', [controllers.Audio, 'textSentences'])
+      .where('id', router.matchers.number())
+      .as('texts.audio.sentences')
+    router
+      .get('texts/:id/audio/sentences/:n', [controllers.Audio, 'textSentence'])
+      .where('id', router.matchers.number())
+      .where('n', router.matchers.number())
+      .as('texts.audio.sentence')
+      .use(throttleAudio)
   })
   .use(middleware.auth())
 

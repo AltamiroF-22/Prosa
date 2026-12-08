@@ -218,6 +218,18 @@ const routes = {
     tokens: [[0,"texts"],[1,"id"],[0,"audio"],[0,"pieces"],[1,"n"]],
     types: placeholder as Registry['texts.audio.piece']['types'],
   },
+  'texts.audio.sentences': {
+    methods: ["GET","HEAD"],
+    pattern: '/texts/:id/audio/sentences',
+    tokens: [[0,"texts"],[1,"id"],[0,"audio"],[0,"sentences"]],
+    types: placeholder as Registry['texts.audio.sentences']['types'],
+  },
+  'texts.audio.sentence': {
+    methods: ["GET","HEAD"],
+    pattern: '/texts/:id/audio/sentences/:n',
+    tokens: [[0,"texts"],[1,"id"],[0,"audio"],[0,"sentences"],[1,"n"]],
+    types: placeholder as Registry['texts.audio.sentence']['types'],
+  },
   'ai.settings': {
     methods: ["GET","HEAD"],
     pattern: '/ai/settings',

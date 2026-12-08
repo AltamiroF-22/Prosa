@@ -463,6 +463,32 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['textPiece']>>>
     }
   }
+  'texts.audio.sentences': {
+    methods: ["GET","HEAD"]
+    pattern: '/texts/:id/audio/sentences'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['textSentences']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['textSentences']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['textSentences']>>>
+    }
+  }
+  'texts.audio.sentence': {
+    methods: ["GET","HEAD"]
+    pattern: '/texts/:id/audio/sentences/:n'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue, ParamValue]
+      params: { id: ParamValue; n: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['textSentence']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['textSentence']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['textSentence']>>>
+    }
+  }
   'ai.settings': {
     methods: ["GET","HEAD"]
     pattern: '/ai/settings'

@@ -51,6 +51,24 @@ export default class AudioController {
     }
   }
 
+  /** GET /texts/:id/audio/sentences: as frases do texto para o shadowing, sem gerar nada. */
+  async textSentences({ auth, params }: HttpContext) {
+    return {
+      data: await this.textAudio.pieces(auth.getUserOrFail(), Number(params.id), 'sentences'),
+    }
+  }
+
+  /**
+   * GET /texts/:id/audio/sentences/:n: o áudio da frase, gerada inteira e
+   * sozinha, e o tempo de cada palavra. Erros como GET /audio.
+   */
+  async textSentence({ auth, params }: HttpContext) {
+    const user = auth.getUserOrFail()
+    return {
+      data: await this.textAudio.piece(user, Number(params.id), Number(params.n), 'sentences'),
+    }
+  }
+
   /** GET /audio/settings: a chave do usuário (só os 4 últimos) e o gasto do dia. */
   async settings({ auth }: HttpContext) {
     return { data: await this.audio.settings(auth.getUserOrFail()) }

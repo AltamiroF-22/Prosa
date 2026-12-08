@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getLanguageAdapter, speechPieces, type SpeechPiece } from '../src/index.js'
+import { getLanguageAdapter, speechPieces, speechSentences, type SpeechPiece } from '../src/index.js'
 
 const en = getLanguageAdapter('en')
 const zh = getLanguageAdapter('zh')
@@ -67,5 +67,48 @@ describe('speechPieces', () => {
       expect(text.slice(piece.start, piece.end)).toBe(text.slice(piece.start, piece.end).trim())
       if (index > 0) expect(piece.start).toBeGreaterThanOrEqual(pieces[index - 1]!.end)
     })
+  })
+})
+
+describe('speechSentences', () => {
+  it('uma frase por pedaço, inteira, com o parágrafo e a posição no texto inteiro', () => {
+    const text = 'Title\nFirst paragraph. Two sentences.\n\nSecond one.'
+
+    const pieces = speechSentences(en, text, 1000)
+
+    expect(texts(text, pieces)).toEqual(['Title', 'First paragraph.', 'Two sentences.', 'Second one.'])
+    expect(pieces.map((p) => p.paragraph)).toEqual([0, 1, 1, 2])
+    expect(pieces[2]).toMatchObject({ start: 23, end: 37 })
+  })
+
+  it('não junta frases curtas, mesmo cabendo no limite', () => {
+    const text = 'I like tea. She likes coffee.'
+
+    expect(texts(text, speechSentences(en, text, 1000))).toEqual(['I like tea.', 'She likes coffee.'])
+  })
+
+  it('corta o mandarim nas frases', () => {
+    const text = '我们去北京。你呢？\n我不知道。'
+
+    const pieces = speechSentences(zh, text, 1000)
+
+    expect(texts(text, pieces)).toEqual(['我们去北京。', '你呢？', '我不知道。'])
+    expect(pieces.map((p) => p.paragraph)).toEqual([0, 0, 1])
+  })
+
+  it('só quebra a frase maior que o limite', () => {
+    const text = 'Short. One two three four five six seven'
+
+    expect(texts(text, speechSentences(en, text, 14))).toEqual([
+      'Short.',
+      'One two three',
+      'four five six',
+      'seven',
+    ])
+  })
+
+  it('sem espaços nas pontas, e nunca vazio', () => {
+    expect(texts('  Hi.   Bye.  \n\n', speechSentences(en, '  Hi.   Bye.  \n\n', 100))).toEqual(['Hi.', 'Bye.'])
+    expect(speechSentences(en, ' \n ', 100)).toEqual([])
   })
 })

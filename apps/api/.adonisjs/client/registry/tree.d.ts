@@ -38,6 +38,8 @@ export interface ApiDefinition {
     audio: {
       pieces: typeof routes['texts.audio.pieces']
       piece: typeof routes['texts.audio.piece']
+      sentences: typeof routes['texts.audio.sentences']
+      sentence: typeof routes['texts.audio.sentence']
     }
   }
   occurrences: {
