@@ -21,6 +21,7 @@ export type ScannedRoutes = {
     'texts.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'texts.mark': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'texts.progress': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'texts.definition': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'texts.word_translation': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'texts.translation': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'occurrences.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -56,6 +57,7 @@ export type ScannedRoutes = {
     'review.show': { paramsTuple?: []; params?: {} }
     'sources.index': { paramsTuple?: []; params?: {} }
     'texts.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'texts.definition': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'occurrences.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'occurrences.senses': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'decks.index': { paramsTuple?: []; params?: {} }
@@ -76,6 +78,7 @@ export type ScannedRoutes = {
     'review.show': { paramsTuple?: []; params?: {} }
     'sources.index': { paramsTuple?: []; params?: {} }
     'texts.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'texts.definition': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'occurrences.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'occurrences.senses': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'decks.index': { paramsTuple?: []; params?: {} }

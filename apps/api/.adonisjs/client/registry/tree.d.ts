@@ -34,6 +34,7 @@ export interface ApiDefinition {
     show: typeof routes['texts.show']
     mark: typeof routes['texts.mark']
     progress: typeof routes['texts.progress']
+    definition: typeof routes['texts.definition']
     wordTranslation: typeof routes['texts.word_translation']
     translation: typeof routes['texts.translation']
     audio: {

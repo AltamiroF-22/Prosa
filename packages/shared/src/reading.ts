@@ -200,6 +200,23 @@ export interface DeckView {
 }
 
 /**
+ * GET /texts/:id/definition: consultar a palavra (ou o trecho) pelo menu,
+ * sem marcar. Nada é gravado: não cria card nem ocorrência e não chama a IA.
+ * A leitura (IPA, pinyin) não vem aqui: continua sob pedido, como no painel.
+ */
+export interface DefinitionView {
+  /** A palavra ou o trecho, ajustado às bordas das palavras. */
+  term: { text: string; start: number; end: number }
+  /** O lexema que o usuário enxerga com esse termo; null: o dicionário não tem. */
+  lexeme: { id: number; term: string; kind: LexemeKind; isOwn: boolean } | null
+  /**
+   * Os sentidos com definição no próprio idioma (inglês: WordNet), na ordem
+   * do dicionário, com a classe gramatical. Vazio: não há definição.
+   */
+  senses: { partOfSpeech: string | null; gloss: string }[]
+}
+
+/**
  * O que o menu do leitor traduz para o português:
  * - `palavra`: a palavra (ou o trecho) no sentido da frase;
  * - `frase`: a frase inteira em que ela aparece.

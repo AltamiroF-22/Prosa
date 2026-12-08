@@ -3,6 +3,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import ReaderTranslationService from '#services/ai/reader_translation_service'
 import ReadingService from '#services/reading/reading_service'
 import {
+  definitionValidator,
   markValidator,
   progressValidator,
   revealValidator,
@@ -40,6 +41,22 @@ export default class TextsController {
   async translate({ auth, params, request }: HttpContext) {
     const { charStart, charEnd } = await request.validateUsing(translationValidator)
     const view = await this.translations.sentence(
+      auth.getUserOrFail(),
+      Number(params.id),
+      charStart,
+      charEnd
+    )
+    return { data: view }
+  }
+
+  /**
+   * GET /texts/:id/definition?charStart=&charEnd=: as definições da palavra
+   * (ou do trecho) no próprio idioma, com a classe gramatical. Só lê: não
+   * cria card nem ocorrência e não chama a IA.
+   */
+  async definition({ auth, params, request }: HttpContext) {
+    const { charStart, charEnd } = await request.validateUsing(definitionValidator)
+    const view = await this.reading.definition(
       auth.getUserOrFail(),
       Number(params.id),
       charStart,

@@ -110,6 +110,12 @@ const routes = {
     tokens: [[0,"texts"],[1,"id"],[0,"progress"]],
     types: placeholder as Registry['texts.progress']['types'],
   },
+  'texts.definition': {
+    methods: ["GET","HEAD"],
+    pattern: '/texts/:id/definition',
+    tokens: [[0,"texts"],[1,"id"],[0,"definition"]],
+    types: placeholder as Registry['texts.definition']['types'],
+  },
   'texts.word_translation': {
     methods: ["POST"],
     pattern: '/texts/:id/word-translation',

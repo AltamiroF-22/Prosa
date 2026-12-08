@@ -4,6 +4,7 @@ import { errors } from '@vinejs/vine'
 import {
   getLanguageAdapter,
   sentenceAround,
+  type DefinitionView,
   type HelpKind,
   type LanguageCode,
   type LexemeKind,
@@ -132,6 +133,28 @@ export default class ReadingService {
     { known = false } = {}
   ) {
     const text = await this.findText(user, textId)
+    const { start, end, kind, term, found } = await this.locate(user, text, charStart, charEnd)
+    const lexeme = found ?? (await this.createOwnLexeme(user, text.language, term, kind))
+
+    const adapter = getLanguageAdapter(text.language)
+    const sentence = sentenceAround(adapter, text.body, start, end)
+    const { created, occurrence } = await this.occurrences.create(
+      user,
+      text,
+      lexeme,
+      { start, end, sentence: sentence.text },
+      { known }
+    )
+
+    return { created, mark: await this.markView(user, occurrence.id) }
+  }
+
+  /**
+   * O termo em [charStart, charEnd), ajustado às bordas das palavras, e o
+   * lexema visível com ele (ou null). Não grava nada: marcar e consultar a
+   * definição partem daqui.
+   */
+  private async locate(user: Owner, text: Text, charStart: number, charEnd: number) {
     if (charEnd > text.body.length || charStart >= charEnd) {
       throw invalid('charEnd', 'range', 'Posição fora do texto')
     }
@@ -153,22 +176,59 @@ export default class ReadingService {
 
     const kind: LexemeKind = covered.length === 1 ? 'word' : 'phrase'
     const term = adapter.normalize(text.body.slice(start, end))
-    const lexeme =
-      (covered.length === 1 && covered[0].lexemeId
+    const found =
+      covered.length === 1 && covered[0].lexemeId
         ? await Lexeme.visibleTo(user).where('lexemes.id', covered[0].lexemeId).first()
-        : await this.findLexeme(user, text.language, term)) ??
-      (await this.createOwnLexeme(user, text.language, term, kind))
+        : await this.findLexeme(user, text.language, term)
 
-    const sentence = sentenceAround(adapter, text.body, start, end)
-    const { created, occurrence } = await this.occurrences.create(
-      user,
-      text,
-      lexeme,
-      { start, end, sentence: sentence.text },
-      { known }
-    )
+    return { start, end, kind, term, found }
+  }
 
-    return { created, mark: await this.markView(user, occurrence.id) }
+  /**
+   * Consultar a palavra (ou o trecho) pelo menu, sem marcar: as definições
+   * no próprio idioma (inglês: WordNet), com a classe gramatical de cada
+   * sentido. Não cria lexema, card nem ocorrência e não chama a IA. A
+   * leitura não vem: continua sob pedido, como no painel da marca.
+   */
+  async definition(
+    user: Owner,
+    textId: number,
+    charStart: number,
+    charEnd: number
+  ): Promise<DefinitionView> {
+    const text = await this.findText(user, textId)
+    const { start, end, found } = await this.locate(user, text, charStart, charEnd)
+    const term = { text: text.body.slice(start, end), start, end }
+    if (!found) return { term, lexeme: null, senses: [] }
+
+    const language = found.language
+    const senses = await Sense.visibleTo(user)
+      .where('senses.lexeme_id', found.id)
+      .orderByRaw('senses.owner_user_id is null desc')
+      .orderBy('position')
+      .orderBy('id')
+    let definitions = senses.flatMap((sense) => {
+      const gloss = senseView(sense, language).gloss
+      return gloss ? [{ partOfSpeech: sense.partOfSpeech, gloss }] : []
+    })
+    // sem sentidos: as definições do dicionário no próprio idioma, sem a classe
+    if (definitions.length === 0) {
+      await found.load('glosses', (glosses) => glosses.orderBy('id'))
+      definitions = found.glosses
+        .filter((gloss) => gloss.lang === (language as string))
+        .map((gloss) => ({ partOfSpeech: null, gloss: gloss.definition }))
+    }
+
+    return {
+      term,
+      lexeme: {
+        id: found.id,
+        term: found.term,
+        kind: found.kind,
+        isOwn: found.ownerUserId !== null,
+      },
+      senses: definitions,
+    }
   }
 
   /** O painel de uma marca, sem a ajuda escondida. */

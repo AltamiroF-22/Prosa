@@ -38,6 +38,12 @@ export const translationValidator = vine.create({
   charEnd: vine.number().withoutDecimals().min(1),
 })
 
+/** GET /texts/:id/definition?charStart=&charEnd=: consultar a palavra ou o trecho do menu. */
+export const definitionValidator = vine.create({
+  charStart: vine.number().withoutDecimals().min(0),
+  charEnd: vine.number().withoutDecimals().min(1),
+})
+
 /** PATCH /texts/:id/progress */
 export const progressValidator = vine.create({
   progress: vine.number().withoutDecimals().min(0).max(100),
