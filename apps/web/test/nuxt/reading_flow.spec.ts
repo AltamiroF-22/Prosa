@@ -7,7 +7,7 @@ import LeitorPage from '~/pages/leitor.vue'
 
 /**
  * Teste de tela do ciclo do leitor: colar um texto em Fontes, abrir no
- * Leitor, ouvir uma palavra com um clique, marcar (clique direito),
+ * Leitor, ouvir uma palavra com um clique, marcar (pelo menu de ações),
  * escolher o sentido, desmarcar e ver o card na fila. A API é uma versão em memória, sem IA (as marcas ficam "sem
  * análise"); o mesmo fluxo com a API e o banco de verdade está nos testes
  * Japa da API (reading_api.spec.ts e senses_api.spec.ts).
@@ -221,6 +221,26 @@ mockNuxtImport('useReadingApi', () => () => {
 
 const BODY = 'People talk a lot.\n\nTrust is built slowly.  '
 
+/** As ações do menu aberto (ele sai num portal, fora da página montada). */
+function menuActions() {
+  return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((item) =>
+    item.textContent!.trim()
+  )
+}
+
+async function choose(label: string) {
+  const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+    (element) => element.textContent!.trim() === label
+  )!
+  item.click()
+  await flushPromises()
+}
+
+/** O rótulo do menu aberto: a palavra ou o trecho. */
+function menuLabel() {
+  return document.querySelector('[role="menu"] [data-slot="label"]')?.textContent?.trim()
+}
+
 describe('Fontes → Leitor → fila', () => {
   beforeEach(() => {
     Object.assign(fake.state, { sources: [], cards: [], marks: [], navigations: [], clips: [] })
@@ -288,10 +308,14 @@ describe('Fontes → Leitor → fila', () => {
     players.at(-1)!.end()
     await flushPromises()
 
-    // 3b. O clique direito marca (até o menu de ações)
+    // 3b. O clique direito abre o menu de ações; "Marcar para estudar" marca
     await trust.trigger('contextmenu')
     await flushPromises()
+    expect(menuActions()).toEqual(['Marcar para estudar'])
+    expect(fake.state.marks).toEqual([])
+    await choose('Marcar para estudar')
 
+    expect(menuActions()).toEqual([])
     expect(fake.state.marks).toMatchObject([
       { textId: 1, start: BODY.indexOf('Trust'), end: BODY.indexOf('Trust') + 5 },
     ])
@@ -332,7 +356,7 @@ describe('Fontes → Leitor → fila', () => {
     expect(panel.text()).toContain('ver pronúncia')
     expect(panel.text()).toContain('a trustworthy state or quality')
 
-    // 7. Clicar numa palavra marcada também só ouve; o clique direito abre a marca
+    // 7. Clicar numa palavra marcada também só ouve; o menu dela abre o painel, sem marcar de novo
     const marked = leitor.findAll('.w').find((word) => word.text() === 'Trust')!
     const clips = fake.state.clips.length
     await marked.trigger('pointerdown', { button: 0 })
@@ -342,11 +366,13 @@ describe('Fontes → Leitor → fila', () => {
     expect(fake.state.marks).toHaveLength(1)
     await marked.trigger('contextmenu')
     await flushPromises()
+    expect(menuActions()).toEqual(['Abrir o painel'])
+    await choose('Abrir o painel')
     expect(fake.state.marks).toHaveLength(1)
 
     // 8. Esc cancela um arrastar no meio
     await people.trigger('pointerdown', { button: 0 })
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     document.dispatchEvent(new Event('pointerup'))
     await flushPromises()
     expect(fake.state.marks).toHaveLength(1)
@@ -358,5 +384,148 @@ describe('Fontes → Leitor → fila', () => {
     expect(fake.state.marks).toEqual([])
     expect(leitor.find('aside').text()).toContain('Nada marcado ainda')
     expect(leitor.findAll('.w.user')).toHaveLength(0)
+  })
+})
+
+describe('Menu de ações do leitor', () => {
+  beforeEach(() => {
+    Object.assign(fake.state, { sources: [], cards: [], marks: [], navigations: [], clips: [] })
+    players.length = 0
+    vi.stubGlobal('Audio', FakeAudio)
+    const session = useSessionStore()
+    session.user = { id: 1, fullName: 'Ana', email: 'ana@prosa.test', role: 'member' }
+    session.ready = true
+    usePreferencesStore().setLanguage('en')
+    fake.state.sources.push({
+      summary: {
+        id: 1,
+        title: 'Remote teams',
+        kind: 'texto',
+        url: null,
+        author: null,
+        createdAt: new Date().toISOString(),
+        textId: 1,
+        wordCount: 8,
+        coverage: 0,
+        progress: 0,
+      },
+      body: BODY,
+    })
+  })
+
+  /** As páginas montadas: desmontadas no fim, para nenhum menu passar ao teste seguinte. */
+  const mounted: { unmount: () => void }[] = []
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    mounted.splice(0).forEach((page) => page.unmount())
+  })
+
+  async function openReader() {
+    const leitor = await mountSuspended(LeitorPage, { route: '/leitor?texto=1' })
+    mounted.push(leitor)
+    await flushPromises()
+    const word = (text: string) => leitor.findAll('.w').find((item) => item.text() === text)!
+    return { leitor, word }
+  }
+
+  it('Esc fecha o menu sem fazer nada', async () => {
+    const { word } = await openReader()
+    await word('Trust').trigger('contextmenu')
+    await flushPromises()
+    expect(menuLabel()).toBe('Trust')
+    // a palavra do menu fica realçada enquanto ele está aberto
+    expect(word('Trust').classes()).toContain('sel')
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await flushPromises()
+    expect(menuActions()).toEqual([])
+    expect(word('Trust').classes()).not.toContain('sel')
+    expect(fake.state.marks).toEqual([])
+    expect(fake.state.clips).toEqual([])
+  })
+
+  it('pelo teclado: as setas andam pelas palavras e a tecla de menu (ou Shift+F10) abre o menu', async () => {
+    const { leitor, word } = await openReader()
+    // o texto é uma parada só do Tab: a primeira palavra
+    expect(leitor.findAll('.w[tabindex="0"]').map((item) => item.text())).toEqual(['People'])
+
+    await word('People').trigger('keydown', { key: 'ArrowRight' })
+    expect(leitor.findAll('.w[tabindex="0"]').map((item) => item.text())).toEqual(['talk'])
+
+    // Enter ouve, como o clique
+    await word('talk').trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(fake.state.clips).toEqual([{ text: 'talk', language: 'en' }])
+
+    await word('talk').trigger('keydown', { key: 'ContextMenu' })
+    await flushPromises()
+    expect(menuLabel()).toBe('talk')
+    expect(menuActions()).toEqual(['Marcar para estudar'])
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await flushPromises()
+
+    await word('talk').trigger('keydown', { key: 'F10', shiftKey: true })
+    await flushPromises()
+    await choose('Marcar para estudar')
+    expect(fake.state.marks).toMatchObject([
+      { start: BODY.indexOf('talk'), end: BODY.indexOf('talk') + 4 },
+    ])
+  })
+
+  it('segurar o dedo na palavra abre o menu; mexer o dedo cancela', async () => {
+    const { word } = await openReader()
+    const hold = () => new Promise((resolve) => setTimeout(resolve, 500))
+
+    // o dedo se mexeu (rolando a página): nada abre
+    await word('Trust').trigger('pointerdown', { button: 0, pointerType: 'touch', clientX: 10, clientY: 10 })
+    document.dispatchEvent(new PointerEvent('pointermove', { clientX: 10, clientY: 40 }))
+    await hold()
+    expect(menuActions()).toEqual([])
+    document.dispatchEvent(new Event('pointercancel'))
+
+    // segurou parado: abre o menu, e soltar o dedo não ouve a palavra
+    await word('Trust').trigger('pointerdown', { button: 0, pointerType: 'touch', clientX: 10, clientY: 10 })
+    await hold()
+    document.dispatchEvent(new Event('pointerup'))
+    await flushPromises()
+    expect(menuLabel()).toBe('Trust')
+    expect(menuActions()).toEqual(['Marcar para estudar'])
+    expect(fake.state.clips).toEqual([])
+
+    await choose('Marcar para estudar')
+    expect(fake.state.marks).toHaveLength(1)
+  })
+
+  it('arrastar seleciona o trecho e abre o menu; marcar pelo menu tem o "Desfazer"', async () => {
+    const { leitor, word } = await openReader()
+    const lot = word('lot').element
+    vi.spyOn(document, 'elementFromPoint').mockReturnValue(lot)
+
+    await word('talk').trigger('pointerdown', { button: 0 })
+    document.dispatchEvent(new PointerEvent('pointermove', { clientX: 1, clientY: 1 }))
+    document.dispatchEvent(new Event('pointerup'))
+    await flushPromises()
+
+    // não marca direto nem ouve: o menu abre com o trecho, que fica realçado
+    expect(fake.state.marks).toEqual([])
+    expect(fake.state.clips).toEqual([])
+    expect(menuLabel()).toBe('talk a lot')
+    expect(leitor.findAll('.w.sel').map((item) => item.text())).toEqual(['talk', 'a', 'lot'])
+
+    await choose('Marcar para estudar')
+    expect(fake.state.marks).toMatchObject([
+      { start: BODY.indexOf('talk'), end: BODY.indexOf('lot') + 3 },
+    ])
+
+    // marcar pelo menu é o mesmo de antes: o aviso com "Desfazer"
+    const undo = useToast()
+      .toasts.value.flatMap((item) => item.actions ?? [])
+      .find((action) => action.label === 'Desfazer')!
+    const onClick = undo.onClick as (event: MouseEvent) => void
+    onClick(new MouseEvent('click'))
+    await flushPromises()
+    expect(fake.state.marks).toEqual([])
   })
 })

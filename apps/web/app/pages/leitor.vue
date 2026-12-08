@@ -341,7 +341,7 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
         />
 
         <div class="reader-hint">
-          Clique = ouve a palavra · arraste = marca o trecho · clique direito = marca a palavra ou abre a marca · Esc cancela
+          Clique = ouve a palavra · clique direito, segurar o dedo ou tecla de menu = ações da palavra · arraste = seleciona o trecho · Esc fecha
           <div class="legend">
             <span><i style="background: var(--mk-user)" />marcada por você</span>
             <span><i style="background: var(--mk-alvo)" />alvo do treino</span>
@@ -358,7 +358,7 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
           <span class="chip">{{ sessionMarks.length }}</span>
         </div>
         <div v-if="sessionMarks.length === 0" class="empty">
-          Nada marcado ainda.<br>Clique direito numa palavra para marcar — ou arraste sobre várias para pegar um trecho.
+          Nada marcado ainda.<br>Clique direito numa palavra (ou segure o dedo) e escolha “Marcar para estudar” — ou arraste sobre várias para pegar um trecho.
         </div>
         <MarkPanelItem
           v-for="mark in sessionMarks"

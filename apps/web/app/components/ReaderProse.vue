@@ -1,15 +1,28 @@
 <script setup lang="ts">
+import type { DropdownMenuItem } from '@nuxt/ui'
 import type { AnalyzedToken, TextMark } from '@prosa/shared'
 
 /**
  * O texto no leitor, do jeito que foi colado (quebras de linha e espaços
  * preservados). Clique (ou toque) numa palavra = ouve a palavra, e só:
- * não marca nem abre painel, inclusive numa palavra marcada. Arrastar
- * sobre várias = marca o trecho; Esc cancela um arrastar no meio.
- * Funciona com mouse e com toque.
+ * não marca nem abre painel, inclusive numa palavra marcada. Funciona com
+ * mouse e com toque.
  *
- * Até o menu de ações (VUL-11), o clique direito faz o que o clique fazia:
- * marca a palavra, ou abre o painel de uma palavra já marcada.
+ * O menu de ações (VUL-11) abre:
+ * - pelo clique direito numa palavra;
+ * - por segurar o dedo na palavra (LONG_PRESS_MS), cancelado se o dedo se
+ *   mexer (o `touch-action: pan-y` continua deixando rolar);
+ * - pela tecla de menu (ou Shift+F10) na palavra com foco;
+ * - ao soltar um arrastar sobre várias palavras: arrastar seleciona o
+ *   trecho, e o menu decide o que fazer com ele.
+ *
+ * O menu abre junto da palavra (ou do trecho), sem cobri-la, e só mostra o
+ * que cabe: "Abrir o painel" numa palavra marcada, "Marcar para estudar" no
+ * resto. Esc ou clicar fora fecha sem fazer nada; Esc também cancela um
+ * arrastar no meio. As outras ações entram pelas sub-issues da VUL-11.
+ *
+ * Pelo teclado, o texto é uma parada só do Tab: as setas andam pelas
+ * palavras e Enter (ou espaço) ouve a palavra.
  *
  * A palavra que está tocando (`hearing`) ganha o mesmo verde pastel da
  * palavra falada.
@@ -40,6 +53,12 @@ const emit = defineEmits<{
 }>()
 
 const STUDIED_TITLE = 'Você já estudou um sentido desta palavra'
+/** Quanto tempo o dedo fica parado na palavra para abrir o menu. */
+const LONG_PRESS_MS = 450
+/** Quanto o dedo pode se mexer, em px, sem cancelar o "segurar". */
+const LONG_PRESS_SLOP = 10
+/** O rótulo do menu mostra o trecho até este tamanho. */
+const LABEL_MAX = 40
 
 const selection = reactive({ active: false, from: -1, to: -1 })
 
@@ -71,9 +90,18 @@ function classes(token: AnalyzedToken, index: number) {
     [state ?? '']: state !== null,
     phr: !ownMark && phrase !== undefined,
     pend: analyzing.value.has(token.markId ?? phrase ?? -1),
-    sel: selection.active && index >= low.value && index <= high.value && token.isWord,
+    sel: token.isWord && (selecting(index) || inMenu(index)),
     fala: overlaps(token, props.spoken) || overlaps(token, props.hearing),
   }
+}
+
+function selecting(index: number) {
+  return selection.active && index >= low.value && index <= high.value
+}
+
+function inMenu(index: number) {
+  const target = menu.target
+  return !!target && index >= target.from && index <= target.to
 }
 
 function overlaps(token: AnalyzedToken, range: { start: number; end: number } | null | undefined) {
@@ -99,60 +127,230 @@ watch(
   { flush: 'post' }
 )
 
+function wordElement(index: number) {
+  return root.value?.querySelector<HTMLElement>(`[data-i="${index}"]`) ?? null
+}
+
 function wordIndexAt(x: number, y: number): number | null {
   const element = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-i]')
   return element ? Number(element.dataset.i) : null
+}
+
+/* ---------- o menu de ações ---------- */
+interface MenuTarget {
+  /** Índices dos tokens, do primeiro ao último do trecho. */
+  from: number
+  to: number
+  /** A marca da palavra, quando ela já está marcada (só numa palavra sozinha). */
+  markId: number | null
+}
+
+const menu = reactive({
+  open: false,
+  target: null as MenuTarget | null,
+  /** Aberto pelo teclado: ao fechar, o foco volta para a palavra. */
+  keyboard: false,
+})
+/** Quando o menu fechou, para o clique direito que o fechou não abrir o do navegador. */
+let closedAt = -Infinity
+
+function openMenu(from: number, to: number, { keyboard = false } = {}) {
+  const target = menu.target
+  // a tecla de menu também dispara o `contextmenu`: o mesmo pedido não abre duas vezes
+  if (menu.open && target?.from === from && target.to === to) return
+  const token = props.tokens[from]
+  if (!token || !props.tokens[to]) return
+  const markId = from === to ? (token.markId ?? phraseOf.value.get(from) ?? null) : null
+  Object.assign(menu, { open: true, target: { from, to, markId }, keyboard })
+  cursor.value = from
+}
+
+function onMenuOpen(open: boolean) {
+  if (open) return
+  menu.open = false
+  menu.target = null
+  closedAt = performance.now()
+}
+
+/** O texto do trecho, como está na página, para o rótulo do menu. */
+function excerpt(target: MenuTarget) {
+  const text = props.tokens
+    .slice(target.from, target.to + 1)
+    .map((token) => token.text)
+    .join('')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return text.length > LABEL_MAX ? `${text.slice(0, LABEL_MAX - 1).trimEnd()}…` : text
+}
+
+const menuItems = computed<DropdownMenuItem[][]>(() => {
+  const target = menu.target
+  if (!target) return []
+  const first = props.tokens[target.from]
+  const last = props.tokens[target.to]
+  if (!first || !last) return []
+  const markId = target.markId
+  const action: DropdownMenuItem =
+    markId !== null
+      ? { label: 'Abrir o painel', onSelect: () => emit('open', markId) }
+      : {
+          label: 'Marcar para estudar',
+          onSelect: () => emit('mark', { start: first.start, end: last.end }),
+        }
+  return [[{ type: 'label', label: excerpt(target) }], [action]]
+})
+
+/**
+ * Onde o menu se apoia: a caixa da palavra (ou do primeiro ao último
+ * token do trecho). Com o lado "bottom" e a virada do floating-ui, ele
+ * fica embaixo ou em cima, nunca por cima da palavra.
+ *
+ * A `reference` existe sempre, mesmo sem menu: o Reka só repassa ao
+ * posicionamento as props que o conteúdo já tinha ao montar.
+ */
+const menuContent = computed(() => {
+  const target = menu.target
+  const first = target ? wordElement(target.from) : null
+  const last = target ? wordElement(target.to) : null
+  const reference = {
+    contextElement: first ?? undefined,
+    getBoundingClientRect() {
+      const a = first?.getBoundingClientRect() ?? new DOMRect()
+      const b = last?.getBoundingClientRect() ?? a
+      const left = Math.min(a.left, b.left)
+      const top = Math.min(a.top, b.top)
+      return new DOMRect(left, top, Math.max(a.right, b.right) - left, Math.max(a.bottom, b.bottom) - top)
+    },
+  }
+  return {
+    reference,
+    side: 'bottom' as const,
+    align: 'start' as const,
+    sideOffset: 6,
+    onCloseAutoFocus(event: Event) {
+      // sem gatilho, o foco iria para o corpo da página
+      event.preventDefault()
+      if (menu.keyboard) wordElement(cursor.value ?? -1)?.focus({ preventScroll: true })
+    },
+  }
+})
+
+/**
+ * Com o menu aberto (modal), o resto da página não recebe o ponteiro: um
+ * clique direito fora fecha o menu e não abre o do navegador.
+ */
+function guardContextMenu(event: MouseEvent) {
+  if (!menu.open && performance.now() - closedAt > 400) return
+  const target = event.target as Element | null
+  if (!target?.closest?.('[data-i]')) event.preventDefault()
+}
+
+/* ---------- ponteiro: clicar, arrastar, segurar ---------- */
+let press: { timer: ReturnType<typeof setTimeout>; x: number; y: number } | null = null
+
+function cancelPress() {
+  if (press) clearTimeout(press.timer)
+  press = null
 }
 
 function start(event: PointerEvent, index: number) {
   if (event.button !== 0) return
   event.preventDefault()
   Object.assign(selection, { active: true, from: index, to: index })
+  cancelPress()
+  if (event.pointerType === 'touch' || event.pointerType === 'pen') {
+    press = {
+      x: event.clientX,
+      y: event.clientY,
+      timer: setTimeout(() => {
+        press = null
+        if (!selection.active || selection.from !== selection.to) return
+        selection.active = false
+        openMenu(index, index)
+      }, LONG_PRESS_MS),
+    }
+  }
 }
 
 function move(event: PointerEvent) {
+  if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > LONG_PRESS_SLOP) {
+    cancelPress()
+  }
   if (!selection.active) return
   const index = wordIndexAt(event.clientX, event.clientY)
   if (index !== null) selection.to = index
 }
 
 function finish() {
+  cancelPress()
   if (!selection.active) return
   selection.active = false
-  const first = props.tokens[low.value]
-  const last = props.tokens[high.value]
-  if (!first || !last) return
-
   // clique numa palavra (marcada ou não): só ouve
-  if (low.value === high.value) {
-    emit('listen', { start: first.start, end: first.end, text: first.text })
-    return
-  }
-  emit('mark', { start: first.start, end: last.end })
+  if (low.value === high.value) return listen(low.value)
+  // arrastar seleciona o trecho; o menu diz o que fazer com ele
+  openMenu(low.value, high.value)
 }
 
-/**
- * Provisório, até o menu de ações (VUL-11): o clique direito marca a
- * palavra, ou abre o painel de uma palavra já marcada.
- */
-function menu(event: MouseEvent, index: number) {
-  event.preventDefault()
-  selection.active = false
+function listen(index: number) {
   const token = props.tokens[index]
   if (!token) return
-  const markId = token.markId ?? phraseOf.value.get(index)
-  if (markId !== undefined && markId !== null) emit('open', markId)
-  else emit('mark', { start: token.start, end: token.end })
+  cursor.value = index
+  emit('listen', { start: token.start, end: token.end, text: token.text })
+}
+
+/** Clique direito (ou a tecla de menu, que também dispara este evento). */
+function onContextMenu(event: MouseEvent, index: number) {
+  event.preventDefault()
+  cancelPress()
+  selection.active = false
+  openMenu(index, index)
 }
 
 /** Esc cancela um arrastar no meio, sem marcar nada. */
 function cancel(event: KeyboardEvent) {
-  if (event.key === 'Escape' && selection.active) selection.active = false
+  if (event.key === 'Escape' && selection.active) {
+    selection.active = false
+    cancelPress()
+  }
 }
 
 /** O navegador tomou o toque (para rolar a página): não é clique nem arrastar. */
 function abandon() {
   selection.active = false
+  cancelPress()
+}
+
+/* ---------- teclado: uma parada do Tab, as setas andam pelas palavras ---------- */
+/** A palavra que recebe o Tab (roving tabindex). */
+const cursor = ref<number | null>(null)
+
+const tabStop = computed(() => {
+  const current = cursor.value
+  if (current !== null && props.tokens[current]?.isWord) return current
+  return props.tokens.findIndex((token) => token.isWord)
+})
+
+function onKey(event: KeyboardEvent, index: number) {
+  if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+    event.preventDefault()
+    openMenu(index, index, { keyboard: true })
+    return
+  }
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault()
+    listen(index)
+    return
+  }
+  const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
+  if (step === 0) return
+  event.preventDefault()
+  for (let next = index + step; next >= 0 && next < props.tokens.length; next += step) {
+    if (props.tokens[next]?.isWord) {
+      cursor.value = next
+      wordElement(next)?.focus()
+      return
+    }
+  }
 }
 
 onMounted(() => {
@@ -160,20 +358,33 @@ onMounted(() => {
   document.addEventListener('pointerup', finish)
   document.addEventListener('pointercancel', abandon)
   document.addEventListener('keydown', cancel)
+  document.addEventListener('contextmenu', guardContextMenu)
 })
 onBeforeUnmount(() => {
+  cancelPress()
   document.removeEventListener('keydown', cancel)
   document.removeEventListener('pointermove', move)
   document.removeEventListener('pointerup', finish)
   document.removeEventListener('pointercancel', abandon)
+  document.removeEventListener('contextmenu', guardContextMenu)
 })
 </script>
 
 <template>
-  <!-- Um span por token, cada um numa linha só: com white-space: pre-wrap,
-       qualquer espaço a mais no template apareceria no meio do texto. -->
-  <div ref="root" class="prose" :lang="locale">
-    <span v-for="(token, index) in tokens" :key="token.start" :class="token.isWord ? ['w', classes(token, index)] : undefined" :data-i="token.isWord ? index : undefined" :title="token.state === 'estudada' ? STUDIED_TITLE : undefined" @pointerdown="token.isWord && start($event, index)" @contextmenu="token.isWord && menu($event, index)">{{ token.text }}</span>
+  <div>
+    <!-- Um span por token, cada um numa linha só: com white-space: pre-wrap,
+         qualquer espaço a mais no template apareceria no meio do texto. -->
+    <div ref="root" class="prose" :lang="locale" role="group" aria-label="Texto. Setas andam pelas palavras, Enter ouve, a tecla de menu abre as ações.">
+      <span v-for="(token, index) in tokens" :key="token.start" :class="token.isWord ? ['w', classes(token, index)] : undefined" :data-i="token.isWord ? index : undefined" :tabindex="token.isWord ? (index === tabStop ? 0 : -1) : undefined" :title="token.state === 'estudada' ? STUDIED_TITLE : undefined" @pointerdown="token.isWord && start($event, index)" @contextmenu="token.isWord && onContextMenu($event, index)" @keydown="token.isWord && onKey($event, index)">{{ token.text }}</span>
+    </div>
+
+    <UDropdownMenu
+      :open="menu.open"
+      :items="menuItems"
+      :content="menuContent"
+      :ui="{ content: 'min-w-44' }"
+      @update:open="onMenuOpen"
+    />
   </div>
 </template>
 
@@ -182,11 +393,13 @@ onBeforeUnmount(() => {
 .prose {
   font-size: clamp(1rem, 1.15vw, 1.3rem); line-height: 1.78; max-width: 62ch;
   white-space: pre-wrap; overflow-wrap: anywhere;
-  user-select: none; -webkit-user-select: none; touch-action: pan-y;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: pan-y;
 }
 .prose:lang(zh) { font-size: clamp(1.5rem, 1.9vw, 2.1rem); line-height: 2.1; letter-spacing: .05em; max-width: 24em; }
 
 .w { cursor: pointer; transition: background .12s; border-radius: 2px; }
+.w:focus { outline: none; }
+.w:focus-visible { outline: 2px solid var(--tinta); outline-offset: 2px; }
 .prose:lang(zh) .w { padding: .08em 0; }
 
 /* o box-shadow preenche o espaço entre palavras vizinhas marcadas */
