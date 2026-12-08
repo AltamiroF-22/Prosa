@@ -320,6 +320,19 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/occurrences_controller').default['acceptSuggestion']>>>
     }
   }
+  'occurrences.known': {
+    methods: ["PUT"]
+    pattern: '/occurrences/:id/known'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/reading').knownValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/reading').knownValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/occurrences_controller').default['known']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/occurrences_controller').default['known']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/occurrences_controller').default['known']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
   'decks.index': {
     methods: ["GET","HEAD"]
     pattern: '/decks'
@@ -344,6 +357,19 @@ export interface Registry {
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/cards_controller').default['archive']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/cards_controller').default['archive']>>>
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/cards_controller').default['archive']>>>
+    }
+  }
+  'cards.forget': {
+    methods: ["DELETE"]
+    pattern: '/cards/:id/known'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/cards_controller').default['forget']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/cards_controller').default['forget']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/cards_controller').default['forget']>>>
     }
   }
   'audio.show': {

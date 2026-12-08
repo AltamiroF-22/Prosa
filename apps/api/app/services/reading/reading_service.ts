@@ -57,7 +57,16 @@ export default class ReadingService {
 
   async show(user: Owner, textId: number): Promise<TextView> {
     const text = await this.findText(user, textId)
-    const analysis = await this.analyzer.analyze(user, text.language, text.body)
+    const occurrences = await Occurrence.ownedBy(user)
+      .where('occurrences.text_id', text.id)
+      .preload('card', (card) => card.preload('lexeme'))
+      .orderBy('char_start')
+
+    // as marcas com o sentido sabido contam na cobertura: ali o sentido é o certo
+    const knownSpans = occurrences
+      .filter((occurrence) => occurrence.card.known)
+      .map((occurrence) => ({ start: occurrence.charStart, end: occurrence.charEnd }))
+    const analysis = await this.analyzer.analyze(user, text.language, text.body, knownSpans)
 
     // A cobertura muda conforme o usuário aprende; o leitor a mantém em dia
     if (analysis.coverage !== text.coverage || analysis.wordCount !== text.wordCount) {
@@ -65,11 +74,6 @@ export default class ReadingService {
       text.wordCount = analysis.wordCount
       await text.save()
     }
-
-    const occurrences = await Occurrence.ownedBy(user)
-      .where('occurrences.text_id', text.id)
-      .preload('card', (card) => card.preload('lexeme'))
-      .orderBy('char_start')
 
     // A cor de uma palavra marcada vem do card do sentido marcado AQUI
     const wordMarks = new Map(
@@ -115,8 +119,18 @@ export default class ReadingService {
    * palavras. Uma palavra só = lexema do tipo "word"; várias = "phrase".
    * Se o dicionário não tem o termo, ele vira um lexema do usuário. Marcar
    * não chama a IA: a análise do sentido vem depois, pela fila.
+   *
+   * Com `known`, é o "já sei (neste sentido)": a marca passa pelo mesmo
+   * caminho (a análise acha o sentido, ou a pessoa escolhe), e o card do
+   * sentido fica sabido, fora da fila.
    */
-  async mark(user: Owner, textId: number, charStart: number, charEnd: number) {
+  async mark(
+    user: Owner,
+    textId: number,
+    charStart: number,
+    charEnd: number,
+    { known = false } = {}
+  ) {
     const text = await this.findText(user, textId)
     if (charEnd > text.body.length || charStart >= charEnd) {
       throw invalid('charEnd', 'range', 'Posição fora do texto')
@@ -146,11 +160,13 @@ export default class ReadingService {
       (await this.createOwnLexeme(user, text.language, term, kind))
 
     const sentence = sentenceAround(adapter, text.body, start, end)
-    const { created, occurrence } = await this.occurrences.create(user, text, lexeme, {
-      start,
-      end,
-      sentence: sentence.text,
-    })
+    const { created, occurrence } = await this.occurrences.create(
+      user,
+      text,
+      lexeme,
+      { start, end, sentence: sentence.text },
+      { known }
+    )
 
     return { created, mark: await this.markView(user, occurrence.id) }
   }
@@ -189,6 +205,7 @@ export default class ReadingService {
         sentence: occurrence.sentence,
         status: occurrence.status,
         senseChosenBy: occurrence.senseChosenBy,
+        known: occurrence.known,
       },
       sense: sense ? senseView(sense, lexeme.language) : null,
       analysis:
@@ -206,6 +223,7 @@ export default class ReadingService {
         state: wordState(card),
         helpReveals: card.helpReveals,
         archived: card.archived,
+        known: card.known,
       },
       lexeme: {
         id: lexeme.id,

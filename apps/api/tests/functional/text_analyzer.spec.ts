@@ -143,8 +143,9 @@ test.group('Leitura: separação com o dicionário', (group) => {
     assert.deepEqual(states, ['estudada', 'estudada', 'estudada', 'estudada', null])
     // cobertura aproximada: degrau ≥ 3 em two e four, 2 de 5 palavras
     assert.equal(analysis.coverage, 40)
-    assert.equal(wordState({ step: 5, lapses: 0 }), 'alvo')
-    assert.equal(wordState({ step: 5, lapses: 3 }), 'trava')
+    assert.equal(wordState({ step: 5, lapses: 0, knownAt: null }), 'alvo')
+    assert.equal(wordState({ step: 5, lapses: 3, knownAt: null }), 'trava')
+    assert.equal(wordState({ step: 5, lapses: 3, knownAt: new Date() }), 'sabida')
   })
 
   test('isolamento: o lexema de A não junta tokens nem colore o texto de B', async ({ assert }) => {

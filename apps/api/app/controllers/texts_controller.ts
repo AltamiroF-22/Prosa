@@ -53,14 +53,18 @@ export default class TextsController {
     return serialize(await this.reading.show(auth.getUserOrFail(), Number(params.id)))
   }
 
-  /** POST /texts/:id/marks: marca uma palavra ou um trecho. */
+  /**
+   * POST /texts/:id/marks: marca uma palavra ou um trecho, para estudar ou,
+   * com `known`, como "já sei" (neste sentido).
+   */
   async mark({ auth, params, request, response, serialize }: HttpContext) {
-    const { charStart, charEnd } = await request.validateUsing(markValidator)
+    const { charStart, charEnd, known } = await request.validateUsing(markValidator)
     const { created, mark } = await this.reading.mark(
       auth.getUserOrFail(),
       Number(params.id),
       charStart,
-      charEnd
+      charEnd,
+      { known: known ?? false }
     )
 
     response.status(created ? 201 : 200)

@@ -61,12 +61,18 @@ export default class OccurrenceService {
     user: Owner,
     text: Text,
     lexeme: Lexeme,
-    range: { start: number; end: number; sentence: string }
+    range: { start: number; end: number; sentence: string },
+    { known = false } = {}
   ): Promise<{ created: boolean; occurrence: Occurrence }> {
     const existing = await Occurrence.ownedBy(user)
       .where({ text_id: text.id, char_start: range.start, char_end: range.end })
       .first()
-    if (existing) return { created: false, occurrence: existing }
+    if (existing) {
+      // "já sei" num lugar já marcado: a marca passa a dizer "já sei"
+      const occurrence =
+        known && !existing.known ? await this.setKnown(user, existing.id, true) : existing
+      return { created: false, occurrence }
+    }
 
     const analyze = await this.aiKeys.available(user)
     const occurrence = await db.transaction(async (trx) => {
@@ -83,7 +89,7 @@ export default class OccurrenceService {
           trx
         ))
 
-      return Occurrence.create(
+      const created = await Occurrence.create(
         {
           userId: user.id,
           cardId: card.id,
@@ -93,10 +99,13 @@ export default class OccurrenceService {
           charStart: range.start,
           charEnd: range.end,
           status: analyze ? 'analisando' : 'sem_analise',
+          known,
           createdAt: DateTime.fromJSDate(this.clock.now()),
         },
         { client: trx }
       )
+      await this.syncKnown(card, trx)
+      return created
     })
 
     if (analyze) this.queue.schedule(user, text.id)
@@ -201,9 +210,77 @@ export default class OccurrenceService {
       })
       await occurrence.save()
 
+      // um "já sei" que chega ao card do sentido deixa o sentido sabido
+      await this.syncKnown(target, trx)
       if (current.id !== target.id) await this.cleanup(current, trx)
       return occurrence
     })
+  }
+
+  /**
+   * "Já sei" (true) ou "voltar a estudar" (false) nesta marca. O que fica
+   * sabido é o SENTIDO dela: o card do sentido sai da fila (com o
+   * histórico). Enquanto o sentido está a definir, a marca espera a análise
+   * (ou a escolha à mão), e o sentido fica sabido quando ela chega.
+   *
+   * Voltar a estudar vale para o sentido inteiro: todas as marcas do card
+   * deixam de dizer "já sei", e ele volta para a fila.
+   */
+  async setKnown(user: Owner, occurrenceId: number, known: boolean): Promise<Occurrence> {
+    return db.transaction(async (trx) => {
+      const occurrence = await Occurrence.ownedBy(user, { client: trx })
+        .where('occurrences.id', occurrenceId)
+        .forUpdate()
+        .firstOrFail()
+      const card = await this.lockCard(user, occurrence.cardId, trx)
+
+      if (known) {
+        occurrence.known = true
+        await occurrence.save()
+      } else {
+        await this.forget(user, card, trx)
+        occurrence.known = false
+      }
+      await this.syncKnown(card, trx)
+      return occurrence
+    })
+  }
+
+  /** "Voltar a estudar" pelo card (tela Baralhos): o sentido volta para a fila. */
+  async forgetCard(user: Owner, cardId: number) {
+    return db.transaction(async (trx) => {
+      const card = await this.lockCard(user, cardId, trx)
+      await this.forget(user, card, trx)
+      await this.syncKnown(card, trx)
+      return card
+    })
+  }
+
+  private async forget(user: Owner, card: Card, trx: TransactionClientContract) {
+    await Occurrence.ownedBy(user, { client: trx })
+      .where('card_id', card.id)
+      .where('known', true)
+      .update({ known: false })
+  }
+
+  /**
+   * O card está sabido quando alguma marca dele diz "já sei". No card "a
+   * definir" (o sentido ainda não é conhecido), só quando TODAS dizem: ele
+   * fica fora da fila enquanto espera a análise, mas uma marca para estudar
+   * na mesma palavra o devolve à fila.
+   */
+  private async syncKnown(card: Card, trx: TransactionClientContract) {
+    const rows: { known: boolean }[] = await trx
+      .from('occurrences')
+      .where('card_id', card.id)
+      .select('known')
+    const knownCount = rows.filter((row) => row.known).length
+    const known = knownCount > 0 && (card.senseId !== null || knownCount === rows.length)
+
+    if (known === card.known) return
+    card.useTransaction(trx)
+    card.knownAt = known ? DateTime.fromJSDate(this.clock.now()) : null
+    await card.save()
   }
 
   /** A análise não deu: o usuário escolhe o sentido à mão. */
@@ -232,6 +309,8 @@ export default class OccurrenceService {
   /** Card sem ocorrência: sem revisão é apagado; com revisão é arquivado. */
   private async cleanup(card: Card, trx: TransactionClientContract): Promise<UnmarkResult['card']> {
     const left = await Occurrence.query({ client: trx }).where('card_id', card.id).first()
+    // sem a marca que dizia "já sei", o sentido pode deixar de estar sabido
+    await this.syncKnown(card, trx)
     if (left) return 'kept'
 
     const reviewed =

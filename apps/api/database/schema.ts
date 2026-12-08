@@ -229,6 +229,7 @@ export class CardSchema extends BaseModel {
     'example',
     'helpReveals',
     'id',
+    'knownAt',
     'language',
     'lapses',
     'lastReview',
@@ -260,6 +261,8 @@ export class CardSchema extends BaseModel {
   declare helpReveals: number
   @column({ isPrimary: true })
   declare id: number
+  @column.dateTime()
+  declare knownAt: DateTime | null
   @column()
   declare language: string
   @column()
@@ -482,6 +485,7 @@ export class OccurrenceSchema extends BaseModel {
     'explanationEn',
     'explanationPt',
     'id',
+    'known',
     'language',
     'reading',
     'register',
@@ -513,6 +517,8 @@ export class OccurrenceSchema extends BaseModel {
   declare explanationPt: string | null
   @column({ isPrimary: true })
   declare id: number
+  @column()
+  declare known: boolean
   @column()
   declare language: string
   @column()

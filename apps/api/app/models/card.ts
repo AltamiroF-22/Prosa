@@ -11,7 +11,8 @@ import Occurrence from '#models/occurrence'
 
 /**
  * Card de uma palavra NUM SENTIDO. `senseId` nulo = "sentido a definir";
- * `archivedAt` preenchido = saiu da fila, mas mantém o histórico.
+ * `archivedAt` preenchido = saiu da fila, mas mantém o histórico;
+ * `knownAt` preenchido = a pessoa já sabe este sentido (também fora da fila).
  */
 export default class Card extends compose(CardSchema, ownedByUser) {
   declare language: LanguageCode
@@ -31,5 +32,11 @@ export default class Card extends compose(CardSchema, ownedByUser) {
 
   get archived() {
     return this.archivedAt !== null
+  }
+
+  /** "Já sei" neste sentido: fora da fila, com o histórico. */
+  get known() {
+    // um card recém-criado tem knownAt undefined, não null
+    return Boolean(this.knownAt)
   }
 }

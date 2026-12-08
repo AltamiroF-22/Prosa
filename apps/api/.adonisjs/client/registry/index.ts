@@ -152,6 +152,12 @@ const routes = {
     tokens: [[0,"occurrences"],[1,"id"],[0,"suggestion"]],
     types: placeholder as Registry['occurrences.suggestion']['types'],
   },
+  'occurrences.known': {
+    methods: ["PUT"],
+    pattern: '/occurrences/:id/known',
+    tokens: [[0,"occurrences"],[1,"id"],[0,"known"]],
+    types: placeholder as Registry['occurrences.known']['types'],
+  },
   'decks.index': {
     methods: ["GET","HEAD"],
     pattern: '/decks',
@@ -163,6 +169,12 @@ const routes = {
     pattern: '/cards/:id/archive',
     tokens: [[0,"cards"],[1,"id"],[0,"archive"]],
     types: placeholder as Registry['cards.archive']['types'],
+  },
+  'cards.forget': {
+    methods: ["DELETE"],
+    pattern: '/cards/:id/known',
+    tokens: [[0,"cards"],[1,"id"],[0,"known"]],
+    types: placeholder as Registry['cards.forget']['types'],
   },
   'audio.show': {
     methods: ["GET","HEAD"],

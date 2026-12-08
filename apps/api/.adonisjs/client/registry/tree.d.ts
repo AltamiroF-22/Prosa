@@ -24,6 +24,7 @@ export interface ApiDefinition {
     answer: typeof routes['cards.answer']
     reveal: typeof routes['cards.reveal']
     archive: typeof routes['cards.archive']
+    forget: typeof routes['cards.forget']
   }
   sources: {
     index: typeof routes['sources.index']
@@ -48,6 +49,7 @@ export interface ApiDefinition {
     senses: typeof routes['occurrences.senses']
     sense: typeof routes['occurrences.sense']
     suggestion: typeof routes['occurrences.suggestion']
+    known: typeof routes['occurrences.known']
   }
   decks: {
     index: typeof routes['decks.index']

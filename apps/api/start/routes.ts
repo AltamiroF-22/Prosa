@@ -105,6 +105,11 @@ router
       .post('occurrences/:id/suggestion', [controllers.Occurrences, 'acceptSuggestion'])
       .where('id', router.matchers.number())
       .as('occurrences.suggestion')
+    // "Já sei (neste sentido)" e "voltar a estudar" (VUL-14)
+    router
+      .put('occurrences/:id/known', [controllers.Occurrences, 'known'])
+      .where('id', router.matchers.number())
+      .as('occurrences.known')
 
     // Baralhos
     router.get('decks', [controllers.Decks, 'index']).as('decks.index')
@@ -112,6 +117,10 @@ router
       .post('cards/:id/archive', [controllers.Cards, 'archive'])
       .where('id', router.matchers.number())
       .as('cards.archive')
+    router
+      .delete('cards/:id/known', [controllers.Cards, 'forget'])
+      .where('id', router.matchers.number())
+      .as('cards.forget')
   })
   .use(middleware.auth())
 

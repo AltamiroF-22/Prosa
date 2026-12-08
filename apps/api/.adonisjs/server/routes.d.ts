@@ -28,8 +28,10 @@ export type ScannedRoutes = {
     'occurrences.senses': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'occurrences.sense': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'occurrences.suggestion': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'occurrences.known': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'decks.index': { paramsTuple?: []; params?: {} }
     'cards.archive': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'cards.forget': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'audio.show': { paramsTuple?: []; params?: {} }
     'audio.settings': { paramsTuple?: []; params?: {} }
     'audio.keys.save': { paramsTuple: [ParamValue]; params: {'provider': ParamValue} }
@@ -106,12 +108,14 @@ export type ScannedRoutes = {
   }
   DELETE: {
     'occurrences.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'cards.forget': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'audio.keys.delete': { paramsTuple: [ParamValue]; params: {'provider': ParamValue} }
     'audio.voices.delete': { paramsTuple: [ParamValue]; params: {'language': ParamValue} }
     'ai.keys.delete': { paramsTuple: [ParamValue]; params: {'provider': ParamValue} }
   }
   PUT: {
     'occurrences.sense': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'occurrences.known': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'audio.keys.save': { paramsTuple: [ParamValue]; params: {'provider': ParamValue} }
     'audio.voices.save': { paramsTuple: [ParamValue]; params: {'language': ParamValue} }
     'ai.provider': { paramsTuple?: []; params?: {} }

@@ -48,6 +48,7 @@ export default class DeckService {
             step: card.step,
             state: wordState(card),
             archived: card.archived,
+            known: card.known,
             reps: card.reps,
           },
           lexeme: { id: card.lexeme.id, term: card.lexeme.term, kind: card.lexeme.kind },

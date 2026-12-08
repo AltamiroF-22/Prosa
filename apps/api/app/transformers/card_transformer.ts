@@ -21,6 +21,7 @@ export default class CardTransformer extends BaseTransformer<Card> {
         'helpReveals',
         'example',
         'archivedAt',
+        'knownAt',
       ]),
       // Cada Item aninhado tem o próprio limite de profundidade (padrão 1,
       // contado da raiz). 3 deixa passar as leituras e os significados do

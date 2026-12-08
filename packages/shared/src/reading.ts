@@ -17,7 +17,10 @@ export interface SourceSummary {
   createdAt: string
   textId: number
   wordCount: number
-  /** Cobertura aproximada: % das palavras do texto com card no degrau ≥ 3. */
+  /**
+   * Cobertura aproximada: % das palavras do texto com card no degrau ≥ 3,
+   * mais as marcadas como sabidas neste texto (no sentido certo).
+   */
   coverage: number
   /** % lido. */
   progress: number
@@ -60,7 +63,10 @@ export interface TextView {
     body: string
     wordCount: number
     progress: number
-    /** Cobertura aproximada (%): a palavra sem marca conta pelo melhor card dela. */
+    /**
+     * Cobertura aproximada (%): a palavra marcada aqui com o sentido sabido
+     * conta; a sem marca conta pelo melhor card dela (degrau ≥ 3).
+     */
     coverage: number
   }
   tokens: AnalyzedToken[]
@@ -109,11 +115,21 @@ export interface MarkView {
     status: OccurrenceStatus
     /** Quem escolheu o sentido: a escolha do usuário sempre vence a da IA. */
     senseChosenBy: 'ia' | 'usuario' | null
+    /** A pessoa disse "já sei" nesta marca: o sentido dela fica sabido. */
+    known: boolean
   }
   /** O sentido neste texto; null = "sentido a definir". */
   sense: SenseView | null
   analysis: MarkAnalysis | null
-  card: { id: number; step: number; state: WordState; helpReveals: number; archived: boolean }
+  card: {
+    id: number
+    step: number
+    state: WordState
+    helpReveals: number
+    archived: boolean
+    /** O sentido está sabido: o card saiu da fila, com o histórico. */
+    known: boolean
+  }
   lexeme: {
     id: number
     term: string
@@ -158,7 +174,15 @@ export interface UnmarkResult {
 
 /** Um card na tela Baralhos: o sentido e as frases onde apareceu. */
 export interface DeckCardView {
-  card: { id: number; step: number; state: WordState; archived: boolean; reps: number }
+  card: {
+    id: number
+    step: number
+    state: WordState
+    archived: boolean
+    /** "Já sei" neste sentido: fora da fila; "Voltar a estudar" desfaz. */
+    known: boolean
+    reps: number
+  }
   lexeme: { id: number; term: string; kind: LexemeKind }
   sense: SenseView | null
   /** Tradução do sentido, para a tela de baralhos (não é leitura). */

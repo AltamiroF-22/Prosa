@@ -20,10 +20,16 @@ export const listSourcesValidator = vine.create({
   language: vine.enum(LANGUAGE_CODES),
 })
 
-/** POST /texts/:id/marks: a posição do clique ou do arraste no texto. */
+/** POST /texts/:id/marks: a posição no texto; `known` = "já sei" (neste sentido). */
 export const markValidator = vine.create({
   charStart: vine.number().withoutDecimals().min(0),
   charEnd: vine.number().withoutDecimals().min(1),
+  known: vine.boolean().optional(),
+})
+
+/** PUT /occurrences/:id/known: "já sei" (true) ou "voltar a estudar" (false). */
+export const knownValidator = vine.create({
+  known: vine.boolean(),
 })
 
 /** POST /texts/:id/word-translation e /translation: a palavra ou o trecho do menu. */

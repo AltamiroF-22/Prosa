@@ -2,7 +2,7 @@ import { inject } from '@adonisjs/core'
 import type { HttpContext } from '@adonisjs/core/http'
 import OccurrenceService from '#services/reading/occurrence_service'
 import ReadingService from '#services/reading/reading_service'
-import { chooseSenseValidator } from '#validators/reading'
+import { chooseSenseValidator, knownValidator } from '#validators/reading'
 
 /** As marcas do leitor: abrir, desmarcar, escolher o sentido, aceitar a sugestão. */
 @inject()
@@ -33,6 +33,17 @@ export default class OccurrencesController {
     const { senseId } = await request.validateUsing(chooseSenseValidator)
     const user = auth.getUserOrFail()
     const occurrence = await this.occurrences.chooseSense(user, Number(params.id), senseId)
+    return serialize(await this.reading.markView(user, occurrence.id))
+  }
+
+  /**
+   * PUT /occurrences/:id/known: "já sei" (neste sentido) ou "voltar a
+   * estudar". O que fica sabido é o sentido da marca, não a palavra solta.
+   */
+  async known({ auth, params, request, serialize }: HttpContext) {
+    const { known } = await request.validateUsing(knownValidator)
+    const user = auth.getUserOrFail()
+    const occurrence = await this.occurrences.setKnown(user, Number(params.id), known)
     return serialize(await this.reading.markView(user, occurrence.id))
   }
 

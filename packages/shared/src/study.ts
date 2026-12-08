@@ -4,16 +4,18 @@ export type SourceKind = (typeof SOURCE_KINDS)[number]
 
 /**
  * Como uma marca aparece no leitor, pelo card do sentido marcado: marcada
- * (tem card), alvo do treino (degrau ≥ 3) e onde travou (lapses ≥ 2). Não
- * existe "dominada" por palavra: o domínio é do sentido, no histórico do
- * card.
+ * (tem card), alvo do treino (degrau ≥ 3), onde travou (lapses ≥ 2) e
+ * sabida (a pessoa disse "já sei" neste sentido: sem cor, como o "já
+ * dominada" do protótipo). Não existe "dominada" por palavra: o domínio é
+ * do sentido.
  */
-export const WORD_STATES = ['user', 'alvo', 'trava'] as const
+export const WORD_STATES = ['user', 'alvo', 'trava', 'sabida'] as const
 export type WordState = (typeof WORD_STATES)[number]
 
 /**
- * Uma palavra sem marca neste texto, mas com card de algum sentido: só um
- * sublinhado leve e neutro ("você já estudou um sentido desta palavra").
+ * Uma palavra sem marca neste texto, mas com card de algum sentido (estudado
+ * ou sabido): só um sublinhado leve e neutro. Sem marca, o app não sabe em
+ * que sentido ela foi usada aqui, então ela nunca aparece como sabida.
  */
 export type TokenState = WordState | 'estudada'
 

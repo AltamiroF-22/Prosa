@@ -28,6 +28,13 @@ export default class CardsController {
     return serialize(CardTransformer.transform(await this.cards.find(user, card.id)))
   }
 
+  /** DELETE /cards/:id/known: "voltar a estudar" um sentido sabido (volta para a fila). */
+  async forget({ auth, params, serialize }: HttpContext) {
+    const user = auth.getUserOrFail()
+    const card = await this.occurrences.forgetCard(user, Number(params.id))
+    return serialize(CardTransformer.transform(await this.cards.find(user, card.id)))
+  }
+
   /** POST /cards/:id/answer: registra a resposta e devolve o card atualizado. */
   async answer({ auth, params, request, serialize }: HttpContext) {
     const payload = await request.validateUsing(answerValidator)

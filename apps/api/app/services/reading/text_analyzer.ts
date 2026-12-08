@@ -24,9 +24,10 @@ export interface Analysis {
   wordCount: number
   /**
    * Cobertura aproximada: % das palavras do texto (contando repetições)
-   * cuja palavra tem algum card ativo no degrau ≥ 3. É aproximada porque o
-   * domínio é do sentido, e uma palavra sem marca não diz em que sentido
-   * foi usada.
+   * marcadas aqui com o sentido sabido ("já sei") ou cuja palavra tem algum
+   * card em estudo no degrau ≥ 3. É aproximada porque o domínio é do
+   * sentido, e uma palavra sem marca não diz em que sentido foi usada: por
+   * isso o "já sei" só conta onde a palavra está marcada (o sentido certo).
    */
   coverage: number
 }
@@ -35,7 +36,8 @@ export interface Analysis {
  * Como uma marca aparece no leitor, pelo card do sentido. Não há
  * "dominada" por palavra: o domínio é do sentido, no histórico do card.
  */
-export function wordState(card: { step: number; lapses: number }): WordState {
+export function wordState(card: { step: number; lapses: number; knownAt: unknown }): WordState {
+  if (card.knownAt) return 'sabida'
   if (card.lapses >= 2) return 'trava'
   if (card.step >= 3) return 'alvo'
   return 'user'
@@ -57,7 +59,16 @@ function chunks<T>(items: T[]): T[][] {
  * cards mudam o tempo todo.
  */
 export default class TextAnalyzer {
-  async analyze(user: Owner, language: LanguageCode, body: string): Promise<Analysis> {
+  /**
+   * `knownSpans`: as marcas deste texto cujo card está sabido. As palavras
+   * dentro delas contam na cobertura, no sentido certo.
+   */
+  async analyze(
+    user: Owner,
+    language: LanguageCode,
+    body: string,
+    knownSpans: { start: number; end: number }[] = []
+  ): Promise<Analysis> {
     const adapter = getLanguageAdapter(language)
     const tokens = await this.tokenize(user, adapter, body)
 
@@ -65,18 +76,23 @@ export default class TextAnalyzer {
     const keys = [...new Set(words.map((token) => this.key(adapter, token.text)))]
     const lexemesByKey = await this.lexemesByKey(user, language, keys)
 
-    // O melhor degrau entre os cards ativos de cada palavra (um por sentido)
+    // O melhor degrau entre os cards ativos de cada palavra (um por sentido).
+    // Um sentido sabido deixa a palavra "estudada", mas fora de uma marca não
+    // conta como domínio: em outro sentido ela não é sabida.
     const lexemeIds = [...lexemesByKey.values()].flat().map((lexeme) => lexeme.id)
     const bestStepByLexeme = new Map<number, number>()
     for (const ids of chunks(lexemeIds)) {
       const cards = await Card.ownedBy(user).whereIn('lexeme_id', ids).whereNull('archived_at')
       for (const card of cards) {
+        const step = card.known ? 0 : card.step
         bestStepByLexeme.set(
           card.lexemeId,
-          Math.max(card.step, bestStepByLexeme.get(card.lexemeId) ?? 0)
+          Math.max(step, bestStepByLexeme.get(card.lexemeId) ?? 0)
         )
       }
     }
+    const inKnownSpan = (token: Token) =>
+      knownSpans.some((span) => token.start >= span.start && token.end <= span.end)
 
     let known = 0
     const analyzed = tokens.map((token): AnalyzedToken => {
@@ -89,7 +105,7 @@ export default class TextAnalyzer {
         candidates.find((candidate) => candidate.ownerUserId === null) ??
         candidates[0]
       const bestStep = lexeme ? bestStepByLexeme.get(lexeme.id) : undefined
-      if (bestStep !== undefined && bestStep >= 3) known++
+      if (inKnownSpan(token) || (bestStep !== undefined && bestStep >= 3)) known++
 
       // a marca deste texto (com a cor do card do sentido) entra no ReadingService
       return {
