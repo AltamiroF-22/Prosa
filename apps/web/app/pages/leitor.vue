@@ -47,12 +47,18 @@ const adapter = computed(() =>
   getLanguageAdapter(view.value?.text.language ?? preferences.language)
 )
 
+/** O texto aberto. Sem ele, a tela é a estante: a pessoa escolhe o que ler (VUL-24). */
 const textId = computed(() => {
   const raw = Number(route.query.texto)
-  if (Number.isInteger(raw) && raw > 0) return raw
-  const last = Number(readStored(LAST_TEXT_KEY))
-  return Number.isInteger(last) && last > 0 ? last : null
+  return Number.isInteger(raw) && raw > 0 ? raw : null
 })
+
+/** O último texto lido neste navegador: o "Continuar lendo" da estante. */
+const lastTextId = ref<number | null>(null)
+function readLastTextId() {
+  const last = Number(readStored(LAST_TEXT_KEY))
+  lastTextId.value = Number.isInteger(last) && last > 0 ? last : null
+}
 
 async function load(id: number, { keepSession = false } = {}) {
   loading.value = !view.value
@@ -75,7 +81,17 @@ async function load(id: number, { keepSession = false } = {}) {
   }
 }
 
-watch(textId, (id) => id && load(id), { immediate: true })
+watch(
+  textId,
+  (id) => {
+    if (id) return load(id)
+    // de volta à estante: o texto fecha (o watch de `view` para o áudio)
+    view.value = null
+    error.value = ''
+    readLastTextId()
+  },
+  { immediate: true }
+)
 
 /* ---------- a gaveta "Marcadas nesta sessão": só aberta quando se quer ---------- */
 /**
@@ -475,6 +491,9 @@ watch(view, (current, previous) => {
     wordAudio.stop()
     shadowing.close()
     closeBubble()
+    drawerOpen.value = false
+    // reabrir o mesmo texto depois da estante volta para onde se parou
+    restoredFor = null
   }
   if (current && current.text.id !== previous?.text.id) {
     progress.value = current.text.progress
@@ -499,10 +518,11 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
 </script>
 
 <template>
-  <section>
+  <ReaderShelf v-if="!textId" :last-text-id="lastTextId" />
+  <section v-else>
     <header class="head">
       <div class="head-text">
-        <span class="lbl">Leitor</span>
+        <NuxtLink to="/leitor" class="lbl back">← Estante</NuxtLink>
         <h1 :lang="view ? adapter.locale : undefined">
           {{ view?.text.title ?? 'Lendo' }}
         </h1>
@@ -555,15 +575,9 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
       </div>
     </header>
 
-    <div v-if="!textId" class="empty">
-      Nenhum texto aberto.<br>
-      <NuxtLink to="/fontes" class="text-tinta underline underline-offset-4">
-        Escolha ou cole um texto em Fontes
-      </NuxtLink>
-    </div>
-    <p v-else-if="error" role="alert" class="text-sm text-error">
+    <p v-if="error" role="alert" class="text-sm text-error">
       {{ error }}
-      <NuxtLink to="/fontes" class="text-tinta underline underline-offset-4">Voltar às fontes</NuxtLink>
+      <NuxtLink to="/leitor" class="text-tinta underline underline-offset-4">Voltar à estante</NuxtLink>
     </p>
     <p v-else-if="loading" class="text-fumaca">
       Abrindo o texto…
@@ -695,6 +709,8 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
 }
 .head-text { min-width: 0; }
 .head .lbl { display: block; margin-bottom: 9px; }
+.head .back { width: fit-content; text-decoration: none; }
+.head .back:hover { color: var(--tinta); }
 .head h1:lang(zh) { letter-spacing: .02em; }
 .meta { color: var(--fumaca); margin-top: 7px; font-family: var(--font-mono); font-size: 0.6875rem; }
 .meta a { color: var(--tinta); text-decoration: underline; text-underline-offset: 3px; }

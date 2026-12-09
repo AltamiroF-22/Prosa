@@ -892,3 +892,83 @@ describe('Menu de ações do leitor', () => {
     expect(fake.state.marks).toHaveLength(1)
   })
 })
+
+describe('Estante do leitor (VUL-24)', () => {
+  const source = (id: number, title: string, progress = 0): { summary: SourceSummary; body: string } => ({
+    summary: {
+      id,
+      title,
+      kind: 'texto',
+      url: null,
+      author: id === 1 ? 'Ana Autora' : null,
+      createdAt: new Date().toISOString(),
+      textId: id,
+      wordCount: 8,
+      coverage: 0,
+      progress,
+    },
+    body: BODY,
+  })
+
+  beforeEach(() => {
+    Object.assign(fake.state, {
+      sources: [],
+      cards: [],
+      marks: [],
+      navigations: [],
+      clips: [],
+      translations: [],
+      definitions: [],
+      translationFails: null,
+    })
+    const session = useSessionStore()
+    session.user = { id: 1, fullName: 'Ana', email: 'ana@prosa.test', role: 'member' }
+    session.ready = true
+    usePreferencesStore().setLanguage('en')
+    localStorage.removeItem('prosa.leitor.ultimo')
+  })
+
+  const mounted: { unmount: () => void }[] = []
+  afterEach(() => {
+    mounted.splice(0).forEach((page) => page.unmount())
+    localStorage.removeItem('prosa.leitor.ultimo')
+  })
+
+  it('sem texto escolhido, o leitor mostra a estante, e não abre o último lido', async () => {
+    fake.state.sources.push(source(1, 'Remote teams', 40), source(2, 'Coffee talk'))
+    localStorage.setItem('prosa.leitor.ultimo', '1')
+
+    const leitor = await mountSuspended(LeitorPage, { route: '/leitor' })
+    mounted.push(leitor)
+    await flushPromises()
+
+    // nenhum texto aberto: nada de palavras nem de livro
+    expect(leitor.findAll('.w')).toHaveLength(0)
+    expect(leitor.text()).toContain('Sua estante')
+
+    // um livro por texto, cada um abrindo o seu no leitor
+    const books = leitor.findAll('.shelf .cover:not(.cover-new)')
+    expect(books.map((book) => book.find('.cover-title').text())).toEqual(['Remote teams', 'Coffee talk'])
+    expect(books[0]!.attributes('href')).toBe('/leitor?texto=1')
+    expect(books[1]!.attributes('href')).toBe('/leitor?texto=2')
+    expect(books[0]!.text()).toContain('40% lido')
+    expect(books[1]!.text()).toContain('não começado')
+
+    // o último lido fica em destaque
+    expect(leitor.find('.continue').text()).toContain('Continuar lendo')
+    expect(leitor.find('.continue h2').text()).toBe('Remote teams')
+
+    // e o lugar vazio leva a Fontes
+    expect(leitor.find('.cover-new').attributes('href')).toBe('/fontes')
+  })
+
+  it('estante vazia: leva a Fontes para colar o primeiro texto', async () => {
+    const leitor = await mountSuspended(LeitorPage, { route: '/leitor' })
+    mounted.push(leitor)
+    await flushPromises()
+
+    expect(leitor.text()).toContain('Nada na estante ainda')
+    expect(leitor.find('a[href="/fontes"]').exists()).toBe(true)
+    expect(leitor.find('.continue').exists()).toBe(false)
+  })
+})

@@ -15,6 +15,9 @@
   --mk-ink: #0A0A0A; --mk-fala: #E4DCF7;
   /* verde pastel: guardado para outro cenário (não usar nas marcas nem na fala) */
   --mk-verde: #D6F0DF;
+  /* capas da estante do leitor: pastéis, com a tinta escura (--mk-ink) nos dois temas */
+  --capa-1: #F5D6E6; --capa-2: #DCE7F5; --capa-3: #FDF0C7; --capa-4: #F5E1CE;
+  --capa-5: #E4DCF7; --capa-6: #D6F0DF; --capa-7: #D3ECEE;
   --grid-0: #F1EFEA; --grid-1: #E8E6E1; --grid-2: #A3A09A; --grid-3: #6B6862; --grid-4: #0A0A0A;
   --stage-bg: #0A0A0A; --stage-fg: #FAF9F7; --stage-hair: #33322F; --stage-mute: #7D7B76;
   --emph-bg: #0A0A0A; --emph-fg: #FAF9F7; --emph-mute: #8D8B85; --emph-hair: #2A2A28;
