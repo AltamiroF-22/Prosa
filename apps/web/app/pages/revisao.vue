@@ -38,6 +38,11 @@ let startedAt = Date.now()
 const item = computed(() => items.value[index.value] ?? null)
 const exercise = computed(() => item.value?.exercise ?? null)
 const done = computed(() => !loading.value && !error.value && index.value >= items.value.length)
+/**
+ * No card de traduzir, a palavra (ou o trecho) é parte da resposta: fica
+ * escondida, e sem o "Ouvir a palavra", até conferir.
+ */
+const hideTerm = computed(() => item.value?.card.kind === 'traduzir' && !flipped.value)
 /** O enunciado da tradução está em português; o resto, no idioma estudado. */
 const promptLang = computed(() => (item.value?.card.kind === 'traduzir' ? 'pt-BR' : adapter.value.locale))
 const matches = computed(() => {
@@ -229,7 +234,10 @@ watch(() => preferences.language, load, { immediate: true })
           </div>
 
           <div class="term" :lang="adapter.locale" data-testid="rev-term">
-            {{ item.lexeme.term }}
+            <span v-if="hideTerm" class="faint" title="Aparece depois de conferir">？</span>
+            <template v-else>
+              {{ item.lexeme.term }}
+            </template>
           </div>
           <div v-if="flipped && item.reading" class="ipa">
             {{ item.reading }}
@@ -239,7 +247,7 @@ watch(() => preferences.language, load, { immediate: true })
             <p class="sent" :lang="promptLang" data-testid="rev-prompt">
               {{ exercise.prompt }}
             </p>
-            <div v-if="!flipped" class="acts">
+            <div v-if="!flipped && !hideTerm" class="acts">
               <UButton size="sm" variant="outline" @click="listen(item.lexeme.term, { word: true })">
                 Ouvir a palavra
               </UButton>

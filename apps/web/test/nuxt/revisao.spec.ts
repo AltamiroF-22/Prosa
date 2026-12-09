@@ -118,11 +118,15 @@ describe('Revisão', () => {
     expect(page.text()).toContain('Ela deu uma resposta minuciosa.')
     expect(page.text()).toContain('Notas da semana · travou 2× · pediu ajuda 1×')
     expect(page.text()).not.toContain('/rɪˈlʌktənt/')
+    // a palavra é parte da resposta: escondida (e sem ouvir) até conferir
+    expect(page.find('[data-testid="rev-term"]').text()).toBe('？')
+    expect(page.text()).not.toContain('Ouvir a palavra')
 
     await page.find('#rev-in').setValue('She gave a thorough answer')
     press('Enter')
     await flushPromises()
     expect(page.find('[data-testid="rev-typed"]').classes()).toContain('ok')
+    expect(page.find('[data-testid="rev-term"]').text()).toBe('thorough')
     expect(page.text()).toContain('/rɪˈlʌktənt/')
     // a referência é a própria frase de origem: ela não aparece duas vezes
     expect(page.find('.origin').exists()).toBe(false)
@@ -139,6 +143,8 @@ describe('Revisão', () => {
     expect(page.find('[data-testid="rev-pos"]').text()).toBe('2 / 2')
     expect(page.find('[data-testid="rev-kind"]').text()).toBe('negativa')
     expect(page.text()).toContain('Passe para a negativa')
+    // na mudança a palavra já está no enunciado: fica à vista
+    expect(page.find('[data-testid="rev-term"]').text()).toBe('reluctant')
     await page.find('#rev-in').setValue('The team was not reluctant to change')
 
     const helpButton = page.findAll('button').find((button) => button.text() === 'Pedir tradução')!
