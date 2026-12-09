@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import {
   getLanguageAdapter,
-  STEP_LABELS,
-  type ExerciseView,
+  reviewCardLabel,
   type ReviewAnswer,
   type ReviewItem,
 } from '@prosa/shared'
@@ -10,10 +9,11 @@ import {
 useHead({ title: 'Revisão — Prosa' })
 
 /**
- * A fila do dia: uma por idioma, misturando os baralhos. Cada card pede o
- * exercício do degrau dele (o servidor monta, com a IA ou com a frase de
- * origem). A pessoa confere, vira e diz como saiu: limpo, travei ou não
- * lembrei. Quem decide a data e o degrau é o motor, no servidor.
+ * A fila do dia: uma por idioma, misturando os baralhos. Cada frase marcada
+ * num sentido vira vários cards (traduzir, cada mudança, criar), e cada card
+ * traz o enunciado pronto: a revisão não espera a IA. A pessoa escreve,
+ * confere e diz como saiu: limpo, travei ou não lembrei. Quem decide a data
+ * de cada card é o FSRS dele, no servidor.
  */
 const preferences = usePreferencesStore()
 const reading = useReadingApi()
@@ -22,18 +22,11 @@ const toast = useToast()
 
 const adapter = computed(() => getLanguageAdapter(preferences.language))
 
-/** Quantos cards à frente pedir o exercício de uma vez. */
-const AHEAD = 5
-
 const items = ref<ReviewItem[]>([])
 const index = ref(0)
 const loading = ref(true)
 const error = ref('')
 const answers = ref<ReviewAnswer[]>([])
-
-/** O exercício de cada card: undefined = ainda vindo; null = falhou. */
-const exercises = reactive(new Map<number, ExerciseView | null>())
-const requested = new Set<number>()
 
 const flipped = ref(false)
 const typed = ref('')
@@ -43,19 +36,20 @@ const busy = ref<'answer' | 'help' | null>(null)
 let startedAt = Date.now()
 
 const item = computed(() => items.value[index.value] ?? null)
-const exercise = computed(() => (item.value ? exercises.get(item.value.card.id) : undefined))
+const exercise = computed(() => item.value?.exercise ?? null)
 const done = computed(() => !loading.value && !error.value && index.value >= items.value.length)
-const hideTerm = computed(() => !!exercise.value?.hideTerm && !flipped.value)
+/** O enunciado da tradução está em português; o resto, no idioma estudado. */
+const promptLang = computed(() => (item.value?.card.kind === 'traduzir' ? 'pt-BR' : adapter.value.locale))
 const matches = computed(() => {
   const reference = exercise.value?.reference
   if (!reference) return null
   return adapter.value.matchesAnswer(reference, typed.value)
 })
-/** A frase de origem depois de conferir, quando ela não é a própria referência. */
+/** A frase de origem depois de conferir, quando ela não está já na tela. */
 const origin = computed(() => {
-  const sentence = item.value?.sentence?.text
+  const sentence = item.value?.sentence.text
   const current = exercise.value
-  if (!sentence || !current || current.kind === 'ditado' || current.reference === sentence) return null
+  if (!sentence || !current || current.reference === sentence || current.prompt === sentence) return null
   return sentence
 })
 const realLife = computed(() => (item.value ? adapter.value.realLifeUrl(item.value.lexeme.term) : null))
@@ -69,46 +63,17 @@ const clean = computed(() => answers.value.filter((answer) => answer === 'limpo'
 async function load() {
   loading.value = true
   error.value = ''
-  exercises.clear()
-  requested.clear()
   try {
     const view = await reading.review(preferences.language)
     items.value = view.items
     index.value = 0
     answers.value = []
     resetCard()
-    await ensure(0)
   } catch (cause) {
     error.value = apiErrorMessage(cause)
   } finally {
     loading.value = false
   }
-}
-
-/** Pede o exercício dos próximos cards que ainda não foram pedidos. */
-async function ensure(from: number) {
-  const ids = items.value
-    .slice(from, from + AHEAD)
-    .map((entry) => entry.card.id)
-    .filter((id) => !requested.has(id))
-  if (ids.length === 0) return
-  for (const id of ids) requested.add(id)
-  try {
-    for (const { cardId, exercise } of await reading.exercises(ids)) {
-      exercises.set(cardId, exercise)
-    }
-  } catch {
-    for (const id of ids) {
-      requested.delete(id)
-      exercises.set(id, null)
-    }
-  }
-}
-
-function retry() {
-  if (!item.value) return
-  exercises.delete(item.value.card.id)
-  void ensure(index.value)
 }
 
 function resetCard() {
@@ -120,7 +85,7 @@ function resetCard() {
 }
 
 function flip() {
-  if (!item.value || !exercise.value || flipped.value) return
+  if (!item.value || flipped.value) return
   flipped.value = true
 }
 
@@ -139,8 +104,6 @@ async function answer(value: ReviewAnswer) {
     answers.value.push(value)
     index.value++
     resetCard()
-    // o seguinte já costuma estar pronto; pede mais à frente
-    void ensure(index.value)
   } catch (cause) {
     toast.add({ title: apiErrorMessage(cause), color: 'error' })
   } finally {
@@ -148,13 +111,16 @@ async function answer(value: ReviewAnswer) {
   }
 }
 
-/** Ajuda antes de virar: conta no card, e "saiu limpo" passa a valer "travei". */
+/**
+ * Ajuda antes de virar: pedida no card do sentido (conta lá) e marcada na
+ * resposta, em que "saiu limpo" passa a valer "travei".
+ */
 async function askHelp(what: 'translation' | 'reading') {
   const current = item.value
   if (!current || busy.value) return
   busy.value = 'help'
   try {
-    const result = await reading.reveal(current.card.id, what)
+    const result = await reading.reveal(current.senseCardId, what)
     helpUsed.value = true
     const texts =
       what === 'reading'
@@ -213,8 +179,8 @@ watch(() => preferences.language, load, { immediate: true })
 <template>
   <section>
     <PageHead label="Revisão" title="Fila do dia">
-      Fila única por idioma, misturando todos os baralhos. Cada card no seu degrau da escada. Sem
-      teto — vai até você parar.
+      Fila única por idioma, misturando todos os baralhos. Cada frase vira vários cards: traduzir,
+      mudar e criar, cada um com a própria data. Sem teto — vai até você parar.
       <template #aside>
         <span v-if="items.length > 0" class="chip" data-testid="rev-pos">
           {{ Math.min(index + 1, items.length) }} / {{ items.length }}
@@ -259,47 +225,23 @@ watch(() => preferences.language, load, { immediate: true })
             <span class="chip">
               {{ lexemeKindLabel(item.lexeme.kind) }} · {{ item.sense?.gloss ?? 'sentido a definir' }}
             </span>
-            <span class="degrau">degrau {{ item.card.step }} · {{ STEP_LABELS[item.card.step].toLowerCase() }}</span>
+            <span class="tipo" data-testid="rev-kind">{{ reviewCardLabel(item.card).toLowerCase() }}</span>
           </div>
 
           <div class="term" :lang="adapter.locale" data-testid="rev-term">
-            <span v-if="hideTerm" class="faint">？</span>
-            <template v-else>
-              {{ item.lexeme.term }}
-            </template>
+            {{ item.lexeme.term }}
           </div>
           <div v-if="flipped && item.reading" class="ipa">
             {{ item.reading }}
           </div>
 
-          <p v-if="exercise === undefined" class="faint wait">
-            Preparando o exercício…
-          </p>
-          <div v-else-if="exercise === null" class="wait">
-            <p class="faint">
-              Não deu para preparar o exercício.
-            </p>
-            <UButton size="sm" variant="outline" @click="retry">
-              Tentar de novo
-            </UButton>
-          </div>
-
-          <!-- Todo exercício pede a resposta escrita -->
-          <template v-else>
-            <p v-if="exercise.kind !== 'ditado' || !flipped" class="sent" :lang="exercise.kind === 'ditado' || exercise.kind === 'traducao' ? 'pt-BR' : adapter.locale">
+          <template v-if="exercise">
+            <p class="sent" :lang="promptLang" data-testid="rev-prompt">
               {{ exercise.prompt }}
             </p>
-            <div v-if="!flipped && !exercise.audio" class="acts">
+            <div v-if="!flipped" class="acts">
               <UButton size="sm" variant="outline" @click="listen(item.lexeme.term, { word: true })">
                 Ouvir a palavra
-              </UButton>
-            </div>
-            <div v-if="exercise.audio && !flipped" class="acts">
-              <UButton size="sm" @click="listen(exercise.audio)">
-                Ouvir
-              </UButton>
-              <UButton size="sm" variant="outline" @click="listen(exercise.audio, { slow: true })">
-                Devagar
               </UButton>
             </div>
 
@@ -340,8 +282,8 @@ watch(() => preferences.language, load, { immediate: true })
                 </div>
               </template>
               <p v-else class="mute note">
-                Sem gabarito: releia o que escreveu, compare com a frase de origem e diga com
-                sinceridade como saiu.
+                Sem gabarito: releia o que escreveu, confira se a palavra está no sentido certo e
+                diga com sinceridade como saiu.
               </p>
               <p v-if="origin" class="origin" :lang="adapter.locale">
                 <span class="lbl">frase de origem</span>
@@ -409,7 +351,7 @@ watch(() => preferences.language, load, { immediate: true })
           </UButton>
         </div>
         <div v-else class="rev-acts left">
-          <UButton variant="outline" :disabled="!exercise" @click="flip">
+          <UButton variant="outline" @click="flip">
             Conferir <span class="kbd">enter</span>
           </UButton>
           <RecordAttempt
@@ -430,7 +372,7 @@ watch(() => preferences.language, load, { immediate: true })
   min-height: 290px; display: flex; flex-direction: column;
 }
 .top { display: flex; justify-content: space-between; gap: 14px; margin-bottom: 14px; }
-.degrau {
+.tipo {
   font-family: var(--font-mono); font-size: 0.6562rem; padding: 3px 9px; border-radius: 6px;
   border: 1px solid var(--tinta); color: var(--tinta); white-space: nowrap;
 }

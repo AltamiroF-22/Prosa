@@ -1,11 +1,9 @@
 <script setup lang="ts">
 import {
   getLanguageAdapter,
-  STEP_LABELS,
   type DeckCardView,
   type DeckView,
   type SenseChoice,
-  type Step,
 } from '@prosa/shared'
 
 useHead({ title: 'Baralhos — Prosa' })
@@ -166,7 +164,9 @@ const senseText = (item: DeckCardView) => item.sense?.gloss ?? item.translation
           >
             <div class="top">
               <span class="term" :lang="adapter.locale">{{ item.lexeme.term }}</span>
-              <span class="chip">{{ STEP_LABELS[item.card.step as Step] }}</span>
+              <span v-if="item.card.reviewCards > 0" class="chip" title="Os cards das frases deste sentido na revisão">
+                {{ item.card.reviewCards }} {{ item.card.reviewCards === 1 ? 'card' : 'cards' }} na revisão
+              </span>
               <span v-if="item.card.archived" class="chip">arquivado</span>
               <span v-if="item.card.known" class="chip" title="Fora da fila; o histórico fica">já sei</span>
             </div>

@@ -111,7 +111,6 @@ mockNuxtImport('useReadingApi', () => () => {
       analysis: null,
       card: {
         id: card.id,
-        step: 1,
         state: stateOf(card.id),
         helpReveals: card.helpReveals,
         archived: false,
@@ -283,12 +282,6 @@ mockNuxtImport('useReadingApi', () => () => {
       return { sentence, translation: `em português: ${sentence.text}`, cached: false }
     },
     async saveProgress() {},
-    async queue() {
-      return state.cards.map((card) => ({
-        reason: 'new' as const,
-        card: { id: card.id, lexeme: { term: card.term } },
-      }))
-    },
   }
 })
 
@@ -422,9 +415,8 @@ describe('Fontes → Leitor → fila', () => {
     expect(panel.text()).toContain('/ˈtɹəst/')
     expect(fake.state.cards[0]!.helpReveals).toBe(1)
 
-    // 5. O card está na fila do dia
-    const queue = await useReadingApi().queue('en')
-    expect(queue.map((item) => item.card.lexeme.term)).toEqual(['trust'])
+    // 5. O card do sentido existe (vira cards de revisão quando o sentido chega)
+    expect(fake.state.cards.map((card) => card.term)).toEqual(['trust'])
 
     // 6. Sem IA, o sentido fica a definir e o usuário escolhe
     expect(panel.text()).toContain('sentido a definir')

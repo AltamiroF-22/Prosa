@@ -38,11 +38,10 @@ mockNuxtImport('useReadingApi', () => () => {
             {
               card: {
                 id: 3,
-                step: 1,
                 state: state.known.includes(3) ? 'sabida' : 'user',
                 archived: state.archived.includes(3),
                 known: state.known.includes(3),
-                reps: 0,
+                reviewCards: 3,
               },
               lexeme: { id: 30, term: 'like', kind: 'word' },
               sense: {
@@ -60,7 +59,7 @@ mockNuxtImport('useReadingApi', () => () => {
                   ],
             },
             {
-              card: { id: 4, step: 1, state: 'user', archived: false, known: false, reps: 0 },
+              card: { id: 4, state: 'user', archived: false, known: false, reviewCards: 0 },
               lexeme: { id: 40, term: 'rain', kind: 'word' },
               sense: null,
               translation: null,

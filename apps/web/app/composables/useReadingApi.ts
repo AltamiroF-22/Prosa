@@ -6,7 +6,6 @@ import type {
   MarkView,
   RevealResult,
   ReviewAnswer,
-  ReviewExercises,
   ReviewQueueView,
   SenseChoice,
   SentenceTranslationView,
@@ -26,13 +25,7 @@ export interface NewSource {
   body: string
 }
 
-/** Item da fila do dia (GET /queue), só o que o front usa por enquanto. */
-export interface QueueItemView {
-  reason: 'due' | 'new' | 'later'
-  card: { id: number; lexeme: { term: string } }
-}
-
-/** POST /cards/:id/answer */
+/** POST /review/cards/:id/answer (um card da frase) */
 export interface AnswerBody {
   answer: ReviewAnswer
   typed?: string | null
@@ -182,30 +175,15 @@ export function useReadingApi() {
       await api(`/texts/${textId}/progress`, { method: 'PATCH', body: { progress } })
     },
 
-    async queue(language: LanguageCode) {
-      const response = await api<{ data: { items: QueueItemView[] } }>('/queue', {
-        query: { language },
-      })
-      return response.data.items
-    },
-
     /** A fila do dia pronta para a tela Revisão. */
     async review(language: LanguageCode) {
       const response = await api<{ data: ReviewQueueView }>('/review', { query: { language } })
       return response.data
     },
 
-    /** O exercício de cada card (pode chamar a IA no servidor). */
-    async exercises(cardIds: number[]) {
-      const response = await api<{ data: ReviewExercises }>('/review/exercises', {
-        method: 'POST',
-        body: { cardIds },
-      })
-      return response.data.exercises
-    },
-
-    async answer(cardId: number, body: AnswerBody) {
-      await api(`/cards/${cardId}/answer`, { method: 'POST', body })
+    /** Responde um card da frase: o FSRS dele decide quando ele volta. */
+    async answer(reviewCardId: number, body: AnswerBody) {
+      await api(`/review/cards/${reviewCardId}/answer`, { method: 'POST', body })
     },
   }
 }

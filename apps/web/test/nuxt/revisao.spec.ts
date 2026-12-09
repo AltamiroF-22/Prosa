@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
-import type { ExerciseView, ReviewItem } from '@prosa/shared'
+import type { ReviewItem } from '@prosa/shared'
 import RevisaoPage from '~/pages/revisao.vue'
 import { shortInterval, waitMessage } from '~/utils/review'
 
 /**
- * Tela Revisão: a fila do dia, o exercício do degrau de cada card, conferir,
- * virar e responder (também pelas teclas). A API e o áudio são falsos.
+ * Tela Revisão: a fila do dia com os cards das frases (traduzir, mudança,
+ * criar), cada um com o enunciado pronto; conferir, virar e responder
+ * (também pelas teclas). A API e o áudio são falsos.
  */
 const fake = vi.hoisted(() => {
   const state = {
@@ -18,11 +19,19 @@ const fake = vi.hoisted(() => {
   return { state }
 })
 
-function item(id: number, step: 1 | 3, term: string, sentence: string): ReviewItem {
+function item(
+  id: number,
+  card: Pick<ReviewItem['card'], 'kind' | 'change'>,
+  term: string,
+  sentence: string,
+  exercise: ReviewItem['exercise']
+): ReviewItem {
   const start = sentence.indexOf(term)
   return {
     reason: 'due',
-    card: { id, step, state: 2, reps: 3, lapses: 2, helpReveals: 1 },
+    card: { id, ...card, state: 2, reps: 3, lapses: 2, helpReveals: 1 },
+    senseCardId: id * 1000,
+    exercise,
     lexeme: { id: id * 10, term, kind: 'word' },
     sense: { id: id * 100, partOfSpeech: 'adj', gloss: 'unwilling', isOwn: false },
     reading: '/rɪˈlʌktənt/',
@@ -32,41 +41,31 @@ function item(id: number, step: 1 | 3, term: string, sentence: string): ReviewIt
   }
 }
 
-const EXERCISES: Record<number, ExerciseView> = {
-  1: {
-    id: 4,
-    kind: 'traducao',
-    source: 'ia',
-    instruction: 'Escreva em inglês',
-    prompt: 'Ela deu uma resposta minuciosa.',
-    audio: null,
-    reference: 'She gave a thorough answer.',
-    hideTerm: false,
-  },
-  2: {
-    id: 5,
-    kind: 'transformacao',
-    source: 'ia',
-    instruction: 'Reescreva no NEGATIVO',
-    prompt: 'The team was reluctant to change.',
-    audio: null,
-    reference: 'The team was not reluctant to change.',
-    hideTerm: false,
-  },
-}
-
 mockNuxtImport('useReadingApi', () => () => ({
   async review() {
     return {
       language: 'en',
+      newPerDay: 20,
+      newRemaining: 20,
       items: [
-        item(1, 1, 'thorough', 'She gave a thorough answer.'),
-        item(2, 3, 'reluctant', 'The team was reluctant to change the process.'),
+        item(1, { kind: 'traduzir', change: null }, 'thorough', 'She gave a thorough answer.', {
+          instruction: 'Traduza para o inglês',
+          prompt: 'Ela deu uma resposta minuciosa.',
+          reference: 'She gave a thorough answer.',
+        }),
+        item(
+          2,
+          { kind: 'mudanca', change: 'negativa' },
+          'reluctant',
+          'The team was reluctant to change.',
+          {
+            instruction: 'Passe para a negativa',
+            prompt: 'The team was reluctant to change.',
+            reference: 'The team was not reluctant to change.',
+          }
+        ),
       ],
     }
-  },
-  async exercises(cardIds: number[]) {
-    return cardIds.map((cardId) => ({ cardId, exercise: EXERCISES[cardId]! }))
   },
   async answer(cardId: number, body: Record<string, unknown>) {
     fake.state.answers.push({ cardId, body })
@@ -108,14 +107,14 @@ describe('Revisão', () => {
     usePreferencesStore().setLanguage('en')
   })
 
-  it('traduz, confere a transformação, responde pelas teclas e encerra a fila', async () => {
+  it('traduz, confere a negativa, responde pelas teclas e encerra a fila', async () => {
     const page = await mountSuspended(RevisaoPage)
     await flushPromises()
 
-    // card 1, degrau 1: a frase de origem em português, para escrever em inglês
+    // card de traduzir: a frase de origem em português, para escrever em inglês
     expect(page.find('[data-testid="rev-pos"]').text()).toBe('1 / 2')
-    expect(page.text()).toContain('degrau 1 · tradução da frase de origem')
-    expect(page.text()).toContain('Escreva em inglês')
+    expect(page.find('[data-testid="rev-kind"]').text()).toBe('traduzir')
+    expect(page.text()).toContain('Traduza para o inglês')
     expect(page.text()).toContain('Ela deu uma resposta minuciosa.')
     expect(page.text()).toContain('Notas da semana · travou 2× · pediu ajuda 1×')
     expect(page.text()).not.toContain('/rɪˈlʌktənt/')
@@ -136,15 +135,16 @@ describe('Revisão', () => {
       body: { answer: 'limpo', typed: 'She gave a thorough answer', helpUsed: false },
     })
 
-    // card 2, degrau 3: escreve, pede ajuda (conta) e confere com a referência
+    // card da negativa: escreve, pede ajuda (conta no card do sentido) e confere com a referência
     expect(page.find('[data-testid="rev-pos"]').text()).toBe('2 / 2')
-    expect(page.text()).toContain('Reescreva no NEGATIVO')
+    expect(page.find('[data-testid="rev-kind"]').text()).toBe('negativa')
+    expect(page.text()).toContain('Passe para a negativa')
     await page.find('#rev-in').setValue('The team was not reluctant to change')
 
     const helpButton = page.findAll('button').find((button) => button.text() === 'Pedir tradução')!
     await helpButton.trigger('click')
     await flushPromises()
-    expect(fake.state.reveals).toEqual([{ cardId: 2, what: 'translation' }])
+    expect(fake.state.reveals).toEqual([{ cardId: 2000, what: 'translation' }])
     expect(page.find('[data-testid="rev-help"]').text()).toBe('relutante')
 
     const check = page.findAll('button').find((button) => button.text().startsWith('Conferir'))!
