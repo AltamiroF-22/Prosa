@@ -244,8 +244,12 @@ compile o shared antes.
   `packages/shared/src/reading.ts`.
 - **Front.**
   - `pages/fontes.vue`: a estante do idioma ativo e o formulário de colar.
+  - `pages/leitor.vue` sem `texto` é a **estante** (VUL-24, `ReaderShelf.vue`): os textos do
+    idioma ativo como livros em prateleiras, cada capa num pastel (`--capa-1` a `--capa-7`; a cor
+    e o enfeite vêm do id da fonte, com textura de tecido) sobre prateleiras de uma linha só, na cor da tinta,
+    o último lido em destaque ("Continuar lendo") e um lugar vazio que leva a
+    Fontes. "Leitor" no menu sempre abre a estante; "← Estante" no leitor volta para ela.
   - `pages/leitor.vue?texto=ID`: o texto como **livro aberto**, sem rolar, e a barra de leitura.
-    Sem `texto`, abre o último lido.
     - **Páginas.** O texto corre em colunas CSS de altura fixa (`column-fill: auto`), numa caixa
       com `overflow: clip`; virar a página é um `translateX` das colunas. As contas (página de
       cada palavra pelo `offsetLeft`, quantas páginas, progresso) ficam em `utils/bookPages.ts`.
