@@ -150,7 +150,7 @@ compile o shared antes.
   cada resposta, em minutos (`preview` do motor, que só calcula).
 - **Tudo é produção escrita: nada de só reconhecer nem de completar lacuna** (pedido do dono do
   produto: o aprendizado vem do esforço de montar a frase).
-- **Os cards nascem com o enunciado; a revisão não chama a IA.** Quando a nota nasce
+- **Os cards nascem com o enunciado; montar a fila não chama a IA** (só a correção, abaixo). Quando a nota nasce
   (`NoteService.ensure`, ao pôr a ocorrência no sentido), ela vem com o card `criar` e o status
   `gerando` (ou `sem_ia`, sem chave nenhuma). A `CardQueue` (como a fila da análise: dentro do
   processo, 1,5 s para juntar, retomada no boot pelo `analysis_provider`, desligada nos testes)
@@ -170,13 +170,33 @@ compile o shared antes.
 - **Ciclo da nota.** A mesma frase no mesmo sentido, em outro texto, é a mesma nota. Desmarcar
   (ou "não é esse") solta a nota (`NoteService.release`): passa para outra marca da mesma frase;
   sem outra, é arquivada se já teve revisão, ou apagada.
-- **Conferir.** `adapter.matchesAnswer` compara sem maiúsculas, pontuação e espaços. É só um
-  sinal: quem diz se saiu limpo é a pessoa.
+- **Conferir e corrigir** (`POST /review/cards/:id/correction`, `typed`;
+  `ReviewCorrectionService`, `review_correction.ts`). Ao conferir, a resposta é corrigida:
+  - igual à referência por `exactAnswer` (no shared: só tira os espaços das pontas, junta os
+    repetidos e ignora maiúsculas), volta `exact` **sem chamar a IA** (o front nem pede);
+  - qualquer outra diferença (até um ponto final) e todo `criar` vão para a IA, que devolve
+    `correct`, a resposta da pessoa corrigida com o mínimo de mudanças (`corrected`, nunca a
+    referência no lugar) e a explicação em português. Errada sem explicação não serve (mais uma
+    vez; depois 503). Mesmas chaves e limites da análise, `ai_calls.purpose = 'correcao'`;
+  - a IA devolve cada erro à parte (`mistakes`: `wrong`, `right`, `why`; um `wrong` que não está
+    na resposta sai) e uma dica opcional (`tip`). Na tela as caixas ficam no fundo do papel e só
+    o trecho ganha cor: vermelho pastel (`--mk-erro`, riscado) no que estava errado em "Você
+    escreveu" e verde (`--mk-verde`) no que entrou na "Correção", pelo `utils/answerDiff.ts`
+    (`Intl.Segmenter` no locale do adapter; maiúsculas e ’ não contam). A borda diz se acertou ou
+    errou. Embaixo, a lista dos erros (errado → certo, motivo), a referência e os "Ouvir" numa
+    linha. Nunca use a classe `fixed` num componente: é o `position: fixed` do Tailwind;
+  - a correção só aponta: não grava tentativa, não conta como ajuda e não muda a data. Quem diz
+    se saiu limpo é a pessoa. Sem IA, 429/503 (`TranslationUnavailable`) e a tela só avisa.
 - **Front** (`pages/revisao.vue`): o rótulo do card (`reviewCardLabel`: traduzir, negativa,
   criar…), o enunciado e o campo de resposta; Enter confere, 1/2/3 respondem. A ajuda (tradução,
   IPA ou pinyin) vem pelo reveal no card do sentido, conta lá e manda `helpUsed`. "Ouvir" sai
   pelo `useAudio`; "Ouvir na vida real" abre `adapter.realLifeUrl` (YouGlish);
   `RecordAttempt.vue` grava a tentativa só na aba, sem mandar nada ao servidor.
+  - O pedido do card fica no topo com a palavra-chave no marca-texto (a cor diz o tipo:
+    traduzir azul, mudança lilás, criar verde-água). Nas mudanças, um "?" no fim abre o guia
+    dela: o que é em português, como se faz no idioma e um exemplo
+    (`adapter.changeGuides`, escrito à mão; no inglês, `language/en_change_guides.ts`). Toda
+    mudança de `adapter.sentenceChanges` precisa do guia (teste no shared).
 
 ## Fontes e leitor (etapa 2)
 
