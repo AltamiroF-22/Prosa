@@ -36,6 +36,17 @@ export interface FakeTranslationItem {
   term?: string
 }
 
+/** Um pedido de correção da revisão, como a IA recebe. */
+export interface FakeCorrectionItem {
+  kind: string
+  instruction: string
+  prompt: string
+  reference: string | null
+  term: string
+  sense: string | null
+  answer: string
+}
+
 /** Uma mudança como a IA devolve. */
 export interface FakeChange {
   change: string
@@ -85,6 +96,15 @@ export default class FakeAiProvider implements AiProvider {
   translation: (item: FakeTranslationItem, attempt: number) => unknown = (item) => ({
     translation_pt: item.term ? `pt(${item.term})` : `tradução de: ${item.sentence}`,
   })
+  /** Os pedidos de correção da revisão. */
+  readonly correctionCalls: { item: FakeCorrectionItem; system: string; apiKey: string }[] = []
+  /** A resposta de cada correção (attempt conta os pedidos, a partir de 1). */
+  correction: (item: FakeCorrectionItem, attempt: number) => unknown = (item) => ({
+    correct: false,
+    corrected: `corrigido: ${item.answer}`,
+    mistakes: [{ wrong: '', right: 'corrigido: ', why_pt: 'explicação da correção' }],
+    tip_pt: '',
+  })
   usage: AiUsage = { inputTokens: 1000, outputTokens: 200 }
   fail: AiErrorCode | null | ((apiKey: string) => AiErrorCode | null) = null
   /** Chaves que checkKey recusa. */
@@ -114,10 +134,12 @@ export default class FakeAiProvider implements AiProvider {
       items?: FakeNoteItem[]
       translate?: FakeTranslationItem
       translate_term?: FakeTranslationItem
+      correct_answer?: FakeCorrectionItem
     }
     if (body.items) return this.noteCards(body.items, request.apiKey)
     if (body.translate) return this.translate(body.translate, request)
     if (body.translate_term) return this.translate(body.translate_term, request)
+    if (body.correct_answer) return this.correct(body.correct_answer, request)
     const marks = body.marks ?? []
     this.calls.push({ marks, system: request.system, apiKey: request.apiKey })
     const code = typeof this.fail === 'function' ? this.fail(request.apiKey) : this.fail
@@ -151,6 +173,17 @@ export default class FakeAiProvider implements AiProvider {
     if (code) throw new AiError(code, `falha simulada: ${code}`, this.usage)
     return {
       json: this.translation(item, this.translationCalls.length),
+      usage: this.usage,
+      model: this.model,
+    }
+  }
+
+  private correct(item: FakeCorrectionItem, request: JsonRequest) {
+    this.correctionCalls.push({ item, system: request.system, apiKey: request.apiKey })
+    const code = typeof this.fail === 'function' ? this.fail(request.apiKey) : this.fail
+    if (code) throw new AiError(code, `falha simulada: ${code}`, this.usage)
+    return {
+      json: this.correction(item, this.correctionCalls.length),
       usage: this.usage,
       model: this.model,
     }

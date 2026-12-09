@@ -13,3 +13,8 @@ export const answerValidator = vine.create({
   helpUsed: vine.boolean().optional(),
   elapsedMs: vine.number().withoutDecimals().min(0).max(3_600_000).nullable().optional(),
 })
+
+/** POST /review/cards/:id/correction */
+export const correctionValidator = vine.create({
+  typed: vine.string().trim().minLength(1).maxLength(500),
+})

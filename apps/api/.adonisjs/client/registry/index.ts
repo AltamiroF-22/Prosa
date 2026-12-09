@@ -56,6 +56,12 @@ const routes = {
     tokens: [[0,"review"],[0,"cards"],[1,"id"],[0,"answer"]],
     types: placeholder as Registry['review.answer']['types'],
   },
+  'review.correction': {
+    methods: ["POST"],
+    pattern: '/review/cards/:id/correction',
+    tokens: [[0,"review"],[0,"cards"],[1,"id"],[0,"correction"]],
+    types: placeholder as Registry['review.correction']['types'],
+  },
   'cards.store': {
     methods: ["POST"],
     pattern: '/cards',

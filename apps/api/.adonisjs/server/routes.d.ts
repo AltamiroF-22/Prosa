@@ -12,6 +12,7 @@ export type ScannedRoutes = {
     'auth.logout': { paramsTuple?: []; params?: {} }
     'review.show': { paramsTuple?: []; params?: {} }
     'review.answer': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'review.correction': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'cards.store': { paramsTuple?: []; params?: {} }
     'cards.reveal': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'sources.index': { paramsTuple?: []; params?: {} }
@@ -92,6 +93,7 @@ export type ScannedRoutes = {
     'auth.login': { paramsTuple?: []; params?: {} }
     'auth.logout': { paramsTuple?: []; params?: {} }
     'review.answer': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'review.correction': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'cards.store': { paramsTuple?: []; params?: {} }
     'cards.reveal': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'sources.store': { paramsTuple?: []; params?: {} }

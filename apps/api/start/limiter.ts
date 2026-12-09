@@ -56,9 +56,17 @@ export const throttleAudio = limiter.define('audio', (ctx) => {
 })
 
 /**
- * Exercícios da revisão: 30 pedidos por minuto por usuário (cada um pode
+ * Correção da revisão: 30 pedidos por minuto por usuário (cada um pode
  * chamar a IA). O gasto da chave do app tem limite próprio (config/ai.ts).
  */
+export const throttleCorrections = limiter.define('corrections', (ctx) => {
+  return limiter
+    .allowRequests(30)
+    .every('1 minute')
+    .usingKey(`corrections_${ctx.auth.user?.id ?? ctx.request.ip()}`)
+    .limitExceeded((error) => error.setMessage(TOO_MANY_ATTEMPTS))
+})
+
 /**
  * Traduzir a palavra ou a frase no leitor: 30 pedidos por minuto por usuário (cada um
  * pode chamar a IA). O gasto da chave do app tem limite próprio (config/ai.ts).

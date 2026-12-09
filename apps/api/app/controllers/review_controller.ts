@@ -1,16 +1,29 @@
 import { inject } from '@adonisjs/core'
 import type { HttpContext } from '@adonisjs/core/http'
+import ReviewCorrectionService from '#services/ai/review_correction_service'
 import ReviewCardService from '#services/study/review_card_service'
 import ReviewService from '#services/study/review_service'
 import { AttemptTransformer, ReviewCardTransformer } from '#transformers/card_transformer'
-import { answerValidator, reviewQueueValidator } from '#validators/review'
+import { answerValidator, correctionValidator, reviewQueueValidator } from '#validators/review'
 
 @inject()
 export default class ReviewController {
   constructor(
     private review: ReviewService,
-    private reviewCards: ReviewCardService
+    private reviewCards: ReviewCardService,
+    private corrections: ReviewCorrectionService
   ) {}
+
+  /**
+   * POST /review/cards/:id/correction: corrige o que a pessoa escreveu. Igual
+   * à referência, volta sem IA; o resto vai para a IA. Não grava a resposta.
+   */
+  async correct({ auth, params, request }: HttpContext) {
+    const { typed } = await request.validateUsing(correctionValidator)
+    return {
+      data: await this.corrections.correct(auth.getUserOrFail(), Number(params.id), typed),
+    }
+  }
 
   /** GET /review?language=: a fila do dia, com os cards das frases, pronta para a tela. */
   async show({ auth, request }: HttpContext) {

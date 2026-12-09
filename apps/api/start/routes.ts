@@ -8,7 +8,13 @@
 */
 
 import { middleware } from '#start/kernel'
-import { throttleAudio, throttleLogin, throttleSignup, throttleTranslations } from '#start/limiter'
+import {
+  throttleAudio,
+  throttleCorrections,
+  throttleLogin,
+  throttleSignup,
+  throttleTranslations,
+} from '#start/limiter'
 import router from '@adonisjs/core/services/router'
 import { controllers } from '#generated/controllers'
 
@@ -40,6 +46,12 @@ router
       .post('review/cards/:id/answer', [controllers.Review, 'answer'])
       .where('id', router.matchers.number())
       .as('review.answer')
+    // a correção do que se escreveu (IA, só quando não é igual à referência)
+    router
+      .post('review/cards/:id/correction', [controllers.Review, 'correct'])
+      .where('id', router.matchers.number())
+      .use(throttleCorrections)
+      .as('review.correction')
     router.post('cards', [controllers.Cards, 'store']).as('cards.store')
     router
       .post('cards/:id/reveal', [controllers.Texts, 'reveal'])
