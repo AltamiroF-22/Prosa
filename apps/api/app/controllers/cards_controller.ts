@@ -2,8 +2,8 @@ import { inject } from '@adonisjs/core'
 import type { HttpContext } from '@adonisjs/core/http'
 import CardService from '#services/study/card_service'
 import OccurrenceService from '#services/reading/occurrence_service'
-import CardTransformer, { AttemptTransformer } from '#transformers/card_transformer'
-import { answerValidator, createCardValidator } from '#validators/study'
+import CardTransformer from '#transformers/card_transformer'
+import { createCardValidator } from '#validators/study'
 
 @inject()
 export default class CardsController {
@@ -33,20 +33,5 @@ export default class CardsController {
     const user = auth.getUserOrFail()
     const card = await this.occurrences.forgetCard(user, Number(params.id))
     return serialize(CardTransformer.transform(await this.cards.find(user, card.id)))
-  }
-
-  /** POST /cards/:id/answer: registra a resposta e devolve o card atualizado. */
-  async answer({ auth, params, request, serialize }: HttpContext) {
-    const payload = await request.validateUsing(answerValidator)
-    const { card, attempt } = await this.cards.answer(
-      auth.getUserOrFail(),
-      Number(params.id),
-      payload
-    )
-
-    return serialize({
-      card: CardTransformer.transform(card),
-      attempt: AttemptTransformer.transform(attempt),
-    })
   }
 }

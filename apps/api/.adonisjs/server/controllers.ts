@@ -13,7 +13,6 @@ export const controllers = {
   NewAccount: () => import('#controllers/new_account_controller'),
   Occurrences: () => import('#controllers/occurrences_controller'),
   Profile: () => import('#controllers/profile_controller'),
-  Queue: () => import('#controllers/queue_controller'),
   Review: () => import('#controllers/review_controller'),
   Sources: () => import('#controllers/sources_controller'),
   Texts: () => import('#controllers/texts_controller'),

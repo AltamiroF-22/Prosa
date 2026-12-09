@@ -44,35 +44,23 @@ const routes = {
     tokens: [[0,"auth"],[0,"logout"]],
     types: placeholder as Registry['auth.logout']['types'],
   },
-  'queue': {
-    methods: ["GET","HEAD"],
-    pattern: '/queue',
-    tokens: [[0,"queue"]],
-    types: placeholder as Registry['queue']['types'],
-  },
   'review.show': {
     methods: ["GET","HEAD"],
     pattern: '/review',
     tokens: [[0,"review"]],
     types: placeholder as Registry['review.show']['types'],
   },
-  'review.exercises': {
+  'review.answer': {
     methods: ["POST"],
-    pattern: '/review/exercises',
-    tokens: [[0,"review"],[0,"exercises"]],
-    types: placeholder as Registry['review.exercises']['types'],
+    pattern: '/review/cards/:id/answer',
+    tokens: [[0,"review"],[0,"cards"],[1,"id"],[0,"answer"]],
+    types: placeholder as Registry['review.answer']['types'],
   },
   'cards.store': {
     methods: ["POST"],
     pattern: '/cards',
     tokens: [[0,"cards"]],
     types: placeholder as Registry['cards.store']['types'],
-  },
-  'cards.answer': {
-    methods: ["POST"],
-    pattern: '/cards/:id/answer',
-    tokens: [[0,"cards"],[1,"id"],[0,"answer"]],
-    types: placeholder as Registry['cards.answer']['types'],
   },
   'cards.reveal': {
     methods: ["POST"],

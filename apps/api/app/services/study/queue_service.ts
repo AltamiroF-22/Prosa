@@ -1,7 +1,7 @@
 import { inject } from '@adonisjs/core'
 import { getLanguageAdapter, type LanguageCode } from '@prosa/shared'
-import Card from '#models/card'
-import Attempt from '#models/attempt'
+import Note from '#models/note'
+import ReviewCard from '#models/review_card'
 import UserLanguageSetting from '#models/user_language_setting'
 import type { Owner } from '#models/mixins/owned_by_user'
 import Clock from '#services/clock'
@@ -16,25 +16,31 @@ export type QueueReason = 'due' | 'new' | 'later'
 
 export interface QueueItem {
   reason: QueueReason
-  card: Card
+  card: ReviewCard
 }
 
 export interface DailyQueue {
   language: LanguageCode
+  /** Frases novas por dia. */
   newPerDay: number
-  /** Novas que ainda cabem hoje. */
+  /** Frases novas que ainda cabem hoje. */
   newRemaining: number
   items: QueueItem[]
 }
 
 /**
- * Fila do dia de um usuário em um idioma, nesta ordem:
+ * Fila do dia de um usuário em um idioma, com os cards das frases, nesta
+ * ordem:
  * 1. vencidos, do mais atrasado para o menos;
- * 2. novos, até o limite de novas do dia (menos as já começadas hoje);
+ * 2. novos: os das frases já começadas e os das frases novas que cabem no
+ *    limite do dia. O limite conta FRASES (notas), não cards: uma frase
+ *    começa na primeira resposta a um card dela;
  * 3. cards em aprendizagem que voltam ainda hoje, como o que acabou de
  *    levar "nao_lembrei": é assim que ele reaparece na mesma sessão.
  *
- * A revisão não tem limite. O "hoje" é o dia de estudo do Clock.
+ * Ficam de fora os cards da nota arquivada e os do sentido arquivado ou
+ * sabido ("já sei"). A revisão não tem limite. O "hoje" é o dia de estudo
+ * do Clock.
  */
 @inject()
 export default class QueueService {
@@ -50,48 +56,63 @@ export default class QueueService {
     const day = this.clock.studyDay(now)
 
     const cards = () =>
-      Card.ownedBy(user)
-        .where('cards.language', language)
-        // card arquivado ou sabido ("já sei" no sentido) sai da fila; o histórico fica
+      ReviewCard.ownedBy(user)
+        .where('review_cards.language', language)
+        .join('notes', 'notes.id', 'review_cards.note_id')
+        .join('cards', 'cards.id', 'notes.card_id')
+        // nota arquivada, ou sentido arquivado ou sabido, sai da fila; o histórico fica
+        .whereNull('notes.archived_at')
         .whereNull('cards.archived_at')
         .whereNull('cards.known_at')
-        .preload('lexeme', (lexeme) =>
-          lexeme
-            .preload('readings', (readings) => readings.orderBy('is_primary', 'desc').orderBy('id'))
-            .preload('glosses', (glosses) => glosses.orderBy('id'))
-        )
+        .select('review_cards.*')
 
     const due = await cards()
-      .whereNot('state', FSRS_STATE_NEW)
-      .where('due', '<=', now)
-      .orderBy('due', 'asc')
-      .orderBy('id', 'asc')
+      .whereNot('review_cards.state', FSRS_STATE_NEW)
+      .where('review_cards.due', '<=', now)
+      .orderBy('review_cards.due', 'asc')
+      .orderBy('review_cards.id', 'asc')
 
     const newPerDay = await this.newPerDay(user, language)
-    // Uma tentativa com state_before = novo marca o card que começou naquele dia
-    const [startedToday] = await Attempt.ownedBy(user)
+    const [startedToday] = await Note.ownedBy(user)
       .where('language', language)
-      .where('state_before', FSRS_STATE_NEW)
-      .where('created_at', '>=', day.start)
-      .where('created_at', '<', day.end)
+      .where('started_at', '>=', day.start)
+      .where('started_at', '<', day.end)
       .count('* as total')
     const newRemaining = Math.max(0, newPerDay - Number(startedToday.$extras.total))
 
-    const fresh =
+    // as frases novas que cabem hoje: as mais antigas, que tenham card para estudar
+    const freshNotes =
       newRemaining > 0
-        ? await cards()
-            .where('state', FSRS_STATE_NEW)
-            .orderBy('created_at', 'asc')
-            .orderBy('id', 'asc')
+        ? await Note.ownedBy(user)
+            .where('notes.language', language)
+            .whereNull('notes.started_at')
+            .whereNull('notes.archived_at')
+            .whereHas('card', (card) => card.whereNull('archived_at').whereNull('known_at'))
+            .whereHas('reviewCards', (card) => card.where('state', FSRS_STATE_NEW))
+            .orderBy('notes.created_at', 'asc')
+            .orderBy('notes.id', 'asc')
             .limit(newRemaining)
+            .select('notes.id')
         : []
+    const freshIds = freshNotes.map((note) => note.id)
+
+    const fresh = await cards()
+      .where('review_cards.state', FSRS_STATE_NEW)
+      .where((query) => {
+        query.whereNotNull('notes.started_at')
+        if (freshIds.length > 0) query.orWhereIn('notes.id', freshIds)
+      })
+      .orderByRaw('notes.started_at asc nulls last')
+      .orderBy('notes.created_at', 'asc')
+      .orderBy('notes.id', 'asc')
+      .orderBy('review_cards.position', 'asc')
 
     const later = await cards()
-      .whereIn('state', [FSRS_STATE_LEARNING, FSRS_STATE_RELEARNING])
-      .where('due', '>', now)
-      .where('due', '<', day.end)
-      .orderBy('due', 'asc')
-      .orderBy('id', 'asc')
+      .whereIn('review_cards.state', [FSRS_STATE_LEARNING, FSRS_STATE_RELEARNING])
+      .where('review_cards.due', '>', now)
+      .where('review_cards.due', '<', day.end)
+      .orderBy('review_cards.due', 'asc')
+      .orderBy('review_cards.id', 'asc')
 
     return {
       language,

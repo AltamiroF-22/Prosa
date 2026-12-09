@@ -14,7 +14,8 @@ import Text from '#models/text'
 import Clock, { FixedClock } from '#services/clock'
 import DictionaryImportEn from '../../commands/dictionary_import_en.js'
 import DictionaryImportZh from '../../commands/dictionary_import_zh.js'
-import { createUser } from '#tests/helpers'
+import { addFirmTranslation, createUser } from '#tests/helpers'
+import { queueSenseCardIds } from '#tests/review_helpers'
 
 const NOON = new Date('2026-03-10T15:00:00Z')
 
@@ -164,17 +165,13 @@ test.group('Fontes e leitor', (group) => {
     assert.equal(result.occurrence.start, body.indexOf('Trust'))
     assert.equal(result.occurrence.end, body.indexOf('Trust') + 5)
     assert.equal(result.occurrence.sentence, 'Trust is built slowly.')
-    assert.equal(result.card.step, 1)
     assert.equal(result.card.state, 'user')
 
     const card = await Card.findOrFail(result.card.id)
     assert.equal(card.example, 'Trust is built slowly.')
 
-    const queue = await client.get('/queue').qs({ language: 'en' }).loginAs(ana)
-    assert.deepEqual(
-      data(queue).items.map((item: any) => item.card.id),
-      [card.id]
-    )
+    // sem o sentido, a frase ainda não vira cards de revisão
+    assert.deepEqual(await queueSenseCardIds(client, ana), [])
   })
 
   test('marcar de novo o mesmo lugar não duplica', async ({ client, assert }) => {
@@ -374,14 +371,17 @@ test.group('Fontes e leitor', (group) => {
     assert.equal(text.progress, 55)
   })
 
-  test('a cobertura conta as palavras com card no degrau ≥ 3', async ({ client, assert }) => {
+  test('a cobertura conta as palavras com a tradução de uma frase firme', async ({
+    client,
+    assert,
+  }) => {
     const ana = await createUser('ana@prosa.test')
     const trust = await word('en', 'trust')
     await word('en', 'matters')
     const body = 'Trust matters. Trust wins.'
     const first = await paste(client, ana, 'en', body)
     const marked = data(await mark(client, ana, first.textId, body, 'Trust'))
-    await Card.query().where('id', marked.card.id).update({ step: 3 })
+    await addFirmTranslation(await Card.findOrFail(marked.card.id))
 
     const second = await paste(client, ana, 'en', body, 'De novo')
 
@@ -412,14 +412,14 @@ test.group('Fontes e leitor', (group) => {
       .post(`/cards/${marked.card.id}/reveal`)
       .json({ what: 'reading' })
       .loginAs(bia)
-    const queue = await client.get('/queue').qs({ language: 'en' }).loginAs(bia)
+    const queue = await queueSenseCardIds(client, bia)
 
     assert.lengthOf(data(list), 0)
     view.assertStatus(404)
     markAsBia.assertStatus(404)
     progress.assertStatus(404)
     reveal.assertStatus(404)
-    assert.lengthOf(data(queue).items, 0)
+    assert.lengthOf(queue, 0)
 
     // nada de A mudou nem ganhou dono novo
     assert.lengthOf(await Occurrence.all(), 1)
@@ -451,7 +451,7 @@ test.group('Fontes e leitor: textos reais com o dicionário carregado', (group) 
   })
   group.each.timeout(60_000)
 
-  test('colar um texto em inglês e um em mandarim sai com cards na fila', async ({
+  test('colar um texto em inglês e um em mandarim e marcar cria os cards de cada idioma', async ({
     client,
     assert,
   }) => {
@@ -484,16 +484,12 @@ test.group('Fontes e leitor: textos reais com o dicionário carregado', (group) 
     assert.isTrue(data(zhMarks[0]).lexeme.hasReading)
     assert.equal(data(enMarks[1]).lexeme.kind, 'phrase')
 
-    const enQueue = data(await client.get('/queue').qs({ language: 'en' }).loginAs(ana))
-    const zhQueue = data(await client.get('/queue').qs({ language: 'zh' }).loginAs(ana))
-    assert.sameMembers(
-      enQueue.items.map((item: any) => item.card.lexeme.term),
-      ['trust', 'built slowly']
-    )
-    assert.sameMembers(
-      zhQueue.items.map((item: any) => item.card.lexeme.term),
-      ['问题', '帮助', '饕餮']
-    )
+    const terms = async (language: LanguageCode) => {
+      const cards = await Card.ownedBy(ana).where('language', language).preload('lexeme')
+      return cards.map((card) => card.lexeme.term)
+    }
+    assert.sameMembers(await terms('en'), ['trust', 'built slowly'])
+    assert.sameMembers(await terms('zh'), ['问题', '帮助', '饕餮'])
 
     // a leitura do card vem do dicionário (pinyin do HSK), nunca da segmentação
     const reveal = data(

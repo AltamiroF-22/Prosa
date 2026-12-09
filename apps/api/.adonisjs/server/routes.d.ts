@@ -10,11 +10,9 @@ export type ScannedRoutes = {
     'auth.login': { paramsTuple?: []; params?: {} }
     'auth.me': { paramsTuple?: []; params?: {} }
     'auth.logout': { paramsTuple?: []; params?: {} }
-    'queue': { paramsTuple?: []; params?: {} }
     'review.show': { paramsTuple?: []; params?: {} }
-    'review.exercises': { paramsTuple?: []; params?: {} }
+    'review.answer': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'cards.store': { paramsTuple?: []; params?: {} }
-    'cards.answer': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'cards.reveal': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'sources.index': { paramsTuple?: []; params?: {} }
     'sources.store': { paramsTuple?: []; params?: {} }
@@ -53,7 +51,6 @@ export type ScannedRoutes = {
     'drive.fs.serve': { paramsTuple: [...ParamValue[]]; params: {'*': ParamValue[]} }
     'health': { paramsTuple?: []; params?: {} }
     'auth.me': { paramsTuple?: []; params?: {} }
-    'queue': { paramsTuple?: []; params?: {} }
     'review.show': { paramsTuple?: []; params?: {} }
     'sources.index': { paramsTuple?: []; params?: {} }
     'texts.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -74,7 +71,6 @@ export type ScannedRoutes = {
     'drive.fs.serve': { paramsTuple: [...ParamValue[]]; params: {'*': ParamValue[]} }
     'health': { paramsTuple?: []; params?: {} }
     'auth.me': { paramsTuple?: []; params?: {} }
-    'queue': { paramsTuple?: []; params?: {} }
     'review.show': { paramsTuple?: []; params?: {} }
     'sources.index': { paramsTuple?: []; params?: {} }
     'texts.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -95,9 +91,8 @@ export type ScannedRoutes = {
     'auth.signup': { paramsTuple?: []; params?: {} }
     'auth.login': { paramsTuple?: []; params?: {} }
     'auth.logout': { paramsTuple?: []; params?: {} }
-    'review.exercises': { paramsTuple?: []; params?: {} }
+    'review.answer': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'cards.store': { paramsTuple?: []; params?: {} }
-    'cards.answer': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'cards.reveal': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'sources.store': { paramsTuple?: []; params?: {} }
     'texts.mark': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }

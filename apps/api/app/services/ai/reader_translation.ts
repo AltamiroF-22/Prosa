@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import vine, { errors } from '@vinejs/vine'
 import type { LanguageCode } from '@prosa/shared'
-import { LANGUAGE_NAMES } from '#services/ai/exercise_generation'
+import { LANGUAGE_NAMES } from '#services/ai/card_generation'
 
 /**
  * A parte pura das traduções do menu do leitor: os pedidos, o esquema da

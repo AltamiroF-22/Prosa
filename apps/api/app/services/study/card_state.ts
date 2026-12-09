@@ -1,11 +1,10 @@
 import { DateTime } from 'luxon'
-import type Card from '#models/card'
+import type ReviewCard from '#models/review_card'
 import type { CardState } from '#services/review/review_engine'
 
-/** Lê do model o estado que o motor entende. */
-export function toCardState(card: Card): CardState {
+/** Lê do card da frase o estado que o motor entende. */
+export function toCardState(card: ReviewCard): CardState {
   return {
-    step: card.step,
     due: card.due.toJSDate(),
     stability: card.stability,
     stabilityFast: card.stabilityFast,
@@ -21,8 +20,7 @@ export function toCardState(card: Card): CardState {
 }
 
 /** Grava no model o estado que o motor devolveu. */
-export function applyCardState(card: Card, state: CardState) {
-  card.step = state.step
+export function applyCardState(card: ReviewCard, state: CardState) {
   card.due = DateTime.fromJSDate(state.due)
   card.stability = state.stability
   card.stabilityFast = state.stabilityFast

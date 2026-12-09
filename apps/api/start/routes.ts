@@ -8,13 +8,7 @@
 */
 
 import { middleware } from '#start/kernel'
-import {
-  throttleAudio,
-  throttleExercises,
-  throttleLogin,
-  throttleSignup,
-  throttleTranslations,
-} from '#start/limiter'
+import { throttleAudio, throttleLogin, throttleSignup, throttleTranslations } from '#start/limiter'
 import router from '@adonisjs/core/services/router'
 import { controllers } from '#generated/controllers'
 
@@ -40,18 +34,13 @@ router
  */
 router
   .group(() => {
-    router.get('queue', [controllers.Queue, 'show']).as('queue')
-    // Revisão: a fila pronta para a tela e o exercício de cada card
+    // Revisão: a fila do dia, com os cards das frases, e a resposta a cada um
     router.get('review', [controllers.Review, 'show']).as('review.show')
     router
-      .post('review/exercises', [controllers.Review, 'exercises'])
-      .use(throttleExercises)
-      .as('review.exercises')
-    router.post('cards', [controllers.Cards, 'store']).as('cards.store')
-    router
-      .post('cards/:id/answer', [controllers.Cards, 'answer'])
+      .post('review/cards/:id/answer', [controllers.Review, 'answer'])
       .where('id', router.matchers.number())
-      .as('cards.answer')
+      .as('review.answer')
+    router.post('cards', [controllers.Cards, 'store']).as('cards.store')
     router
       .post('cards/:id/reveal', [controllers.Texts, 'reveal'])
       .where('id', router.matchers.number())

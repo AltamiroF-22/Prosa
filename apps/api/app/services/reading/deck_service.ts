@@ -2,7 +2,8 @@ import type { DeckCardView, DeckView, LanguageCode } from '@prosa/shared'
 import Deck from '#models/deck'
 import Occurrence from '#models/occurrence'
 import type { Owner } from '#models/mixins/owned_by_user'
-import { wordState } from '#services/reading/text_analyzer'
+import ReviewCard from '#models/review_card'
+import { progressOf, wordState } from '#services/study/card_progress'
 import { notInLanguage, senseTexts, senseView } from '#services/reading/sense_view'
 
 /**
@@ -37,6 +38,10 @@ export default class DeckService {
       .orderBy('created_at')
       .orderBy('id')
 
+    // como vão as frases de cada card: a cor e quantos cards estão na revisão
+    const progress = await progressOf(user, cardIds)
+    const counts = await this.reviewCards(user, cardIds)
+
     const cards = new Map<number, DeckCardView>()
     for (const occurrence of occurrences) {
       const card = occurrence.card
@@ -45,11 +50,10 @@ export default class DeckService {
         view = {
           card: {
             id: card.id,
-            step: card.step,
-            state: wordState(card),
+            state: wordState(card, progress.get(card.id)),
             archived: card.archived,
             known: card.known,
-            reps: card.reps,
+            reviewCards: counts.get(card.id) ?? 0,
           },
           lexeme: { id: card.lexeme.id, term: card.lexeme.term, kind: card.lexeme.kind },
           sense: card.sense ? senseView(card.sense, card.language) : null,
@@ -82,5 +86,21 @@ export default class DeckService {
         cards: [...ids].map((id) => cards.get(id)!).filter(Boolean),
       }
     })
+  }
+
+  /** Quantos cards das frases (das notas não arquivadas) cada card do sentido tem. */
+  private async reviewCards(user: Owner, cardIds: number[]) {
+    const counts = new Map<number, number>()
+    if (cardIds.length === 0) return counts
+    const rows = await ReviewCard.ownedBy(user)
+      .join('notes', 'notes.id', 'review_cards.note_id')
+      .whereIn('notes.card_id', cardIds)
+      .whereNull('notes.archived_at')
+      .groupBy('notes.card_id')
+      .select('notes.card_id')
+      .count('* as total')
+      .pojo<{ card_id: number; total: string | number }>()
+    for (const row of rows) counts.set(row.card_id, Number(row.total))
+    return counts
   }
 }

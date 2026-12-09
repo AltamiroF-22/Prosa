@@ -27,7 +27,8 @@ import {
   senseTexts,
   senseView,
 } from '#services/reading/sense_view'
-import TextAnalyzer, { wordState } from '#services/reading/text_analyzer'
+import TextAnalyzer from '#services/reading/text_analyzer'
+import { progressOf, wordState } from '#services/study/card_progress'
 
 /** Trecho mais longo que dá para marcar de uma vez, em caracteres. */
 const MAX_MARK_CHARS = 300
@@ -76,7 +77,11 @@ export default class ReadingService {
       await text.save()
     }
 
-    // A cor de uma palavra marcada vem do card do sentido marcado AQUI
+    // A cor de uma palavra marcada vem do card do sentido marcado AQUI (e das frases dele)
+    const progress = await progressOf(
+      user,
+      occurrences.map((occurrence) => occurrence.cardId)
+    )
     const wordMarks = new Map(
       occurrences
         .filter((occurrence) => occurrence.card.lexeme.kind !== 'phrase')
@@ -84,7 +89,9 @@ export default class ReadingService {
     )
     const tokens = analysis.tokens.map((token) => {
       const mark = wordMarks.get(`${token.start}:${token.end}`)
-      return mark ? { ...token, markId: mark.id, state: wordState(mark.card) } : token
+      return mark
+        ? { ...token, markId: mark.id, state: wordState(mark.card, progress.get(mark.cardId)) }
+        : token
     })
 
     return {
@@ -108,7 +115,7 @@ export default class ReadingService {
         start: occurrence.charStart,
         end: occurrence.charEnd,
         kind: occurrence.card.lexeme.kind,
-        state: wordState(occurrence.card),
+        state: wordState(occurrence.card, progress.get(occurrence.cardId)),
         status: occurrence.status,
       })),
     }
@@ -247,6 +254,7 @@ export default class ReadingService {
       : null
 
     const explanations = explanationTexts(occurrence)
+    const progress = await progressOf(user, [card.id])
     const analyzed = occurrence.status === 'resolvida' && occurrence.senseChosenBy !== null
     const suggestion =
       occurrence.suggestedStart !== null && occurrence.suggestedEnd !== null
@@ -279,8 +287,7 @@ export default class ReadingService {
           : null,
       card: {
         id: card.id,
-        step: card.step,
-        state: wordState(card),
+        state: wordState(card, progress.get(card.id)),
         helpReveals: card.helpReveals,
         archived: card.archived,
         known: card.known,

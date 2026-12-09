@@ -15,14 +15,14 @@ export interface FakeMark {
   dictionary_readings: string[]
 }
 
-/** Um card como a IA recebe no pedido de exercícios. */
-export interface FakeExerciseItem {
+/** Uma nota (frase) como a IA recebe no pedido dos cards da frase. */
+export interface FakeNoteItem {
   item_id: string
-  kind: 'traducao_origem' | 'traducao' | 'transformacao' | 'reescrita'
   term: string
   sense_en: string | null
   sense_pt: string | null
-  source_sentence: string | null
+  sentence: string
+  changes: string[]
 }
 
 /**
@@ -36,13 +36,16 @@ export interface FakeTranslationItem {
   term?: string
 }
 
-/** O que o teste quer responder para um exercício. */
-export type FakeExerciseAnswer = Partial<{
-  sentence: string
-  translation_pt: string
-  transformations: string[]
-  transformed: string | null
-}>
+/** Uma mudança como a IA devolve. */
+export interface FakeChange {
+  change: string
+  reference: string
+  term_in_reference: string
+  detail: string | null
+}
+
+/** O que o teste quer responder para uma nota. */
+export type FakeNoteAnswer = Partial<{ translation_pt: string; changes: FakeChange[] }>
 
 /** O que o teste quer responder para uma marca (o resto é preenchido). */
 export type FakeAnswer = Partial<{
@@ -72,10 +75,10 @@ export default class FakeAiProvider implements AiProvider {
   readonly model = 'modelo-falso'
   appKey: string | null = 'chave-do-app'
   readonly calls: { marks: FakeMark[]; system: string; apiKey: string }[] = []
-  /** Os pedidos de exercícios da revisão. */
-  readonly exerciseCalls: { items: FakeExerciseItem[]; apiKey: string }[] = []
-  /** A resposta de cada exercício (attempt conta os pedidos de exercícios, a partir de 1). */
-  exercise: (item: FakeExerciseItem, attempt: number) => FakeExerciseAnswer = simpleExercise
+  /** Os pedidos dos cards da frase. */
+  readonly cardCalls: { items: FakeNoteItem[]; apiKey: string }[] = []
+  /** A resposta de cada nota (attempt conta os pedidos dos cards, a partir de 1). */
+  cards: (item: FakeNoteItem, attempt: number) => FakeNoteAnswer = simpleCards
   /** Os pedidos de tradução do leitor (palavra e frase). */
   readonly translationCalls: { item: FakeTranslationItem; system: string; apiKey: string }[] = []
   /** A resposta de cada tradução (attempt conta os pedidos de tradução, a partir de 1). */
@@ -108,11 +111,11 @@ export default class FakeAiProvider implements AiProvider {
   async json(request: JsonRequest) {
     const body = JSON.parse(request.prompt) as {
       marks?: FakeMark[]
-      items?: FakeExerciseItem[]
+      items?: FakeNoteItem[]
       translate?: FakeTranslationItem
       translate_term?: FakeTranslationItem
     }
-    if (body.items) return this.exercises(body.items, request.apiKey)
+    if (body.items) return this.noteCards(body.items, request.apiKey)
     if (body.translate) return this.translate(body.translate, request)
     if (body.translate_term) return this.translate(body.translate_term, request)
     const marks = body.marks ?? []
@@ -153,21 +156,19 @@ export default class FakeAiProvider implements AiProvider {
     }
   }
 
-  private exercises(items: FakeExerciseItem[], apiKey: string) {
-    this.exerciseCalls.push({ items, apiKey })
+  private noteCards(items: FakeNoteItem[], apiKey: string) {
+    this.cardCalls.push({ items, apiKey })
     const code = typeof this.fail === 'function' ? this.fail(apiKey) : this.fail
     if (code) throw new AiError(code, `falha simulada: ${code}`, this.usage)
 
-    const attempt = this.exerciseCalls.length
+    const attempt = this.cardCalls.length
     return {
       json: {
         items: items.map((item) => ({
           item_id: item.item_id,
-          sentence: '',
           translation_pt: '',
-          transformations: [],
-          transformed: null,
-          ...this.exercise(item, attempt),
+          changes: [],
+          ...this.cards(item, attempt),
         })),
       },
       usage: this.usage,
@@ -177,31 +178,29 @@ export default class FakeAiProvider implements AiProvider {
 }
 
 /**
- * Uma frase nova com o termo e a tradução. Na tradução da origem, a frase de
- * origem; na transformação, o negativo; na reescrita, negativo e passado.
+ * A tradução da frase e, das mudanças pedidas, a negativa e a pergunta
+ * (com a palavra como veio).
  */
-export function simpleExercise(item: FakeExerciseItem): FakeExerciseAnswer {
-  if (item.kind === 'traducao_origem') {
-    return {
-      sentence: item.source_sentence ?? '',
-      translation_pt: `tradução de: ${item.source_sentence}`,
-    }
+export function simpleCards(item: FakeNoteItem): FakeNoteAnswer {
+  const plain = item.sentence.replace(/[.!?]+$/, '')
+  const changes: FakeChange[] = []
+  if (item.changes.includes('negativa')) {
+    changes.push({
+      change: 'negativa',
+      reference: `It is not true that ${plain}.`,
+      term_in_reference: item.term,
+      detail: null,
+    })
   }
-  const base = {
-    sentence: `We are ${item.term} today.`,
-    translation_pt: `Nós estamos ${item.term} hoje.`,
+  if (item.changes.includes('pergunta')) {
+    changes.push({
+      change: 'pergunta',
+      reference: `Is it true that ${plain}?`,
+      term_in_reference: item.term,
+      detail: null,
+    })
   }
-  if (item.kind === 'transformacao') {
-    return { ...base, transformations: ['negativo'], transformed: `We are not ${item.term} today.` }
-  }
-  if (item.kind === 'reescrita') {
-    return {
-      ...base,
-      transformations: ['negativo', 'passado'],
-      transformed: `We were not ${item.term} yesterday.`,
-    }
-  }
-  return base
+  return { translation_pt: `tradução de: ${item.sentence}`, changes }
 }
 
 /** Escolhe o primeiro sentido candidato (ou cria um, se não há). */

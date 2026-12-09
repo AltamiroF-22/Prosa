@@ -2,9 +2,10 @@ import env from '#start/env'
 import app from '@adonisjs/core/services/app'
 
 /**
- * IA fora do core: hoje, só a análise do sentido das marcas do leitor.
+ * IA fora do core: a análise do sentido das marcas do leitor, a criação dos
+ * cards da frase e as traduções do leitor.
  * O motor de revisão não sabe que ela existe, e ela nunca decide data nem
- * degrau.
+ * qual card a pessoa estuda.
  */
 const aiConfig = {
   /**
@@ -44,6 +45,15 @@ const aiConfig = {
     /** Sentidos candidatos por marca enviados à IA (os mais comuns primeiro). */
     maxCandidates: 40,
     /** Espera para juntar as marcas de um texto num lote só. */
+    batchDelayMs: 1500,
+    /** A fila roda dentro do processo da API; nos testes fica desligada. */
+    queueEnabled: !app.inTest,
+  },
+
+  cards: {
+    /** Notas (frases) por chamada na criação dos cards da frase. */
+    maxNotesPerCall: 5,
+    /** Espera para juntar as notas novas do usuário num lote só. */
     batchDelayMs: 1500,
     /** A fila roda dentro do processo da API; nos testes fica desligada. */
     queueEnabled: !app.inTest,

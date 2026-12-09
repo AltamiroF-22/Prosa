@@ -4,11 +4,11 @@ import {
   type LanguageCode,
   type AnalyzedToken,
   type Token,
-  type WordState,
 } from '@prosa/shared'
 import Card from '#models/card'
 import Lexeme from '#models/lexeme'
 import type { Owner } from '#models/mixins/owned_by_user'
+import { progressOf } from '#services/study/card_progress'
 
 /** Até quantos tokens vizinhos e quantos caracteres uma junção pode ter. */
 const MERGE_MAX_TOKENS = 4
@@ -25,22 +25,12 @@ export interface Analysis {
   /**
    * Cobertura aproximada: % das palavras do texto (contando repetições)
    * marcadas aqui com o sentido sabido ("já sei") ou cuja palavra tem algum
-   * card em estudo no degrau ≥ 3. É aproximada porque o domínio é do
-   * sentido, e uma palavra sem marca não diz em que sentido foi usada: por
-   * isso o "já sei" só conta onde a palavra está marcada (o sentido certo).
+   * card em estudo com a tradução de uma frase firme. É aproximada porque o
+   * domínio é do sentido, e uma palavra sem marca não diz em que sentido foi
+   * usada: por isso o "já sei" só conta onde a palavra está marcada (o
+   * sentido certo).
    */
   coverage: number
-}
-
-/**
- * Como uma marca aparece no leitor, pelo card do sentido. Não há
- * "dominada" por palavra: o domínio é do sentido, no histórico do card.
- */
-export function wordState(card: { step: number; lapses: number; knownAt: unknown }): WordState {
-  if (card.knownAt) return 'sabida'
-  if (card.lapses >= 2) return 'trava'
-  if (card.step >= 3) return 'alvo'
-  return 'user'
 }
 
 function chunks<T>(items: T[]): T[][] {
@@ -76,19 +66,21 @@ export default class TextAnalyzer {
     const keys = [...new Set(words.map((token) => this.key(adapter, token.text)))]
     const lexemesByKey = await this.lexemesByKey(user, language, keys)
 
-    // O melhor degrau entre os cards ativos de cada palavra (um por sentido).
-    // Um sentido sabido deixa a palavra "estudada", mas fora de uma marca não
-    // conta como domínio: em outro sentido ela não é sabida.
+    // Para cada palavra com card ativo (um por sentido): se algum sentido em
+    // estudo tem a tradução de uma frase firme. Um sentido sabido deixa a
+    // palavra "estudada", mas fora de uma marca não conta como domínio: em
+    // outro sentido ela não é sabida.
     const lexemeIds = [...lexemesByKey.values()].flat().map((lexeme) => lexeme.id)
-    const bestStepByLexeme = new Map<number, number>()
+    const firmByLexeme = new Map<number, boolean>()
     for (const ids of chunks(lexemeIds)) {
       const cards = await Card.ownedBy(user).whereIn('lexeme_id', ids).whereNull('archived_at')
+      const progress = await progressOf(
+        user,
+        cards.filter((card) => !card.known).map((card) => card.id)
+      )
       for (const card of cards) {
-        const step = card.known ? 0 : card.step
-        bestStepByLexeme.set(
-          card.lexemeId,
-          Math.max(step, bestStepByLexeme.get(card.lexemeId) ?? 0)
-        )
+        const firm = !card.known && Boolean(progress.get(card.id)?.firm)
+        firmByLexeme.set(card.lexemeId, firm || (firmByLexeme.get(card.lexemeId) ?? false))
       }
     }
     const inKnownSpan = (token: Token) =>
@@ -101,18 +93,18 @@ export default class TextAnalyzer {
       const candidates = lexemesByKey.get(this.key(adapter, token.text)) ?? []
       // o lexema que já tem card ganha; depois o compartilhado; depois o do usuário
       const lexeme =
-        candidates.find((candidate) => bestStepByLexeme.has(candidate.id)) ??
+        candidates.find((candidate) => firmByLexeme.has(candidate.id)) ??
         candidates.find((candidate) => candidate.ownerUserId === null) ??
         candidates[0]
-      const bestStep = lexeme ? bestStepByLexeme.get(lexeme.id) : undefined
-      if (inKnownSpan(token) || (bestStep !== undefined && bestStep >= 3)) known++
+      const firm = lexeme ? firmByLexeme.get(lexeme.id) : undefined
+      if (inKnownSpan(token) || firm) known++
 
       // a marca deste texto (com a cor do card do sentido) entra no ReadingService
       return {
         ...token,
         lexemeId: lexeme?.id ?? null,
         markId: null,
-        state: bestStep === undefined ? null : 'estudada',
+        state: firm === undefined ? null : 'estudada',
       }
     })
 

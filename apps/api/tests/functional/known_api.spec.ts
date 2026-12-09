@@ -11,6 +11,7 @@ import SenseAnalysisService from '#services/ai/sense_analysis_service'
 import Clock, { FixedClock } from '#services/clock'
 import FakeAiProvider, { type FakeMark } from '#tests/fakes/fake_ai_provider'
 import { createUser } from '#tests/helpers'
+import { answerSenseCard, queueSenseCardIds } from '#tests/review_helpers'
 
 /**
  * "Já sei (neste sentido)" (VUL-14): o saber é do sentido, nunca da
@@ -95,8 +96,7 @@ function contextAi(enjoy: Sense, similar: Sense) {
 }
 
 async function queueIds(client: ApiClient, user: User) {
-  const queue = data(await client.get('/queue').qs({ language: 'en' }).loginAs(user))
-  return queue.items.map((item: any) => item.card.id) as number[]
+  return queueSenseCardIds(client, user)
 }
 
 /** O token de `term` (n-ésimo) no texto aberto no leitor. */
@@ -212,7 +212,7 @@ test.group('Já sei (neste sentido)', (group) => {
     )
   })
 
-  test('marcar para estudar a mesma palavra devolve o card "a definir" à fila', async ({
+  test('marcar para estudar a mesma palavra tira o "a definir" do "já sei"; só o sentido estudado vai à fila', async ({
     client,
     assert,
   }) => {
@@ -226,7 +226,8 @@ test.group('Já sei (neste sentido)', (group) => {
     const study = await mark(client, ana, textId, body, 'like', { nth: 1 })
     assert.equal(study.card.id, known.card.id)
     assert.isFalse(study.card.known)
-    assert.include(await queueIds(client, ana), known.card.id)
+    // sem sentido ainda não há frase para revisar
+    assert.notInclude(await queueIds(client, ana), known.card.id)
 
     // cada uma no seu sentido: gostar sabido, parecido em estudo
     await client
@@ -245,6 +246,9 @@ test.group('Já sei (neste sentido)', (group) => {
         [similar.id, false],
       ]
     )
+    const queued = await queueIds(client, ana)
+    assert.include(queued, cards.find((card) => card.senseId === similar.id)!.id)
+    assert.notInclude(queued, cards.find((card) => card.senseId === enjoy.id)!.id)
   })
 
   test('card em estudo do mesmo sentido: "já sei" o tira da fila com o histórico; "voltar a estudar" devolve', async ({
@@ -261,7 +265,7 @@ test.group('Já sei (neste sentido)', (group) => {
     await analyze(ana, textId)
     const enjoyCard = await Card.ownedBy(ana).where('sense_id', enjoy.id).firstOrFail()
     const cardId = enjoyCard.id
-    await client.post(`/cards/${cardId}/answer`).json({ answer: 'limpo' }).loginAs(ana)
+    const reviewed = await answerSenseCard(client, ana, cardId)
 
     // pelo menu (mesmo lugar) ou pelo painel: a marca passa a dizer "já sei"
     const again = await client
@@ -273,7 +277,9 @@ test.group('Já sei (neste sentido)', (group) => {
     assert.isTrue(data(again).card.known)
     let card = await Card.findOrFail(cardId)
     assert.isNotNull(card.knownAt)
-    assert.equal(card.reps, 1)
+    // o histórico fica nos cards da frase
+    await reviewed.refresh()
+    assert.equal(reviewed.reps, 1)
     assert.isNull(card.archivedAt)
 
     // a fila não traz o card sabido, nem quando ele vence
@@ -303,7 +309,9 @@ test.group('Já sei (neste sentido)', (group) => {
     forgotten.assertStatus(200)
     card = await Card.findOrFail(cardId)
     assert.isNull(card.knownAt)
-    assert.equal(card.reps, 1)
+    // o histórico fica nos cards da frase
+    await reviewed.refresh()
+    assert.equal(reviewed.reps, 1)
     decks = data(await client.get('/decks').qs({ language: 'en' }).loginAs(ana))
     assert.isFalse(decks[0].cards[0].card.known)
     const panel = data(await client.get(`/occurrences/${marked.occurrence.id}`).loginAs(ana))

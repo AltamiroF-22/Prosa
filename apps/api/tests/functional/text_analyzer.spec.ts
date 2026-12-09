@@ -3,8 +3,9 @@ import testUtils from '@adonisjs/core/services/test_utils'
 import { getLanguageAdapter, type LanguageCode } from '@prosa/shared'
 import Lexeme from '#models/lexeme'
 import Card from '#models/card'
-import TextAnalyzer, { wordState } from '#services/reading/text_analyzer'
-import { createUser } from '#tests/helpers'
+import TextAnalyzer from '#services/reading/text_analyzer'
+import { wordState } from '#services/study/card_progress'
+import { addFirmTranslation, createNotesFor, createUser } from '#tests/helpers'
 
 async function addWords(
   language: LanguageCode,
@@ -116,22 +117,23 @@ test.group('Leitura: separação com o dicionário', (group) => {
   }) => {
     const ana = await createUser('ana@prosa.test')
     const lexemes = await addWords('en', ['one', 'two', 'three', 'four', 'five'])
-    const card = (term: string, step: number, lapses = 0) =>
+    const card = (term: string) =>
       Card.create({
         userId: ana.id,
         lexemeId: lexemes[term].id,
         language: 'en',
-        step: step as 1,
-        due: lexemes[term].createdAt,
-        state: 2,
-        lapses,
+        helpReveals: 0,
       })
-    await card('one', 1)
-    await card('two', 3)
-    await card('three', 2, 2)
-    await card('four', 5, 3)
+    await card('one')
+    await addFirmTranslation(await card('two'))
+    const three = await card('three')
+    const [{ reviewCards }] = await createNotesFor(three, ['Three is here.'])
+    reviewCards[0].lapses = 2
+    await reviewCards[0].save()
+    await addFirmTranslation(await card('four'))
     // card arquivado não conta: five fica sem nada
-    const archived = await card('five', 4)
+    const archived = await card('five')
+    await addFirmTranslation(archived)
     archived.archivedAt = archived.createdAt
     await archived.save()
 
@@ -141,11 +143,15 @@ test.group('Leitura: separação com o dicionário', (group) => {
     // a cor de verdade (marcada, alvo, travou) vem da marca do texto, no
     // ReadingService; aqui a palavra só diz que algum sentido tem card
     assert.deepEqual(states, ['estudada', 'estudada', 'estudada', 'estudada', null])
-    // cobertura aproximada: degrau ≥ 3 em two e four, 2 de 5 palavras
+    // cobertura aproximada: tradução firme em two e four, 2 de 5 palavras
     assert.equal(analysis.coverage, 40)
-    assert.equal(wordState({ step: 5, lapses: 0, knownAt: null }), 'alvo')
-    assert.equal(wordState({ step: 5, lapses: 3, knownAt: null }), 'trava')
-    assert.equal(wordState({ step: 5, lapses: 3, knownAt: new Date() }), 'sabida')
+  })
+
+  test('a cor da marca vem das frases do sentido: firme é alvo, 2 lapses é trava', ({ assert }) => {
+    assert.equal(wordState({ knownAt: null }), 'user')
+    assert.equal(wordState({ knownAt: null }, { lapses: 0, firm: true }), 'alvo')
+    assert.equal(wordState({ knownAt: null }, { lapses: 2, firm: true }), 'trava')
+    assert.equal(wordState({ knownAt: new Date() }, { lapses: 3, firm: true }), 'sabida')
   })
 
   test('isolamento: o lexema de A não junta tokens nem colore o texto de B', async ({ assert }) => {

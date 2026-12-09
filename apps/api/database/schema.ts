@@ -8,7 +8,22 @@ import { BaseModel, column } from '@adonisjs/lucid/orm'
 import { DateTime } from 'luxon'
 
 export class AiCallSchema extends BaseModel {
-  static $columns = ['costUsd', 'createdAt', 'id', 'inputTokens', 'items', 'keyOwner', 'language', 'model', 'outputTokens', 'provider', 'purpose', 'status', 'textId', 'userId'] as const
+  static $columns = [
+    'costUsd',
+    'createdAt',
+    'id',
+    'inputTokens',
+    'items',
+    'keyOwner',
+    'language',
+    'model',
+    'outputTokens',
+    'provider',
+    'purpose',
+    'status',
+    'textId',
+    'userId',
+  ] as const
   $columns = AiCallSchema.$columns
   @column()
   declare costUsd: string
@@ -41,12 +56,23 @@ export class AiCallSchema extends BaseModel {
 }
 
 export class AttemptSchema extends BaseModel {
-  static $columns = ['answer', 'cardId', 'createdAt', 'dueAfter', 'dueBefore', 'elapsedMs', 'helpUsed', 'id', 'language', 'stateBefore', 'stepAfter', 'stepBefore', 'typed', 'userId'] as const
+  static $columns = [
+    'answer',
+    'createdAt',
+    'dueAfter',
+    'dueBefore',
+    'elapsedMs',
+    'helpUsed',
+    'id',
+    'language',
+    'reviewCardId',
+    'stateBefore',
+    'typed',
+    'userId',
+  ] as const
   $columns = AttemptSchema.$columns
   @column()
   declare answer: string
-  @column()
-  declare cardId: number
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
   @column.dateTime()
@@ -62,11 +88,9 @@ export class AttemptSchema extends BaseModel {
   @column()
   declare language: string
   @column()
+  declare reviewCardId: number
+  @column()
   declare stateBefore: number
-  @column()
-  declare stepAfter: number
-  @column()
-  declare stepBefore: number
   @column()
   declare typed: string | null
   @column()
@@ -74,7 +98,20 @@ export class AttemptSchema extends BaseModel {
 }
 
 export class AudioClipSchema extends BaseModel {
-  static $columns = ['alignment', 'cacheKey', 'chars', 'createdAt', 'id', 'language', 'model', 'path', 'provider', 'text', 'userId', 'voiceId'] as const
+  static $columns = [
+    'alignment',
+    'cacheKey',
+    'chars',
+    'createdAt',
+    'id',
+    'language',
+    'model',
+    'path',
+    'provider',
+    'text',
+    'userId',
+    'voiceId',
+  ] as const
   $columns = AudioClipSchema.$columns
   @column()
   declare alignment: any | null
@@ -103,7 +140,19 @@ export class AudioClipSchema extends BaseModel {
 }
 
 export class AudioGenerationSchema extends BaseModel {
-  static $columns = ['audioClipId', 'chars', 'costUsd', 'createdAt', 'id', 'keyOwner', 'language', 'model', 'provider', 'userId', 'voiceId'] as const
+  static $columns = [
+    'audioClipId',
+    'chars',
+    'costUsd',
+    'createdAt',
+    'id',
+    'keyOwner',
+    'language',
+    'model',
+    'provider',
+    'userId',
+    'voiceId',
+  ] as const
   $columns = AudioGenerationSchema.$columns
   @column()
   declare audioClipId: number | null
@@ -130,7 +179,18 @@ export class AudioGenerationSchema extends BaseModel {
 }
 
 export class AuthAccessTokenSchema extends BaseModel {
-  static $columns = ['abilities', 'createdAt', 'expiresAt', 'hash', 'id', 'lastUsedAt', 'name', 'tokenableId', 'type', 'updatedAt'] as const
+  static $columns = [
+    'abilities',
+    'createdAt',
+    'expiresAt',
+    'hash',
+    'id',
+    'lastUsedAt',
+    'name',
+    'tokenableId',
+    'type',
+    'updatedAt',
+  ] as const
   $columns = AuthAccessTokenSchema.$columns
   @column()
   declare abilities: string
@@ -155,16 +215,24 @@ export class AuthAccessTokenSchema extends BaseModel {
 }
 
 export class CardSchema extends BaseModel {
-  static $columns = ['archivedAt', 'createdAt', 'difficulty', 'due', 'example', 'helpReveals', 'id', 'knownAt', 'language', 'lapses', 'lastReview', 'learningStep', 'lexemeId', 'reps', 'scheduleStatus', 'scheduledDays', 'senseId', 'stability', 'stabilityFast', 'state', 'step', 'updatedAt', 'userId'] as const
+  static $columns = [
+    'archivedAt',
+    'createdAt',
+    'example',
+    'helpReveals',
+    'id',
+    'knownAt',
+    'language',
+    'lexemeId',
+    'senseId',
+    'updatedAt',
+    'userId',
+  ] as const
   $columns = CardSchema.$columns
   @column.dateTime()
   declare archivedAt: DateTime | null
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
-  @column()
-  declare difficulty: number
-  @column.dateTime()
-  declare due: DateTime
   @column()
   declare example: string | null
   @column()
@@ -176,29 +244,9 @@ export class CardSchema extends BaseModel {
   @column()
   declare language: string
   @column()
-  declare lapses: number
-  @column.dateTime()
-  declare lastReview: DateTime | null
-  @column()
-  declare learningStep: number
-  @column()
   declare lexemeId: number
   @column()
-  declare reps: number
-  @column()
-  declare scheduleStatus: string
-  @column()
-  declare scheduledDays: number
-  @column()
   declare senseId: number | null
-  @column()
-  declare stability: number
-  @column()
-  declare stabilityFast: number
-  @column()
-  declare state: number
-  @column()
-  declare step: number
   @column.dateTime({ autoCreate: true, autoUpdate: true })
   declare updatedAt: DateTime | null
   @column()
@@ -206,7 +254,16 @@ export class CardSchema extends BaseModel {
 }
 
 export class DeckSchema extends BaseModel {
-  static $columns = ['archivedAt', 'createdAt', 'id', 'language', 'name', 'textId', 'updatedAt', 'userId'] as const
+  static $columns = [
+    'archivedAt',
+    'createdAt',
+    'id',
+    'language',
+    'name',
+    'textId',
+    'updatedAt',
+    'userId',
+  ] as const
   $columns = DeckSchema.$columns
   @column.dateTime()
   declare archivedAt: DateTime | null
@@ -226,35 +283,17 @@ export class DeckSchema extends BaseModel {
   declare userId: number
 }
 
-export class ExerciseSchema extends BaseModel {
-  static $columns = ['cardId', 'createdAt', 'id', 'instruction', 'kind', 'language', 'prompt', 'reference', 'step', 'usedAt', 'userId'] as const
-  $columns = ExerciseSchema.$columns
-  @column()
-  declare cardId: number
-  @column.dateTime({ autoCreate: true })
-  declare createdAt: DateTime
-  @column({ isPrimary: true })
-  declare id: number
-  @column()
-  declare instruction: string
-  @column()
-  declare kind: string
-  @column()
-  declare language: string
-  @column()
-  declare prompt: string
-  @column()
-  declare reference: string | null
-  @column()
-  declare step: number
-  @column.dateTime()
-  declare usedAt: DateTime | null
-  @column()
-  declare userId: number
-}
-
 export class GlossSchema extends BaseModel {
-  static $columns = ['createdAt', 'definition', 'id', 'lang', 'language', 'lexemeId', 'source', 'updatedAt'] as const
+  static $columns = [
+    'createdAt',
+    'definition',
+    'id',
+    'lang',
+    'language',
+    'lexemeId',
+    'source',
+    'updatedAt',
+  ] as const
   $columns = GlossSchema.$columns
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
@@ -292,7 +331,15 @@ export class InviteSchema extends BaseModel {
 }
 
 export class LexemeReadingSchema extends BaseModel {
-  static $columns = ['createdAt', 'id', 'isPrimary', 'language', 'lexemeId', 'reading', 'updatedAt'] as const
+  static $columns = [
+    'createdAt',
+    'id',
+    'isPrimary',
+    'language',
+    'lexemeId',
+    'reading',
+    'updatedAt',
+  ] as const
   $columns = LexemeReadingSchema.$columns
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
@@ -311,7 +358,18 @@ export class LexemeReadingSchema extends BaseModel {
 }
 
 export class LexemeSchema extends BaseModel {
-  static $columns = ['createdAt', 'frequencyRank', 'id', 'kind', 'language', 'level', 'ownerUserId', 'sense', 'term', 'updatedAt'] as const
+  static $columns = [
+    'createdAt',
+    'frequencyRank',
+    'id',
+    'kind',
+    'language',
+    'level',
+    'ownerUserId',
+    'sense',
+    'term',
+    'updatedAt',
+  ] as const
   $columns = LexemeSchema.$columns
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
@@ -335,8 +393,78 @@ export class LexemeSchema extends BaseModel {
   declare updatedAt: DateTime | null
 }
 
+export class NoteSchema extends BaseModel {
+  static $columns = [
+    'archivedAt',
+    'cardId',
+    'createdAt',
+    'generationAttempts',
+    'id',
+    'language',
+    'occurrenceId',
+    'sentence',
+    'startedAt',
+    'status',
+    'term',
+    'translationPt',
+    'updatedAt',
+    'userId',
+  ] as const
+  $columns = NoteSchema.$columns
+  @column.dateTime()
+  declare archivedAt: DateTime | null
+  @column()
+  declare cardId: number
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare generationAttempts: number
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare language: string
+  @column()
+  declare occurrenceId: number | null
+  @column()
+  declare sentence: string
+  @column.dateTime()
+  declare startedAt: DateTime | null
+  @column()
+  declare status: string
+  @column()
+  declare term: string
+  @column()
+  declare translationPt: string | null
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
+  @column()
+  declare userId: number
+}
+
 export class OccurrenceSchema extends BaseModel {
-  static $columns = ['analysisAttempts', 'cardId', 'charEnd', 'charStart', 'createdAt', 'dictionaryForm', 'explanationEn', 'explanationPt', 'id', 'known', 'language', 'reading', 'register', 'senseChosenBy', 'senseId', 'sentence', 'status', 'suggestedEnd', 'suggestedStart', 'textId', 'userId'] as const
+  static $columns = [
+    'analysisAttempts',
+    'cardId',
+    'charEnd',
+    'charStart',
+    'createdAt',
+    'dictionaryForm',
+    'explanationEn',
+    'explanationPt',
+    'id',
+    'known',
+    'language',
+    'reading',
+    'register',
+    'senseChosenBy',
+    'senseId',
+    'sentence',
+    'status',
+    'suggestedEnd',
+    'suggestedStart',
+    'textId',
+    'userId',
+  ] as const
   $columns = OccurrenceSchema.$columns
   @column()
   declare analysisAttempts: number
@@ -394,7 +522,19 @@ export class RateLimitSchema extends BaseModel {
 }
 
 export class ReaderTranslationSchema extends BaseModel {
-  static $columns = ['cacheKey', 'createdAt', 'id', 'language', 'model', 'provider', 'scope', 'sentence', 'term', 'translation', 'userId'] as const
+  static $columns = [
+    'cacheKey',
+    'createdAt',
+    'id',
+    'language',
+    'model',
+    'provider',
+    'scope',
+    'sentence',
+    'term',
+    'translation',
+    'userId',
+  ] as const
   $columns = ReaderTranslationSchema.$columns
   @column()
   declare cacheKey: string
@@ -420,8 +560,100 @@ export class ReaderTranslationSchema extends BaseModel {
   declare userId: number
 }
 
+export class ReviewCardSchema extends BaseModel {
+  static $columns = [
+    'change',
+    'createdAt',
+    'difficulty',
+    'due',
+    'helpReveals',
+    'id',
+    'instruction',
+    'kind',
+    'language',
+    'lapses',
+    'lastReview',
+    'learningStep',
+    'noteId',
+    'position',
+    'prompt',
+    'reference',
+    'reps',
+    'scheduleStatus',
+    'scheduledDays',
+    'stability',
+    'stabilityFast',
+    'state',
+    'updatedAt',
+    'userId',
+  ] as const
+  $columns = ReviewCardSchema.$columns
+  @column()
+  declare change: string | null
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare difficulty: number
+  @column.dateTime()
+  declare due: DateTime
+  @column()
+  declare helpReveals: number
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare instruction: string
+  @column()
+  declare kind: string
+  @column()
+  declare language: string
+  @column()
+  declare lapses: number
+  @column.dateTime()
+  declare lastReview: DateTime | null
+  @column()
+  declare learningStep: number
+  @column()
+  declare noteId: number
+  @column()
+  declare position: number
+  @column()
+  declare prompt: string
+  @column()
+  declare reference: string | null
+  @column()
+  declare reps: number
+  @column()
+  declare scheduleStatus: string
+  @column()
+  declare scheduledDays: number
+  @column()
+  declare stability: number
+  @column()
+  declare stabilityFast: number
+  @column()
+  declare state: number
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
+  @column()
+  declare userId: number
+}
+
 export class SenseSchema extends BaseModel {
-  static $columns = ['createdAt', 'glossEn', 'glossPt', 'id', 'language', 'lexemeId', 'ownerUserId', 'partOfSpeech', 'position', 'reading', 'source', 'sourceRef', 'updatedAt'] as const
+  static $columns = [
+    'createdAt',
+    'glossEn',
+    'glossPt',
+    'id',
+    'language',
+    'lexemeId',
+    'ownerUserId',
+    'partOfSpeech',
+    'position',
+    'reading',
+    'source',
+    'sourceRef',
+    'updatedAt',
+  ] as const
   $columns = SenseSchema.$columns
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
@@ -452,7 +684,17 @@ export class SenseSchema extends BaseModel {
 }
 
 export class SourceSchema extends BaseModel {
-  static $columns = ['author', 'createdAt', 'id', 'kind', 'language', 'title', 'updatedAt', 'url', 'userId'] as const
+  static $columns = [
+    'author',
+    'createdAt',
+    'id',
+    'kind',
+    'language',
+    'title',
+    'updatedAt',
+    'url',
+    'userId',
+  ] as const
   $columns = SourceSchema.$columns
   @column()
   declare author: string | null
@@ -475,7 +717,18 @@ export class SourceSchema extends BaseModel {
 }
 
 export class TextSchema extends BaseModel {
-  static $columns = ['body', 'coverage', 'createdAt', 'id', 'language', 'progress', 'sourceId', 'updatedAt', 'userId', 'wordCount'] as const
+  static $columns = [
+    'body',
+    'coverage',
+    'createdAt',
+    'id',
+    'language',
+    'progress',
+    'sourceId',
+    'updatedAt',
+    'userId',
+    'wordCount',
+  ] as const
   $columns = TextSchema.$columns
   @column()
   declare body: string
@@ -515,7 +768,15 @@ export class UserAiSettingSchema extends BaseModel {
 }
 
 export class UserApiKeySchema extends BaseModel {
-  static $columns = ['apiKeyEncrypted', 'createdAt', 'id', 'keySuffix', 'provider', 'updatedAt', 'userId'] as const
+  static $columns = [
+    'apiKeyEncrypted',
+    'createdAt',
+    'id',
+    'keySuffix',
+    'provider',
+    'updatedAt',
+    'userId',
+  ] as const
   $columns = UserApiKeySchema.$columns
   @column()
   declare apiKeyEncrypted: string
@@ -551,7 +812,16 @@ export class UserLanguageSettingSchema extends BaseModel {
 }
 
 export class UserVoiceSchema extends BaseModel {
-  static $columns = ['createdAt', 'id', 'language', 'provider', 'updatedAt', 'userId', 'voiceId', 'voiceName'] as const
+  static $columns = [
+    'createdAt',
+    'id',
+    'language',
+    'provider',
+    'updatedAt',
+    'userId',
+    'voiceId',
+    'voiceName',
+  ] as const
   $columns = UserVoiceSchema.$columns
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
@@ -572,7 +842,15 @@ export class UserVoiceSchema extends BaseModel {
 }
 
 export class UserSchema extends BaseModel {
-  static $columns = ['createdAt', 'email', 'fullName', 'id', 'password', 'role', 'updatedAt'] as const
+  static $columns = [
+    'createdAt',
+    'email',
+    'fullName',
+    'id',
+    'password',
+    'role',
+    'updatedAt',
+  ] as const
   $columns = UserSchema.$columns
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime

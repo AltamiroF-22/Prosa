@@ -17,6 +17,7 @@ import Clock, { FixedClock } from '#services/clock'
 import OccurrenceService from '#services/reading/occurrence_service'
 import FakeAiProvider, { type FakeMark } from '#tests/fakes/fake_ai_provider'
 import { createUser } from '#tests/helpers'
+import { answerSenseCard, queueSenseCardIds } from '#tests/review_helpers'
 
 const NOON = new Date('2026-03-10T15:00:00Z')
 
@@ -240,7 +241,7 @@ test.group('Sentidos: marcar, analisar e montar o baralho', (group) => {
     assert,
   }) => {
     const ana = await createUser('ana@prosa.test')
-    await word('en', 'rain', [{ gloss: 'water falling from clouds' }])
+    const { senses } = await word('en', 'rain', [{ gloss: 'water falling from clouds' }])
     const ai = useAi(new FakeAiProvider())
     ai.appKey = null
 
@@ -261,18 +262,18 @@ test.group('Sentidos: marcar, analisar e montar o baralho', (group) => {
     const kept = await client.delete(`/occurrences/${a.occurrence.id}`).loginAs(ana)
     assert.equal(data(kept).card, 'kept')
 
-    // com revisão: arquiva, sai da fila e mantém o histórico
-    await client.post(`/cards/${b.card.id}/answer`).json({ answer: 'limpo' }).loginAs(ana)
+    // com revisão (um card da frase respondido): arquiva, sai da fila e mantém o histórico
+    await client
+      .put(`/occurrences/${b.occurrence.id}/sense`)
+      .json({ senseId: senses[0].id })
+      .loginAs(ana)
+    const reviewed = await answerSenseCard(client, ana, b.card.id)
     const archived = await client.delete(`/occurrences/${b.occurrence.id}`).loginAs(ana)
     assert.equal(data(archived).card, 'archived')
     const card = await Card.findOrFail(b.card.id)
     assert.isNotNull(card.archivedAt)
-    assert.equal(card.reps, 1)
-    const queue = data(await client.get('/queue').qs({ language: 'en' }).loginAs(ana))
-    assert.notInclude(
-      queue.items.map((item: any) => item.card.id),
-      b.card.id
-    )
+    assert.equal(reviewed.reps, 1)
+    assert.notInclude(await queueSenseCardIds(client, ana), b.card.id)
   })
 
   test('desfazer logo depois de marcar apaga a marca e o card novo', async ({ client, assert }) => {
@@ -535,11 +536,7 @@ test.group('Sentidos: marcar, analisar e montar o baralho', (group) => {
     archived.assertStatus(200)
     const after = data(await client.get('/decks').qs({ language: 'en' }).loginAs(ana))
     assert.isTrue(after[0].cards.find((card: any) => card.card.id === enjoy.card.id).card.archived)
-    const queue = data(await client.get('/queue').qs({ language: 'en' }).loginAs(ana))
-    assert.notInclude(
-      queue.items.map((item: any) => item.card.id),
-      enjoy.card.id
-    )
+    assert.notInclude(await queueSenseCardIds(client, ana), enjoy.card.id)
   })
 
   test('isolamento: B não vê nem altera as marcas, os cards e os sentidos criados pela IA para A', async ({

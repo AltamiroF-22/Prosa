@@ -4,17 +4,18 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { errors } from '@vinejs/vine'
 import { DateTime } from 'luxon'
 import type { UnmarkResult } from '@prosa/shared'
-import Attempt from '#models/attempt'
 import Card from '#models/card'
 import type Lexeme from '#models/lexeme'
 import Occurrence from '#models/occurrence'
 import Sense from '#models/sense'
-import type Text from '#models/text'
+import Text from '#models/text'
 import type { Owner } from '#models/mixins/owned_by_user'
 import AiKeyService from '#services/ai/ai_key_service'
 import AnalysisQueue from '#services/ai/analysis_queue'
+import CardQueue from '#services/ai/card_queue'
 import Clock from '#services/clock'
 import CardService from '#services/study/card_service'
+import NoteService from '#services/study/note_service'
 
 /** O que a análise da IA guarda na ocorrência, além do sentido. */
 export interface AnalysisFields {
@@ -37,8 +38,11 @@ const invalid = (field: string, rule: string, message: string) =>
  *   nova ocorrência no mesmo card, e outro sentido é outro card;
  * - enquanto o sentido não é conhecido, a ocorrência fica no card "a
  *   definir" da palavra (um por palavra);
+ * - quando a ocorrência ganha o sentido, a frase dela vira uma nota do card
+ *   do sentido (NoteService), e a IA escreve os cards da frase pela fila;
  * - card que fica sem ocorrência: sem revisão é apagado; com revisão é
- *   arquivado (sai da fila, mantém o histórico).
+ *   arquivado (sai da fila, mantém o histórico). O mesmo vale para a nota
+ *   que fica sem marca.
  *
  * A escolha do usuário sempre vence: a IA nunca troca um sentido que ele
  * escolheu.
@@ -48,8 +52,10 @@ export default class OccurrenceService {
   constructor(
     private clock: Clock,
     private cards: CardService,
+    private notes: NoteService,
     private aiKeys: AiKeyService,
-    private queue: AnalysisQueue
+    private queue: AnalysisQueue,
+    private cardQueue: CardQueue
   ) {}
 
   /**
@@ -124,6 +130,7 @@ export default class OccurrenceService {
       const occurrence = await this.find(user, occurrenceId, trx)
       const card = await this.lockCard(user, occurrence.cardId, trx)
       await occurrence.delete()
+      await this.notes.release(user, card.id, occurrence.sentence, trx)
       return { occurrenceId, card: await this.cleanup(card, trx) }
     })
   }
@@ -146,6 +153,10 @@ export default class OccurrenceService {
    * só tem esta ocorrência, ele mesmo vira o card do sentido (o histórico
    * fica com ele); senão a ocorrência muda para o card do sentido, que é
    * criado se preciso (ou desarquivado).
+   *
+   * A frase da ocorrência vira uma nota do card do sentido (ou volta para a
+   * que já existe); a nota do card de antes sai, se ficou sem marca. A nota
+   * nova espera a IA escrever os cards dela, pela fila.
    */
   async assign(
     user: Owner,
@@ -154,13 +165,15 @@ export default class OccurrenceService {
     chosenBy: 'ia' | 'usuario',
     analysis?: AnalysisFields
   ): Promise<Occurrence> {
-    return db.transaction(async (trx) => {
+    const result = await db.transaction(async (trx) => {
       const occurrence = await Occurrence.ownedBy(user, { client: trx })
         .where('occurrences.id', occurrenceId)
         .forUpdate()
         .firstOrFail()
       // a escolha do usuário vence: a IA só completa o que falta
-      if (chosenBy === 'ia' && occurrence.senseChosenBy === 'usuario') return occurrence
+      if (chosenBy === 'ia' && occurrence.senseChosenBy === 'usuario') {
+        return { occurrence, generating: false }
+      }
 
       const current = await this.lockCard(user, occurrence.cardId, trx)
       let target = await Card.ownedBy(user, { client: trx })
@@ -210,11 +223,33 @@ export default class OccurrenceService {
       })
       await occurrence.save()
 
+      // a frase vira uma nota do sentido; a do card de antes sai, se ficou sem marca
+      const text = await Text.ownedBy(user, { client: trx })
+        .where('texts.id', occurrence.textId)
+        .firstOrFail()
+      const { note } = await this.notes.ensure(
+        user,
+        {
+          card: target,
+          sense,
+          sentence: occurrence.sentence,
+          term: text.body.slice(occurrence.charStart, occurrence.charEnd),
+          occurrenceId: occurrence.id,
+        },
+        trx
+      )
+      if (current.id !== target.id) {
+        await this.notes.release(user, current.id, occurrence.sentence, trx)
+      }
+
       // um "já sei" que chega ao card do sentido deixa o sentido sabido
       await this.syncKnown(target, trx)
       if (current.id !== target.id) await this.cleanup(current, trx)
-      return occurrence
+      return { occurrence, generating: note.status === 'gerando' }
     })
+
+    if (result.generating) this.cardQueue.schedule(user)
+    return result.occurrence
   }
 
   /**
@@ -306,16 +341,17 @@ export default class OccurrenceService {
     return Card.ownedBy(user, { client: trx }).where('cards.id', cardId).forUpdate().firstOrFail()
   }
 
-  /** Card sem ocorrência: sem revisão é apagado; com revisão é arquivado. */
+  /**
+   * Card sem ocorrência: sem revisão (nenhum card das frases dele foi
+   * respondido) é apagado; com revisão é arquivado.
+   */
   private async cleanup(card: Card, trx: TransactionClientContract): Promise<UnmarkResult['card']> {
     const left = await Occurrence.query({ client: trx }).where('card_id', card.id).first()
     // sem a marca que dizia "já sei", o sentido pode deixar de estar sabido
     await this.syncKnown(card, trx)
     if (left) return 'kept'
 
-    const reviewed =
-      card.reps > 0 || (await Attempt.query({ client: trx }).where('card_id', card.id).first())
-    if (!reviewed) {
+    if (!(await this.notes.reviewed(trx, { cardId: card.id }))) {
       await card.delete()
       return 'deleted'
     }

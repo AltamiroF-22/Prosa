@@ -1,17 +1,15 @@
 import vine from '@vinejs/vine'
-import { LANGUAGE_CODES } from '@prosa/shared'
-import { MAX_EXERCISE_CARDS } from '#services/ai/exercise_service'
+import { LANGUAGE_CODES, REVIEW_ANSWERS } from '@prosa/shared'
 
 /** GET /review?language= */
 export const reviewQueueValidator = vine.create({
   language: vine.enum(LANGUAGE_CODES),
 })
 
-/** POST /review/exercises */
-export const reviewExercisesValidator = vine.create({
-  cardIds: vine
-    .array(vine.number().withoutDecimals().positive())
-    .minLength(1)
-    .maxLength(MAX_EXERCISE_CARDS)
-    .distinct(),
+/** POST /review/cards/:id/answer */
+export const answerValidator = vine.create({
+  answer: vine.enum(REVIEW_ANSWERS),
+  typed: vine.string().trim().maxLength(500).nullable().optional(),
+  helpUsed: vine.boolean().optional(),
+  elapsedMs: vine.number().withoutDecimals().min(0).max(3_600_000).nullable().optional(),
 })

@@ -14,14 +14,12 @@ export interface ApiDefinition {
     me: typeof routes['auth.me']
     logout: typeof routes['auth.logout']
   }
-  queue: typeof routes['queue']
   review: {
     show: typeof routes['review.show']
-    exercises: typeof routes['review.exercises']
+    answer: typeof routes['review.answer']
   }
   cards: {
     store: typeof routes['cards.store']
-    answer: typeof routes['cards.answer']
     reveal: typeof routes['cards.reveal']
     archive: typeof routes['cards.archive']
     forget: typeof routes['cards.forget']

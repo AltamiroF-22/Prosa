@@ -1,16 +1,15 @@
 import { DefaultScheduler, Rating, type DefaultSchedulerCard, type Grade } from 'ts-fsrs'
-import { MAX_REVIEW_STEP, MIN_STEP, type ReviewAnswer, type Step } from '@prosa/shared'
+import type { ReviewAnswer } from '@prosa/shared'
 
 /**
  * Motor de revisão: código puro, sem banco e sem relógio próprio.
  * Entra o estado do card, a resposta e o instante; sai o novo estado.
  *
- * Duas decisões independentes:
- * - a DATA de volta vem do FSRS (ts-fsrs 6, modelo FSRS-7);
- * - o DEGRAU (1 a 6) diz qual exercício o card pede.
+ * Só a DATA de volta: vem do FSRS (ts-fsrs 6, modelo FSRS-7). O que o card
+ * pede é do tipo dele (traduzir, uma mudança, criar), não do motor.
  */
 
-/** Estado do FSRS que o Prosa guarda em `cards`. */
+/** Estado do FSRS que o Prosa guarda em `review_cards`. */
 export interface FsrsState {
   due: Date
   stability: number
@@ -26,9 +25,8 @@ export interface FsrsState {
   lastReview: Date | null
 }
 
-export interface CardState extends FsrsState {
-  step: Step
-}
+/** O estado de um card da frase, como o motor o enxerga. */
+export type CardState = FsrsState
 
 export interface ReviewInput {
   card: CardState
@@ -62,7 +60,7 @@ const RATING: Record<ReviewAnswer, Grade> = {
   nao_lembrei: Rating.Again,
 }
 
-/** Com ajuda, um "limpo" conta como "travei", para o FSRS e para o degrau. */
+/** Com ajuda, um "limpo" conta como "travei". */
 export function effectiveAnswer(answer: ReviewAnswer, helpUsed: boolean): ReviewAnswer {
   return helpUsed && answer === 'limpo' ? 'travei' : answer
 }
@@ -71,21 +69,10 @@ export function ratingFor(answer: ReviewAnswer): Grade {
   return RATING[answer]
 }
 
-/**
- * limpo sobe 1, travei mantém, nao_lembrei desce 1. Mínimo 1; a revisão
- * não passa do 5. Um card que já está no 6 (alcançado por cenário) não
- * sobe nem desce por "limpo"; desce para 5 com "nao_lembrei".
- */
-export function nextStep(step: Step, answer: ReviewAnswer): Step {
-  if (answer === 'travei') return step
-  if (answer === 'nao_lembrei') return Math.max(MIN_STEP, step - 1) as Step
-  return (step >= MAX_REVIEW_STEP ? step : step + 1) as Step
-}
-
-/** Estado de um card que acabou de ser criado: novo, degrau 1, vence já. */
+/** Estado de um card que acabou de ser criado: novo, vence já. */
 export function newCardState(now: Date): CardState {
   const card = scheduler.newCard({ now })
-  return { ...fromFsrs(card), step: MIN_STEP }
+  return fromFsrs(card)
 }
 
 export function review({ card, answer, helpUsed, now }: ReviewInput): ReviewOutcome {
@@ -95,7 +82,7 @@ export function review({ card, answer, helpUsed, now }: ReviewInput): ReviewOutc
   const result = scheduler.review({ card: toFsrs(card), grade: rating, now })
 
   return {
-    card: { ...fromFsrs(result.card), step: nextStep(card.step, effective) },
+    card: fromFsrs(result.card),
     effectiveAnswer: effective,
     rating,
   }

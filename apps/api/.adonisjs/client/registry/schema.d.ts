@@ -86,19 +86,6 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/access_tokens_controller').default['destroy']>>>
     }
   }
-  'queue': {
-    methods: ["GET","HEAD"]
-    pattern: '/queue'
-    types: {
-      body: {}
-      paramsTuple: []
-      params: {}
-      query: ExtractQueryForGet<InferInput<(typeof import('#validators/study').queueValidator)>>
-      response: ExtractResponse<Awaited<ReturnType<import('#controllers/queue_controller').default['show']>>>
-      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/queue_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
-      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/queue_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
-    }
-  }
   'review.show': {
     methods: ["GET","HEAD"]
     pattern: '/review'
@@ -112,17 +99,17 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/review_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
-  'review.exercises': {
+  'review.answer': {
     methods: ["POST"]
-    pattern: '/review/exercises'
+    pattern: '/review/cards/:id/answer'
     types: {
-      body: ExtractBody<InferInput<(typeof import('#validators/review').reviewExercisesValidator)>>
-      paramsTuple: []
-      params: {}
-      query: ExtractQuery<InferInput<(typeof import('#validators/review').reviewExercisesValidator)>>
-      response: ExtractResponse<Awaited<ReturnType<import('#controllers/review_controller').default['exercises']>>>
-      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/review_controller').default['exercises']>>> | { status: 422; response: { errors: SimpleError[] } }
-      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/review_controller').default['exercises']>>> | { status: 422; response: { errors: SimpleError[] } }
+      body: ExtractBody<InferInput<(typeof import('#validators/review').answerValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/review').answerValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/review_controller').default['answer']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/review_controller').default['answer']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/review_controller').default['answer']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'cards.store': {
@@ -136,19 +123,6 @@ export interface Registry {
       response: ExtractResponse<Awaited<ReturnType<import('#controllers/cards_controller').default['store']>>>
       errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/cards_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/cards_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
-    }
-  }
-  'cards.answer': {
-    methods: ["POST"]
-    pattern: '/cards/:id/answer'
-    types: {
-      body: ExtractBody<InferInput<(typeof import('#validators/study').answerValidator)>>
-      paramsTuple: [ParamValue]
-      params: { id: ParamValue }
-      query: ExtractQuery<InferInput<(typeof import('#validators/study').answerValidator)>>
-      response: ExtractResponse<Awaited<ReturnType<import('#controllers/cards_controller').default['answer']>>>
-      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/cards_controller').default['answer']>>> | { status: 422; response: { errors: SimpleError[] } }
-      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/cards_controller').default['answer']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
   'cards.reveal': {

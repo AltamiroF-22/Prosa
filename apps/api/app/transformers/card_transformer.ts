@@ -1,9 +1,10 @@
 import type Card from '#models/card'
 import type Attempt from '#models/attempt'
-import type { QueueItem } from '#services/study/queue_service'
+import type ReviewCard from '#models/review_card'
 import { BaseTransformer } from '@adonisjs/core/transformers'
 import LexemeTransformer from '#transformers/lexeme_transformer'
 
+/** O card do sentido (o da palavra no leitor). */
 export default class CardTransformer extends BaseTransformer<Card> {
   toObject() {
     return {
@@ -12,12 +13,6 @@ export default class CardTransformer extends BaseTransformer<Card> {
         'lexemeId',
         'senseId',
         'language',
-        'step',
-        'due',
-        'state',
-        'reps',
-        'lapses',
-        'lastReview',
         'helpReveals',
         'example',
         'archivedAt',
@@ -25,22 +20,27 @@ export default class CardTransformer extends BaseTransformer<Card> {
       ]),
       // Cada Item aninhado tem o próprio limite de profundidade (padrão 1,
       // contado da raiz). 3 deixa passar as leituras e os significados do
-      // lexema até dentro de um item da fila (item → card → lexema → leituras).
+      // lexema (card → lexema → leituras).
       lexeme: LexemeTransformer.transform(this.whenLoaded(this.resource.lexeme))?.depth(3),
     }
   }
 }
 
-/**
- * Item da fila. Precisa de transformer próprio: um Item dentro de um
- * array comum (.map) não é resolvido pelo serializer e sairia cru.
- */
-export class QueueItemTransformer extends BaseTransformer<QueueItem> {
+/** Um card da frase, depois da resposta. */
+export class ReviewCardTransformer extends BaseTransformer<ReviewCard> {
   toObject() {
-    return {
-      reason: this.resource.reason,
-      card: CardTransformer.transform(this.resource.card).depth(3),
-    }
+    return this.pick(this.resource, [
+      'id',
+      'noteId',
+      'kind',
+      'change',
+      'due',
+      'state',
+      'reps',
+      'lapses',
+      'lastReview',
+      'helpReveals',
+    ])
   }
 }
 
@@ -48,12 +48,11 @@ export class AttemptTransformer extends BaseTransformer<Attempt> {
   toObject() {
     return this.pick(this.resource, [
       'id',
-      'cardId',
+      'reviewCardId',
       'answer',
       'typed',
       'helpUsed',
-      'stepBefore',
-      'stepAfter',
+      'stateBefore',
       'dueBefore',
       'dueAfter',
       'elapsedMs',
