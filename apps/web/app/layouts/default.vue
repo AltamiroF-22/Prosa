@@ -117,7 +117,7 @@ async function logout() {
 
 .main {
   min-width: 0;
-  padding: clamp(26px, 2vw, 56px) clamp(20px, 2.6vw, 72px) 96px;
+  padding: clamp(14px, 1.1vw, 28px) clamp(20px, 2.6vw, 72px) 96px;
   max-width: clamp(1100px, 92vw, 2200px);
 }
 
@@ -129,7 +129,7 @@ async function logout() {
   .nav a, .settings { justify-content: center; padding: 11px; }
   .rail-foot { padding: 14px 0 0; }
   .account { justify-content: center; }
-  .main { padding: 22px 18px 60px; }
+  .main { padding: 12px 16px 60px; }
 }
 
 /* a tela que cabe na altura da janela (o livro do leitor): sem a folga de baixo */

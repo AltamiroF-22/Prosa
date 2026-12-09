@@ -703,20 +703,24 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
 
 <style scoped>
 /* Leitor do protótipo (.head, .reader-doc, .legend), agora como livro aberto */
+/* numa linha só (o livro fica com a altura que sobra): voltar, título e dados do texto */
 .head {
-  display: flex; align-items: flex-end; justify-content: space-between; gap: 24px;
-  padding-bottom: 12px; margin-bottom: 16px; border-bottom: 1px solid var(--nevoa);
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding-bottom: 8px; margin-bottom: 12px; border-bottom: 1px solid var(--nevoa);
 }
-.head-text { min-width: 0; }
-.head .lbl { display: block; margin-bottom: 9px; }
-.head .back { width: fit-content; text-decoration: none; }
+.head-text { min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 12px; row-gap: 2px; }
+.head .back { flex: 0 0 auto; text-decoration: none; }
 .head .back:hover { color: var(--tinta); }
+.head h1 {
+  font-size: clamp(1.2rem, 1.25vw, 1.55rem); min-width: 0; max-width: 100%;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 .head h1:lang(zh) { letter-spacing: .02em; }
-.meta { color: var(--fumaca); margin-top: 7px; font-family: var(--font-mono); font-size: 0.6875rem; }
+.meta { color: var(--fumaca); font-family: var(--font-mono); font-size: 0.6875rem; }
 .meta a { color: var(--tinta); text-decoration: underline; text-underline-offset: 3px; }
-.head-side { display: flex; align-items: flex-end; gap: 18px; flex: 0 0 auto; }
-.progress { width: 150px; }
-.progress .lbl { margin-top: 7px; margin-bottom: 0; text-align: right; }
+.head-side { display: flex; align-items: center; gap: 18px; flex: 0 0 auto; }
+.progress { width: 130px; }
+.progress .lbl { margin-top: 5px; text-align: right; }
 .head-actions { display: flex; gap: 8px; }
 .head-actions .chip { margin-left: 4px; }
 
@@ -756,7 +760,7 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
   .reader-doc { padding: 16px 18px 8px; }
 }
 @media (max-width: 640px) {
-  .head { flex-direction: column; align-items: stretch; gap: 12px; }
+  .head { flex-direction: column; align-items: stretch; gap: 8px; }
   .head-side { justify-content: space-between; }
 }
 </style>
