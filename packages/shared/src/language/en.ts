@@ -5,6 +5,7 @@ import {
   tokensFromPieces,
   type LanguageAdapter,
 } from './adapter.js'
+import { EN_CHANGE_GUIDES } from './en_change_guides.js'
 
 /**
  * Palavra em inglês: letras, com contrações (don't, I'm, it’s) e hífen
@@ -24,6 +25,7 @@ export const enAdapter: LanguageAdapter = {
   defaultNewPerDay: 20,
   mergesWithDictionary: false,
   sentenceChanges: SENTENCE_CHANGES,
+  changeGuides: EN_CHANGE_GUIDES,
 
   tokenize(text) {
     const words = text.match(WORD) ?? []

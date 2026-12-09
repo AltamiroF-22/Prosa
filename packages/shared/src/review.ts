@@ -59,3 +59,43 @@ export interface ReviewQueueView {
   newRemaining: number
   items: ReviewItem[]
 }
+
+/**
+ * A resposta é exatamente a referência? Só tira os espaços das pontas (e
+ * junta os repetidos no meio) e ignora maiúsculas: qualquer outra diferença
+ * (pontuação, uma letra) vai para a correção da IA.
+ */
+export function exactAnswer(reference: string | null, typed: string): boolean {
+  if (!reference) return false
+  const plain = (text: string) => text.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase()
+  const want = plain(reference)
+  return want.length > 0 && want === plain(typed)
+}
+
+/**
+ * POST /review/cards/:id/correction: a correção do que a pessoa escreveu.
+ * Igual à referência (`exactAnswer`), volta sem chamar a IA. Ela só aponta;
+ * quem diz como saiu (limpo, travei, não lembrei) continua sendo a pessoa.
+ */
+export interface ReviewCorrectionView {
+  /** Igual à referência: a IA não foi chamada. */
+  exact: boolean
+  /** A resposta serve (certa, mesmo diferente da referência). */
+  correct: boolean
+  /** O que a pessoa escreveu, corrigido com o mínimo de mudanças. */
+  corrected: string
+  /** Cada erro, na ordem da frase (vazio quando está certa). */
+  mistakes: ReviewMistake[]
+  /** Uma observação a mais, em português (quase sempre vazia). */
+  tip: string
+}
+
+/** Um erro da resposta: o trecho errado, o que vai no lugar e por quê. */
+export interface ReviewMistake {
+  /** O trecho como a pessoa escreveu (vazio: faltou algo). */
+  wrong: string
+  /** O que entra no lugar (vazio: o trecho sai). */
+  right: string
+  /** O motivo, em português. */
+  why: string
+}

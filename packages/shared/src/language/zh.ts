@@ -33,6 +33,7 @@ export const zhAdapter: LanguageAdapter = {
   mergesWithDictionary: true,
   // por enquanto o mandarim só traduz e cria (o resto fica na VUL-27)
   sentenceChanges: [],
+  changeGuides: {},
 
   tokenize(text) {
     if (!segmenter) {

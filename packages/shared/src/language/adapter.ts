@@ -21,6 +21,15 @@ export interface Token {
   isWord: boolean
 }
 
+/** O que uma mudança da frase pede, explicado em português, com um exemplo. */
+export interface ChangeGuide {
+  /** O que ela é, em português simples. */
+  what: string
+  /** Como se faz no idioma. */
+  how: string
+  example: { from: string; to: string }
+}
+
 /** Corta um texto em pedaços na ordem em que aparecem (ex.: o jieba). */
 export type WordSegmenter = (text: string) => string[]
 
@@ -60,6 +69,11 @@ export interface LanguageAdapter {
    * vira os cards de traduzir e criar.
    */
   readonly sentenceChanges: readonly SentenceChange[]
+  /**
+   * O que é cada mudança e como se faz neste idioma (o "?" da Revisão), para
+   * quem não conhece o nome nem em português. Mudança sem guia não mostra o "?".
+   */
+  readonly changeGuides: Partial<Record<SentenceChange, ChangeGuide>>
 
   /** Como separar o texto em palavras, com a posição de cada uma. */
   tokenize(text: string): Token[]
