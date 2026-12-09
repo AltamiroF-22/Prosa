@@ -4,8 +4,9 @@ export type SourceKind = (typeof SOURCE_KINDS)[number]
 
 /**
  * Como uma marca aparece no leitor, pelo card do sentido marcado: marcada
- * (tem card), alvo do treino (degrau ≥ 3), onde travou (lapses ≥ 2) e
- * sabida (a pessoa disse "já sei" neste sentido: sem cor, como o "já
+ * (tem card), alvo do treino (a tradução de uma frase dele está firme, ver
+ * FIRM_STABILITY_DAYS), onde travou (os cards das frases dele somam 2
+ * lapses ou mais) e sabida (a pessoa disse "já sei" neste sentido: sem cor, como o "já
  * dominada" do protótipo). Não existe "dominada" por palavra: o domínio é
  * do sentido.
  */
@@ -33,23 +34,71 @@ export const REVIEW_ANSWERS = ['limpo', 'travei', 'nao_lembrei'] as const
 export type ReviewAnswer = (typeof REVIEW_ANSWERS)[number]
 
 /**
- * Degraus: qual exercício o card pede. Todos pedem esforço de produção.
- * 1 traduzir a frase de origem · 2 traduzir uma frase nova · 3 transformar
- * (uma mudança) · 4 reescrever (duas mudanças) · 5 produção livre · 6 fala
- * sob pressão.
+ * As mudanças que um card da frase pode pedir (uma por card). Só nascem as
+ * que cabem na frase: quem diz quais cabem é a IA, ao criar os cards, e o
+ * servidor confere. As de cada idioma estão no LanguageAdapter
+ * (`sentenceChanges`).
  */
-export const STEPS = [1, 2, 3, 4, 5, 6] as const
-export type Step = (typeof STEPS)[number]
+export const SENTENCE_CHANGES = [
+  'negativa',
+  'afirmativa',
+  'pergunta',
+  'passado',
+  'futuro',
+  'present_perfect',
+  'plural',
+  'outro_sujeito',
+  'infinitivo',
+  'gerundio',
+  'passiva',
+  'discurso_indireto',
+  'condicional',
+] as const
+export type SentenceChange = (typeof SENTENCE_CHANGES)[number]
 
-export const STEP_LABELS: Record<Step, string> = {
-  1: 'Tradução da frase de origem',
-  2: 'Tradução de frase nova',
-  3: 'Transformação',
-  4: 'Reescrita',
-  5: 'Produção livre',
-  6: 'Fala sob pressão',
+export const SENTENCE_CHANGE_LABELS: Record<SentenceChange, string> = {
+  negativa: 'Negativa',
+  afirmativa: 'Afirmativa',
+  pergunta: 'Pergunta',
+  passado: 'Passado',
+  futuro: 'Futuro',
+  present_perfect: 'Present perfect',
+  plural: 'Plural',
+  outro_sujeito: 'Outro sujeito',
+  infinitivo: 'To + verbo',
+  gerundio: 'Verbo em -ing',
+  passiva: 'Voz passiva',
+  discurso_indireto: 'Discurso indireto',
+  condicional: 'Condicional',
 }
 
-export const MIN_STEP: Step = 1
-/** Teto da revisão. O degrau 6 só é alcançado por cenário. */
-export const MAX_REVIEW_STEP: Step = 5
+/**
+ * Os tipos de card da frase. Uma frase marcada num sentido (a nota) vira
+ * vários cards, e cada um treina UMA coisa, com o próprio FSRS: o que a
+ * pessoa erra volta mais cedo, sozinho.
+ * - `traduzir`: a frase de origem em português, para escrever no idioma;
+ * - `mudanca`: a frase de origem com uma mudança (SENTENCE_CHANGES);
+ * - `criar`: uma frase da pessoa com a palavra, no mesmo sentido (sem gabarito).
+ */
+export const REVIEW_CARD_KINDS = ['traduzir', 'mudanca', 'criar'] as const
+export type ReviewCardKind = (typeof REVIEW_CARD_KINDS)[number]
+
+export const REVIEW_CARD_KIND_LABELS: Record<ReviewCardKind, string> = {
+  traduzir: 'Traduzir',
+  mudanca: 'Mudança',
+  criar: 'Criar',
+}
+
+/** O nome curto de um card da frase: "Traduzir", "Negativa", "Criar". */
+export function reviewCardLabel(card: { kind: ReviewCardKind; change: SentenceChange | null }) {
+  return card.kind === 'mudanca' && card.change
+    ? SENTENCE_CHANGE_LABELS[card.change]
+    : REVIEW_CARD_KIND_LABELS[card.kind]
+}
+
+/**
+ * A tradução de uma frase está firme quando o card de traduzir dela está em
+ * revisão com estabilidade de pelo menos tantos dias. É o "alvo" do leitor e
+ * o que conta na cobertura.
+ */
+export const FIRM_STABILITY_DAYS = 7

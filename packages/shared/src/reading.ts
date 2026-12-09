@@ -123,7 +123,6 @@ export interface MarkView {
   analysis: MarkAnalysis | null
   card: {
     id: number
-    step: number
     state: WordState
     helpReveals: number
     archived: boolean
@@ -176,12 +175,12 @@ export interface UnmarkResult {
 export interface DeckCardView {
   card: {
     id: number
-    step: number
     state: WordState
     archived: boolean
     /** "Já sei" neste sentido: fora da fila; "Voltar a estudar" desfaz. */
     known: boolean
-    reps: number
+    /** Quantos cards das frases deste sentido estão na revisão. */
+    reviewCards: number
   }
   lexeme: { id: number; term: string; kind: LexemeKind }
   sense: SenseView | null

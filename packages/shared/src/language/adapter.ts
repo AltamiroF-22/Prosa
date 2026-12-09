@@ -1,3 +1,5 @@
+import type { SentenceChange } from '../study.js'
+
 /**
  * Idiomas que o Prosa conhece. Um idioma novo entra aqui e ganha um
  * adapter em ./registry.ts; nenhum outro lugar do sistema muda.
@@ -45,7 +47,7 @@ export interface LanguageAdapter {
   /** Frase curta para ouvir uma voz gerada antes de escolher (tela Configurações). */
   readonly voiceSample: string
   readonly readingSystem: ReadingSystem
-  /** Limite padrão de palavras novas por dia, quando o usuário não escolheu outro. */
+  /** Limite padrão de frases novas por dia, quando o usuário não escolheu outro. */
   readonly defaultNewPerDay: number
   /**
    * Se tokens vizinhos que juntos formam uma palavra do dicionário devem
@@ -53,10 +55,11 @@ export interface LanguageAdapter {
    */
   readonly mergesWithDictionary: boolean
   /**
-   * Se a revisão usa ditado (ouvir a frase e escrever): no mandarim, o som
-   * não diz a escrita, e escrever o que ouviu é um exercício próprio.
+   * As mudanças que viram card numa frase deste idioma (negativa, passado…).
+   * A IA diz quais cabem em cada frase, só dentre estas. Vazio: a frase só
+   * vira os cards de traduzir e criar.
    */
-  readonly dictation: boolean
+  readonly sentenceChanges: readonly SentenceChange[]
 
   /** Como separar o texto em palavras, com a posição de cada uma. */
   tokenize(text: string): Token[]

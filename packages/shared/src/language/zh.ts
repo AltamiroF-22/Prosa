@@ -31,7 +31,8 @@ export const zhAdapter: LanguageAdapter = {
   readingSystem: 'pinyin',
   defaultNewPerDay: 8,
   mergesWithDictionary: true,
-  dictation: true,
+  // por enquanto o mandarim só traduz e cria (o resto fica na VUL-27)
+  sentenceChanges: [],
 
   tokenize(text) {
     if (!segmenter) {

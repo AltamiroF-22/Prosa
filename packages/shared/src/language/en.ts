@@ -1,3 +1,4 @@
+import { SENTENCE_CHANGES } from '../study.js'
 import {
   NotImplementedError,
   looseAnswer,
@@ -22,7 +23,7 @@ export const enAdapter: LanguageAdapter = {
   readingSystem: 'ipa',
   defaultNewPerDay: 20,
   mergesWithDictionary: false,
-  dictation: false,
+  sentenceChanges: SENTENCE_CHANGES,
 
   tokenize(text) {
     const words = text.match(WORD) ?? []
