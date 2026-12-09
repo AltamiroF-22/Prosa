@@ -26,8 +26,8 @@ Referências:
 ```
 prosa/
   apps/api         AdonisJS: rotas em start/routes.ts, regras em app/services
-    app/services/review/   motor de revisão (código puro: FSRS + degrau)
-    app/services/study/    fila do dia, criar e responder cards
+    app/services/review/   motor de revisão (código puro: FSRS)
+    app/services/study/    fila do dia, notas (a frase num sentido), cards de revisão e cores
     app/services/dictionary/  parsers e importador do dicionário
     app/services/reading/  fontes, leitor (marcar, desmarcar, sentido, ajuda, progresso), baralhos e TextAnalyzer
     app/services/ai/       IA fora do core: AiProvider, Anthropic, OpenAI, a IA de cada usuário, análise de sentidos e a fila
@@ -90,38 +90,47 @@ compile o shared antes.
    `app.container.swap(Clock, …)`. O dia de estudo vira à meia-noite de Brasília
    (`STUDY_TIMEZONE`, fixo para todos).
 7. IA (Claude) entra só fora do core, atrás de uma interface no back. Ela nunca decide a data de
-   volta nem o degrau: isso é do motor.
+   volta: isso é do motor.
 
-## Motor de revisão e fila (etapa 1)
+## Motor de revisão e fila
 
-- **Duas coisas separadas.** A **data** de volta vem do FSRS (`ts-fsrs` 6, modelo FSRS-7, sem
-  fuzz). O **degrau** (1 a 6) diz qual exercício o card pede, e todos pedem esforço de produção:
-  1 traduzir a frase de origem · 2 traduzir uma frase nova · 3 transformação (uma mudança) ·
-  4 reescrita (duas mudanças) · 5 produção livre · 6 fala sob pressão.
-- **Respostas.** As três respostas são `limpo`, `travei` e `nao_lembrei`.
-  - No FSRS: Good, Hard e Again.
-  - No degrau: sobe 1, mantém e desce 1. O mínimo é 1 e o máximo na revisão é 5. O 6 só sobe por
-    cenário; um card no 6 continua no 6 com `limpo` e desce para 5 com `nao_lembrei`.
+- **Uma frase, vários cards** (VUL-30). A frase marcada num sentido é a **nota** (`notes`, uma por
+  card do sentido e frase). Ela vira vários **cards de revisão** (`review_cards`), um por coisa a
+  treinar, cada um com o próprio FSRS:
+  - `traduzir`: a frase em português, para escrever no idioma (referência: a frase de origem);
+  - `mudanca`: uma mudança na frase (`change`: negativa, pergunta, passado…; a lista é
+    `SENTENCE_CHANGES`, no shared). Só nascem as que cabem na frase;
+  - `criar`: uma frase da pessoa com a palavra naquele sentido, sem gabarito.
+
+  Errar a negativa faz só a negativa voltar mais cedo. Não há mais degrau.
+- **Data.** Vem do FSRS (`ts-fsrs` 6, modelo FSRS-7, sem fuzz), por card de revisão.
+- **Respostas.** As três respostas são `limpo`, `travei` e `nao_lembrei`: no FSRS, Good, Hard e
+  Again.
 - **Ajuda.** Se o usuário pediu ajuda (tradução, pinyin, significado), `limpo` conta como
-  `travei` para os dois. A tentativa guarda a resposta original e `help_used`, e o card soma
+  `travei`. A tentativa guarda a resposta original e `help_used`, e o card de revisão soma
   `help_reveals`.
 - **Motor.** `app/services/review/review_engine.ts` é puro: entra o estado do card, a resposta, a
-  ajuda e o instante; sai o novo estado. Não lê banco nem relógio.
-- **Fila.** `QueueService.today(user, language)` monta a fila nesta ordem:
+  ajuda e o instante; sai o novo estado. Não lê banco nem relógio. `ReviewCardService.answer`
+  grava a tentativa (`attempts.review_card_id`).
+- **Fila.** `QueueService.today(user, language)` monta a fila dos cards de revisão (fora as notas
+  arquivadas e os cards do sentido arquivados ou sabidos), nesta ordem:
   1. os vencidos, do mais atrasado para o menos;
-  2. os novos, até o limite do dia menos os novos já começados hoje (as tentativas com
-     `state_before = 0`);
+  2. os novos: os das notas já começadas e os das primeiras notas ainda não começadas, até o
+     limite do dia menos as notas começadas hoje (`notes.started_at`). **O limite conta frases,
+     não cards**;
   3. os cards em aprendizagem que vencem ainda hoje. É assim que o `nao_lembrei` volta na mesma
      sessão: o FSRS devolve o card em minutos.
 
   A revisão não tem limite. O limite de novas vem de `user_language_settings` ou, sem linha lá,
   de `LanguageAdapter.defaultNewPerDay` (20 no inglês, 8 no mandarim).
-- **Exemplo.** O exemplo do card é `cards.example`, a frase de origem. Na etapa 2 ele passa a vir
-  da tabela de ocorrências.
+- **Card do sentido sem frase não revisa.** Marcar sem sentido (card "a definir") não põe nada na
+  fila: a nota nasce quando a ocorrência ganha o sentido.
 - **Endpoints** (todos com login):
-  - `GET /queue?language=`;
-  - `POST /cards` (`lexemeId`, `example?`);
-  - `POST /cards/:id/answer` (`answer`, `typed?`, `helpUsed?`, `elapsedMs?`).
+  - `GET /review?language=` (ver "Revisão");
+  - `POST /cards` (`lexemeId`, `senseId?`, `example?`): com sentido e exemplo, nasce também a
+    nota;
+  - `POST /review/cards/:id/answer` (`answer`, `typed?`, `helpUsed?`, `elapsedMs?`), com o id do
+    card de revisão.
 - **Transformers.** Cada `Item` aninhado tem o próprio limite de profundidade: o padrão é 1,
   contado a partir da raiz. Relação que precisa sair aninhada declara `.depth(n)` no transformer.
   Um `Item` dentro de um array comum (`.map`) não é resolvido e vaza o model cru: use um
@@ -134,39 +143,40 @@ compile o shared antes.
 
 ## Revisão (etapa 3)
 
-- **A fila na tela.** `GET /review?language=` (`ReviewService`) é a fila do `QueueService` com o que
-  cada card precisa: a frase de origem (a da ocorrência mais recente, ou `cards.example`) com a
-  posição da palavra, o sentido, a leitura, o baralho e os intervalos de cada resposta, em minutos
-  (`preview` do motor, que só calcula).
-- **O exercício vem do degrau** (`exercise_plan.ts`, puro). Todo degrau pede a resposta escrita:
-  **nada de só reconhecer nem de completar lacuna** (pedido do dono do produto: o aprendizado
-  vem do esforço de montar a frase).
-  - 1 tradução da frase de origem: ela em português, para escrever no idioma (sem frase de
-    origem, uma frase nova);
-  - 2 tradução de uma frase nova. Com `adapter.dictation` (mandarim), uma vez sim, outra não
-    (`reps` ímpar) é ditado da frase de origem;
-  - 3 transformação de uma frase nova com UMA mudança (passado, futuro, negativo, afirmativo,
-    pergunta, outro sujeito);
-  - 4 reescrita com DUAS mudanças juntas (nunca passado com futuro, nem negativo com afirmativo);
-  - 5 e 6 produção livre, sem gabarito.
-- **A IA só escreve a frase** (`POST /review/exercises`, `cardIds` até 10, `ExerciseService`),
-  numa chamada por pedido, com as mesmas chaves e limites da análise de sentidos
-  (`ai_calls.purpose = 'exercicios'`). O servidor confere (`exercise_generation.ts`): a
-  tradução da origem tem como referência a própria frase de origem; a frase nova tem o termo
-  exato e não é a de origem; a transformação tem o número certo de mudanças, que combinam, e a
-  reescrita tem o termo e muda a frase. Falhou: mais uma vez; depois, sem IA: reescrever a frase
-  de origem com uma mudança (duas no degrau 4), sem gabarito, ou ditado no degrau 2 do mandarim.
-  Sem frase de origem, produção livre. A IA nunca decide degrau nem data.
-- **Exercício guardado.** O que a IA gerou fica em `exercises` (card, degrau) e volta igual até a
-  resposta: `CardService.answer` marca `used_at` no degrau de antes, e a próxima aparição pede
-  outro.
+- **A fila na tela.** `GET /review?language=` (`ReviewService`, `ReviewQueueView`) é a fila do
+  `QueueService` com o que cada card precisa: o tipo e a mudança, o enunciado (`exercise`:
+  `instruction`, `prompt`, `reference`), o card do sentido (`senseCardId`, onde se pede a ajuda),
+  a frase da nota com a posição da palavra, o sentido, a leitura, o baralho e os intervalos de
+  cada resposta, em minutos (`preview` do motor, que só calcula).
+- **Tudo é produção escrita: nada de só reconhecer nem de completar lacuna** (pedido do dono do
+  produto: o aprendizado vem do esforço de montar a frase).
+- **Os cards nascem com o enunciado; a revisão não chama a IA.** Quando a nota nasce
+  (`NoteService.ensure`, ao pôr a ocorrência no sentido), ela vem com o card `criar` e o status
+  `gerando` (ou `sem_ia`, sem chave nenhuma). A `CardQueue` (como a fila da análise: dentro do
+  processo, 1,5 s para juntar, retomada no boot pelo `analysis_provider`, desligada nos testes)
+  chama `CardGenerationService.generatePending`: até 5 notas por chamada, com as mesmas chaves e
+  limites da análise de sentidos (`ai_calls.purpose = 'cards'`).
+  - A IA recebe a palavra como está na frase, o sentido, a frase e as mudanças do idioma
+    (`adapter.sentenceChanges`; o mandarim ainda não tem nenhuma, ver VUL-27) e devolve a
+    tradução da frase e uma referência por mudança que cabe, com a forma da palavra nela
+    (`term_in_reference`: "went" para "go").
+  - O servidor confere (`card_generation.ts`, puro): a tradução existe e não é a frase; cada
+    mudança foi pedida, não se repete, muda a frase, contém a palavra (na forma dita), a pergunta
+    termina em "?" e as mudanças que pedem detalhe (`outro_sujeito`, `discurso_indireto`) o têm.
+    Mudança recusada só fica de fora. Tradução recusada: mais uma vez; depois a nota fica
+    `sem_ia`, só com o criar.
+  - O enunciado é do servidor (`sentence_changes.ts`): "Traduza para o inglês", "Passe para a
+    negativa", "Troque o sujeito por “she”". A IA nunca decide data.
+- **Ciclo da nota.** A mesma frase no mesmo sentido, em outro texto, é a mesma nota. Desmarcar
+  (ou "não é esse") solta a nota (`NoteService.release`): passa para outra marca da mesma frase;
+  sem outra, é arquivada se já teve revisão, ou apagada.
 - **Conferir.** `adapter.matchesAnswer` compara sem maiúsculas, pontuação e espaços. É só um
   sinal: quem diz se saiu limpo é a pessoa.
-- **Front** (`pages/revisao.vue`): todo card tem o campo de resposta; Enter confere, 1/2/3
-  respondem. A ajuda (tradução,
-  IPA ou pinyin) vem pelo reveal, conta no card e manda `helpUsed`. "Ouvir" sai pelo `useAudio`;
-  "Ouvir na vida real" abre `adapter.realLifeUrl` (YouGlish); `RecordAttempt.vue` grava a
-  tentativa só na aba, sem mandar nada ao servidor.
+- **Front** (`pages/revisao.vue`): o rótulo do card (`reviewCardLabel`: traduzir, negativa,
+  criar…), o enunciado e o campo de resposta; Enter confere, 1/2/3 respondem. A ajuda (tradução,
+  IPA ou pinyin) vem pelo reveal no card do sentido, conta lá e manda `helpUsed`. "Ouvir" sai
+  pelo `useAudio`; "Ouvir na vida real" abre `adapter.realLifeUrl` (YouGlish);
+  `RecordAttempt.vue` grava a tentativa só na aba, sem mandar nada ao servidor.
 
 ## Fontes e leitor (etapa 2)
 
@@ -210,9 +220,11 @@ compile o shared antes.
   - A definição no próprio idioma do lexema (inglês explicado em inglês) aparece direto. A
     tradução (zh→en, en→pt) é pedida.
   - O IPA também fica escondido até o pedido.
-- **Cores no texto**, por `wordState` do card do sentido marcado NESTE texto:
-  - `trava`: lapses ≥ 2;
-  - `alvo`: degrau ≥ 3;
+- **Cores no texto**, por `wordState` do card do sentido marcado NESTE texto, a partir dos cards
+  das frases dele (`card_progress.ts`, `progressOf`):
+  - `trava`: os lapses dos cards das frases somam 2 ou mais;
+  - `alvo`: a tradução está firme: o card `traduzir` de alguma frase está em revisão com
+    estabilidade de pelo menos 7 dias (`FIRM_STABILITY_DAYS`);
   - `user`: tem card;
   - `sabida`: o sentido está sabido ("já sei", ver abaixo).
 
@@ -229,9 +241,9 @@ compile o shared antes.
   Nos textos em mandarim, só os caracteres aparecem, sem pinyin sobre o texto.
 - **Cobertura aproximada.** É a % das palavras do texto, contando repetições, que estão numa
   marca deste texto com o sentido sabido, ou cuja palavra tem algum card em estudo (não sabido)
-  no degrau ≥ 3. É aproximada porque uma palavra sem marca não diz em que sentido foi usada; por
-  isso o "já sei" só conta onde está marcado. É calculada ao salvar e recalculada ao abrir o
-  texto no leitor.
+  com a tradução firme (o `alvo`). É aproximada porque uma palavra sem marca não diz em que
+  sentido foi usada; por isso o "já sei" só conta onde está marcado. É calculada ao salvar e
+  recalculada ao abrir o texto no leitor.
 - **Progresso.** `PATCH /texts/:id/progress` registra até onde a pessoa leu, e o valor só aumenta.
 - **Endpoints** (todos com login, filtrados pelo usuário):
   - `GET /sources?language=` e `POST /sources`;
@@ -344,7 +356,9 @@ A unidade de estudo é a palavra NUM SENTIDO, vista num contexto, nunca a palavr
     card "a definir";
   - pôr no sentido: se o card "a definir" só tem esta ocorrência, ele mesmo vira o card do sentido
     (o histórico fica); senão a ocorrência muda para o card do sentido, criado ou desarquivado;
-  - card que fica sem ocorrência: sem revisão é apagado; com revisão é arquivado.
+  - card que fica sem ocorrência: sem revisão (nenhum card das frases respondido) é apagado; com
+    revisão é arquivado;
+  - pôr no sentido cria a nota da frase (ver "Revisão"); trocar de sentido solta a nota antiga.
 - **Já sei (neste sentido)** (VUL-14). O saber é do SENTIDO, nunca da palavra solta: "like"
   (gostar) sabido não faz "like" (parecido) sabido.
   - **É uma marca.** "Já sei" pelo menu é `POST /texts/:id/marks` com `known: true`: a
@@ -548,7 +562,7 @@ As regras valem para todas:
 - a chave é conferida no provedor antes de guardar, fica cifrada no banco e nunca volta inteira;
 - só o servidor chama o provedor;
 - a chave do usuário vem antes da do app, e os limites de gasto valem só para a do app;
-- a IA fica fora do core e nunca decide data nem degrau (regra 7).
+- a IA fica fora do core e nunca decide data (regra 7).
 
 Todas ficam em `user_api_keys` (uma por usuário e provedor), lidas e gravadas só pelo
 `ApiKeyStore` (`app/services/keys`). Quem confere a chave é o serviço de cada tipo
@@ -678,10 +692,11 @@ Mais cuidados nos testes:
   - cobertura e progresso;
   - o jieba no servidor e as definições do WordNet;
   - as telas Fontes e Leitor.
-- **Etapa 3 (revisão)**, feita a tela Revisão: a fila do dia com o exercício de cada degrau,
-  sempre de produção escrita (tradução, transformação, reescrita, frase livre; ditado no
-  mandarim), gravar a tentativa e ouvir na vida real. A tela Sessão continua vazia. Ainda não entraram o traço a traço do
-  caractere e a correção da produção livre.
+- **Etapa 3 (revisão)**, feita a tela Revisão, sempre de produção escrita, gravar a tentativa e
+  ouvir na vida real. Na VUL-30 o degrau saiu: cada frase marcada num sentido vira vários cards
+  (traduzir, cada mudança, criar), cada um com o próprio FSRS, escritos pela IA ao nascer. A tela
+  Sessão continua vazia. Ainda não entraram o traço a traço do caractere, as mudanças do
+  mandarim (VUL-27) e a correção da produção livre.
 - **Etapa de áudio**, concluída. Entregou:
   - o áudio gerado no servidor (ElevenLabs), com cache por usuário em disco ou bucket;
   - a chave do próprio usuário (BYOK) e a tela Configurações, com a voz de cada idioma;
