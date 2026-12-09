@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
-import type { ReviewItem } from '@prosa/shared'
+import type { ReviewCorrectionView, ReviewItem } from '@prosa/shared'
 import RevisaoPage from '~/pages/revisao.vue'
 import { shortInterval, waitMessage } from '~/utils/review'
 
@@ -15,6 +15,15 @@ const fake = vi.hoisted(() => {
     answers: [] as { cardId: number; body: Record<string, unknown> }[],
     reveals: [] as { cardId: number; what: string }[],
     played: [] as string[],
+    corrections: [] as { cardId: number; typed: string }[],
+    /** O que a IA (falsa) responde à correção. */
+    correction: (typed: string): ReviewCorrectionView => ({
+      exact: false,
+      correct: true,
+      corrected: typed,
+      mistakes: [],
+      tip: '',
+    }),
   }
   return { state }
 })
@@ -70,6 +79,10 @@ mockNuxtImport('useReadingApi', () => () => ({
   async answer(cardId: number, body: Record<string, unknown>) {
     fake.state.answers.push({ cardId, body })
   },
+  async correct(cardId: number, typed: string) {
+    fake.state.corrections.push({ cardId, typed })
+    return fake.state.correction(typed)
+  },
   async reveal(cardId: number, what: string) {
     fake.state.reveals.push({ cardId, what })
     return {
@@ -100,7 +113,19 @@ const press = (key: string) => window.dispatchEvent(new KeyboardEvent('keydown',
 
 describe('Revisão', () => {
   beforeEach(() => {
-    Object.assign(fake.state, { answers: [], reveals: [], played: [] })
+    Object.assign(fake.state, {
+      answers: [],
+      reveals: [],
+      played: [],
+      corrections: [],
+      correction: (typed: string): ReviewCorrectionView => ({
+        exact: false,
+        correct: true,
+        corrected: typed,
+        mistakes: [],
+        tip: '',
+      }),
+    })
     const session = useSessionStore()
     session.user = { id: 1, fullName: 'Ana', email: 'ana@prosa.test', role: 'member' }
     session.ready = true
@@ -113,8 +138,10 @@ describe('Revisão', () => {
 
     // card de traduzir: a frase de origem em português, para escrever em inglês
     expect(page.find('[data-testid="rev-pos"]').text()).toBe('1 / 2')
-    expect(page.find('[data-testid="rev-kind"]').text()).toBe('traduzir')
+    expect(page.find('[data-testid="rev-kind"]').text()).toBe('Traduza')
     expect(page.text()).toContain('Traduza para o inglês')
+    // o "?" só existe nas mudanças
+    expect(page.find('[data-testid="rev-change-help"]').exists()).toBe(false)
     expect(page.text()).toContain('Ela deu uma resposta minuciosa.')
     expect(page.text()).toContain('Notas da semana · travou 2× · pediu ajuda 1×')
     expect(page.text()).not.toContain('/rɪˈlʌktənt/')
@@ -125,7 +152,10 @@ describe('Revisão', () => {
     await page.find('#rev-in').setValue('She gave a thorough answer')
     press('Enter')
     await flushPromises()
-    expect(page.find('[data-testid="rev-typed"]').classes()).toContain('ok')
+    // sem o ponto final não é igual à referência: a IA corrige (e aceita)
+    expect(fake.state.corrections).toEqual([{ cardId: 1, typed: 'She gave a thorough answer' }])
+    expect(page.find('[data-testid="rev-typed"]').classes()).toContain('right')
+    expect(page.find('[data-testid="rev-correction"]').text()).toContain('Está certo')
     expect(page.find('[data-testid="rev-term"]').text()).toBe('thorough')
     expect(page.text()).toContain('/rɪˈlʌktənt/')
     // a referência é a própria frase de origem: ela não aparece duas vezes
@@ -143,9 +173,17 @@ describe('Revisão', () => {
     expect(page.find('[data-testid="rev-pos"]').text()).toBe('2 / 2')
     expect(page.find('[data-testid="rev-kind"]').text()).toBe('negativa')
     expect(page.text()).toContain('Passe para a negativa')
+    // o "?" explica a mudança: o que é, como se faz e um exemplo
+    await page.find('[data-testid="rev-change-help"]').trigger('click')
+    await flushPromises()
+    const guide = document.querySelector('[data-testid="rev-change-guide"]')
+    expect(guide?.textContent).toContain('Dizer que algo NÃO acontece.')
+    expect(guide?.textContent).toContain('She doesn’t like tea.')
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await flushPromises()
     // na mudança a palavra já está no enunciado: fica à vista
     expect(page.find('[data-testid="rev-term"]').text()).toBe('reluctant')
-    await page.find('#rev-in').setValue('The team was not reluctant to change')
+    await page.find('#rev-in').setValue('  the team was NOT reluctant to change. ')
 
     const helpButton = page.findAll('button').find((button) => button.text() === 'Pedir tradução')!
     await helpButton.trigger('click')
@@ -156,10 +194,12 @@ describe('Revisão', () => {
     const check = page.findAll('button').find((button) => button.text().startsWith('Conferir'))!
     await check.trigger('click')
     await flushPromises()
-    expect(page.find('[data-testid="rev-typed"]').classes()).toContain('ok')
-    expect(page.find('[data-testid="rev-reference"]').text()).toBe(
-      'The team was not reluctant to change.'
-    )
+    // igual à referência (só espaços e maiúsculas mudam): a IA não entra
+    expect(fake.state.corrections).toHaveLength(1)
+    expect(page.find('[data-testid="rev-typed"]').classes()).toContain('right')
+    expect(page.find('[data-testid="rev-correction"]').text()).toBe('✓ Igual à referência.')
+    // a referência diria o mesmo que a resposta: não se repete
+    expect(page.find('[data-testid="rev-reference"]').exists()).toBe(false)
 
     // ouvir a referência sai pelo useAudio (áudio gerado no servidor)
     const listen = page.findAll('button').find((button) => button.text() === 'Ouvir a referência')!
@@ -171,12 +211,48 @@ describe('Revisão', () => {
     await flushPromises()
     expect(fake.state.answers[1]).toMatchObject({
       cardId: 2,
-      body: { answer: 'travei', typed: 'The team was not reluctant to change', helpUsed: true },
+      body: { answer: 'travei', typed: 'the team was NOT reluctant to change.', helpUsed: true },
     })
 
     expect(page.text()).toContain('Fila encerrada')
     expect(page.text()).toContain('2 de 2')
     expect(page.text()).toContain('1 saiu limpa. As outras voltam antes.')
+  })
+
+  it('a resposta errada volta corrigida, com a explicação', async () => {
+    fake.state.correction = () => ({
+      exact: false,
+      correct: false,
+      corrected: 'She gave a thorough answer.',
+      mistakes: [
+        { wrong: '', right: 'a', why: 'faltou o artigo antes de “thorough answer”' },
+        { wrong: 'answer', right: 'answer.', why: 'falta o ponto final' },
+      ],
+      tip: '',
+    })
+    const page = await mountSuspended(RevisaoPage)
+    await flushPromises()
+
+    await page.find('#rev-in').setValue('She gave thorough answer')
+    press('Enter')
+    await flushPromises()
+
+    // errou: borda vermelha; a correção marca o que entrou; cada erro numa linha
+    const typedBox = page.find('[data-testid="rev-typed"]')
+    expect(typedBox.classes()).toContain('wrong')
+    expect(typedBox.text()).toBe('She gave thorough answer')
+    const corrected = page.find('[data-testid="rev-corrected"]')
+    expect(corrected.text()).toBe('She gave a thorough answer.')
+    expect(corrected.findAll('mark.good').map((mark) => mark.text())).toEqual(['a', '.'])
+    const mistakes = page.findAll('[data-testid="rev-mistakes"] li')
+    expect(mistakes).toHaveLength(2)
+    expect(mistakes[0]!.text()).toContain('faltou')
+    expect(mistakes[0]!.find('mark.good').text()).toBe('a')
+    expect(mistakes[1]!.find('s.bad').text()).toBe('answer')
+    expect(mistakes[1]!.text()).toContain('falta o ponto final')
+    // com a correção na tela, a referência não se repete
+    expect(page.find('[data-testid="rev-reference"]').exists()).toBe(false)
+    page.unmount()
   })
 
   it('formata o intervalo', () => {

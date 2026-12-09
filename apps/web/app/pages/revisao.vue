@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import {
+  exactAnswer,
   getLanguageAdapter,
   reviewCardLabel,
   type ReviewAnswer,
+  type ReviewCorrectionView,
   type ReviewItem,
 } from '@prosa/shared'
 
@@ -33,6 +35,14 @@ const typed = ref('')
 const helpUsed = ref(false)
 const help = ref<string | null>(null)
 const busy = ref<'answer' | 'help' | null>(null)
+/**
+ * A correção do que se escreveu, pedida ao conferir: igual à referência
+ * (sem espaços nas pontas e sem maiúsculas), sai daqui mesmo; o resto vai
+ * para a IA. Ela só aponta: quem diz como saiu é a pessoa.
+ */
+const correction = ref<ReviewCorrectionView | null>(null)
+const correcting = ref(false)
+const correctionError = ref('')
 let startedAt = Date.now()
 
 const item = computed(() => items.value[index.value] ?? null)
@@ -45,10 +55,75 @@ const done = computed(() => !loading.value && !error.value && index.value >= ite
 const hideTerm = computed(() => item.value?.card.kind === 'traduzir' && !flipped.value)
 /** O enunciado da tradução está em português; o resto, no idioma estudado. */
 const promptLang = computed(() => (item.value?.card.kind === 'traduzir' ? 'pt-BR' : adapter.value.locale))
-const matches = computed(() => {
-  const reference = exercise.value?.reference
-  if (!reference) return null
-  return adapter.value.matchesAnswer(reference, typed.value)
+/** Certo ou errado pela correção; null enquanto ela não chega (ou sem ela). */
+const matches = computed(() => correction.value?.correct ?? null)
+/**
+ * O enunciado com a palavra marcada, quando ela está nele (mudança, criar):
+ * aí a palavra solta em cima seria repetida. No traduzir o enunciado é em
+ * português, e a palavra fica sozinha (escondida até conferir).
+ */
+const promptParts = computed(() => {
+  const current = item.value
+  const prompt = exercise.value?.prompt
+  if (!current || !prompt || current.card.kind === 'traduzir') return null
+  const term = current.lexeme.term
+  const at = prompt.toLowerCase().indexOf(term.toLowerCase())
+  if (at < 0) return null
+  return {
+    before: prompt.slice(0, at),
+    term: prompt.slice(at, at + term.length),
+    after: prompt.slice(at + term.length),
+  }
+})
+/**
+ * O pedido do card com a palavra-chave marcada: o nome da mudança
+ * ("Passe para a negativa"), ou a palavra que começa como o tipo ("Traduza"
+ * para traduzir); sem nenhuma das duas, a primeira palavra ("Escreva").
+ */
+const taskParts = computed(() => {
+  const current = item.value
+  const instruction = exercise.value?.instruction
+  if (!current || !instruction) return null
+  const label = reviewCardLabel(current.card).toLowerCase()
+  const lower = instruction.toLowerCase()
+  let at = lower.indexOf(label)
+  let length = label.length
+  if (at < 0) {
+    const stem = lower.match(new RegExp(`\\b${label.slice(0, 5)}\\p{L}*`, 'u'))
+    const first = lower.match(/^\p{L}+/u)
+    const found = stem ?? first
+    if (!found) return { before: '', key: instruction, after: '' }
+    at = found.index ?? 0
+    length = found[0].length
+  }
+  return {
+    before: instruction.slice(0, at),
+    key: instruction.slice(at, at + length),
+    after: instruction.slice(at + length),
+  }
+})
+/** O que a mudança pede, explicado (o "?"), quando o idioma tem o guia dela. */
+const changeGuide = computed(() => {
+  const change = item.value?.card.change
+  return change ? (adapter.value.changeGuides[change] ?? null) : null
+})
+/**
+ * A referência é a reserva da correção: aparece quando a IA não corrige
+ * (nada digitado, sem IA, erro) e na resposta certa com outras palavras
+ * (outra forma de dizer). Enquanto a IA corrige, espera, para não aparecer e
+ * sumir em seguida.
+ */
+const showReference = computed(() => {
+  if (!exercise.value?.reference || correcting.value) return false
+  if (!typed.value.trim() || correctionError.value) return true
+  const current = correction.value
+  return current !== null && current.correct && !current.exact
+})
+/** Resposta errada: o que estava errado (vermelho) e o que a correção pôs (verde). */
+const diff = computed(() => {
+  const current = correction.value
+  if (!current || current.correct) return null
+  return answerDiff(typed.value.trim(), current.corrected, adapter.value.locale)
 })
 /** A frase de origem depois de conferir, quando ela não está já na tela. */
 const origin = computed(() => {
@@ -86,12 +161,35 @@ function resetCard() {
   typed.value = ''
   helpUsed.value = false
   help.value = null
+  correction.value = null
+  correcting.value = false
+  correctionError.value = ''
   startedAt = Date.now()
 }
 
 function flip() {
   if (!item.value || flipped.value) return
   flipped.value = true
+  void correct()
+}
+
+async function correct() {
+  const current = item.value
+  const text = typed.value.trim()
+  if (!current || !text) return
+  if (exactAnswer(current.exercise.reference, text)) {
+    correction.value = { exact: true, correct: true, corrected: text, mistakes: [], tip: '' }
+    return
+  }
+  correcting.value = true
+  try {
+    const result = await reading.correct(current.card.id, text)
+    if (item.value === current) correction.value = result
+  } catch (cause) {
+    if (item.value === current) correctionError.value = apiErrorMessage(cause)
+  } finally {
+    if (item.value === current) correcting.value = false
+  }
 }
 
 async function answer(value: ReviewAnswer) {
@@ -230,10 +328,48 @@ watch(() => preferences.language, load, { immediate: true })
             <span class="chip">
               {{ lexemeKindLabel(item.lexeme.kind) }} · {{ item.sense?.gloss ?? 'sentido a definir' }}
             </span>
-            <span class="tipo" data-testid="rev-kind">{{ reviewCardLabel(item.card).toLowerCase() }}</span>
           </div>
 
-          <div class="term" :lang="adapter.locale" data-testid="rev-term">
+          <!-- A tarefa do card: o pedido, com a palavra-chave (futuro, negativa…) no marca-texto -->
+          <p v-if="taskParts" class="task" :class="`task-${item.card.kind}`">
+            {{ taskParts.before }}<mark data-testid="rev-kind">{{ taskParts.key }}</mark>{{ taskParts.after }}
+            <UPopover v-if="changeGuide" :content="{ side: 'bottom', align: 'start' }">
+              <button
+                type="button"
+                class="about"
+                :aria-label="`O que é: ${taskParts.key}`"
+                title="O que é isso?"
+                data-testid="rev-change-help"
+              >
+                ?
+              </button>
+              <template #content>
+                <div class="guide" data-testid="rev-change-guide">
+                  <span class="lbl">{{ reviewCardLabel(item.card) }}</span>
+                  <p class="guide-what">
+                    {{ changeGuide.what }}
+                  </p>
+                  <p class="guide-how">
+                    {{ changeGuide.how }}
+                  </p>
+                  <p class="guide-ex" :lang="adapter.locale">
+                    <span>{{ changeGuide.example.from }}</span>
+                    <span class="arrow" aria-hidden="true">→</span>
+                    <b>{{ changeGuide.example.to }}</b>
+                  </p>
+                </div>
+              </template>
+            </UPopover>
+          </p>
+
+          <!-- A palavra solta só quando ela não está no enunciado (lá ela vem marcada) -->
+          <div
+            v-if="!promptParts"
+            class="term"
+            :class="{ long: item.lexeme.term.length > 24 }"
+            :lang="adapter.locale"
+            data-testid="rev-term"
+          >
             <span v-if="hideTerm" class="faint" title="Aparece depois de conferir">？</span>
             <template v-else>
               {{ item.lexeme.term }}
@@ -244,8 +380,13 @@ watch(() => preferences.language, load, { immediate: true })
           </div>
 
           <template v-if="exercise">
-            <p class="sent" :lang="promptLang" data-testid="rev-prompt">
-              {{ exercise.prompt }}
+            <p class="sent" :class="{ main: promptParts }" :lang="promptLang" data-testid="rev-prompt">
+              <template v-if="promptParts">
+                {{ promptParts.before }}<b data-testid="rev-term">{{ promptParts.term }}</b>{{ promptParts.after }}
+              </template>
+              <template v-else>
+                {{ exercise.prompt }}
+              </template>
             </p>
             <div v-if="!flipped && !hideTerm" class="acts">
               <UButton size="sm" variant="outline" @click="listen(item.lexeme.term, { word: true })">
@@ -254,7 +395,7 @@ watch(() => preferences.language, load, { immediate: true })
             </div>
 
             <div v-if="!flipped" class="tf">
-              <label for="rev-in">{{ exercise.instruction }}</label>
+              <label for="rev-in">Sua resposta</label>
               <input
                 id="rev-in"
                 v-model="typed"
@@ -269,27 +410,74 @@ watch(() => preferences.language, load, { immediate: true })
               <label>Você escreveu</label>
               <div
                 class="tf-out"
-                :class="{ ok: matches === true, no: matches === false }"
+                :class="{ right: matches === true, wrong: matches === false }"
                 :lang="adapter.locale"
                 data-testid="rev-typed"
               >
-                <template v-if="typed.trim()">
+                <template v-if="diff">
+                  <template v-for="(piece, at) in diff.typed" :key="at">
+                    <mark v-if="piece.changed" class="bad">{{ piece.text }}</mark>
+                    <span v-else>{{ piece.text }}</span>
+                  </template>
+                </template>
+                <template v-else-if="typed.trim()">
                   {{ typed.trim() }}
                 </template>
                 <span v-else class="faint">— nada digitado —</span>
               </div>
-              <template v-if="exercise.reference">
-                <label class="ref">Referência</label>
-                <div class="tf-out ok" :lang="adapter.locale" data-testid="rev-reference">
+              <!-- A correção: sem IA quando é igual à referência -->
+              <div v-if="typed.trim()" class="fix" data-testid="rev-correction" aria-live="polite">
+                <p v-if="correcting" class="mute">
+                  Corrigindo…
+                </p>
+                <p v-else-if="correctionError" class="mute">
+                  {{ correctionError }}
+                </p>
+                <template v-else-if="correction">
+                  <p v-if="correction.correct" class="verdict">
+                    <span aria-hidden="true">✓</span>
+                    <template v-if="correction.exact">
+                      Igual à referência.
+                    </template>
+                    <template v-else>
+                      Está certo{{ exercise.reference ? ', mesmo diferente da referência' : '' }}.
+                    </template>
+                  </p>
+                  <template v-else>
+                    <label class="ref">Correção</label>
+                    <div class="tf-out" :lang="adapter.locale" data-testid="rev-corrected">
+                      <template v-for="(piece, at) in diff?.corrected ?? []" :key="at">
+                        <mark v-if="piece.changed" class="good">{{ piece.text }}</mark>
+                        <span v-else>{{ piece.text }}</span>
+                      </template>
+                    </div>
+                    <ol v-if="correction.mistakes.length > 0" class="mistakes" data-testid="rev-mistakes">
+                      <li v-for="(mistake, at) in correction.mistakes" :key="at">
+                        <span class="num" aria-hidden="true">{{ at + 1 }}</span>
+                        <span v-if="mistake.wrong || mistake.right" class="pair" :lang="adapter.locale">
+                          <s v-if="mistake.wrong" class="bad">{{ mistake.wrong }}</s>
+                          <span v-else class="gap">faltou</span>
+                          <span class="arrow" aria-hidden="true">→</span>
+                          <mark v-if="mistake.right" class="good">{{ mistake.right }}</mark>
+                          <span v-else class="gap">tirar</span>
+                        </span>
+                        <span class="why">{{ mistake.why }}</span>
+                      </li>
+                    </ol>
+                  </template>
+                  <p v-if="correction.tip" class="tip" data-testid="rev-tip">
+                    <span class="tip-lbl">dica</span>
+                    {{ correction.tip }}
+                  </p>
+                </template>
+              </div>
+              <div v-if="showReference" class="reference">
+                <span class="lbl">Referência</span>
+                <p :lang="adapter.locale" data-testid="rev-reference">
                   {{ exercise.reference }}
-                </div>
-                <div class="acts">
-                  <UButton size="sm" variant="outline" @click="listen(exercise.reference)">
-                    Ouvir a referência
-                  </UButton>
-                </div>
-              </template>
-              <p v-else class="mute note">
+                </p>
+              </div>
+              <p v-else-if="!exercise.reference" class="mute note">
                 Sem gabarito: releia o que escreveu, confira se a palavra está no sentido certo e
                 diga com sinceridade como saiu.
               </p>
@@ -312,11 +500,22 @@ watch(() => preferences.language, load, { immediate: true })
             <span v-else class="faint">a ajuda fica contada: com ela, “saiu limpo” vale “travei”</span>
           </div>
 
-          <div v-if="flipped" class="acts">
+          <!-- Ouvir, numa linha só -->
+          <div v-if="flipped" class="acts listen">
             <UButton
-              v-if="item.sentence"
+              v-if="exercise?.reference"
               size="sm"
               variant="outline"
+              icon="i-lucide-volume-2"
+              @click="listen(exercise.reference)"
+            >
+              Ouvir a referência
+            </UButton>
+            <UButton
+              v-if="item.sentence && item.sentence.text !== exercise?.reference"
+              size="sm"
+              variant="outline"
+              icon="i-lucide-volume-2"
               @click="listen(item.sentence.text)"
             >
               Ouvir a frase
@@ -324,7 +523,8 @@ watch(() => preferences.language, load, { immediate: true })
             <UButton
               v-if="realLife"
               size="sm"
-              variant="outline"
+              variant="ghost"
+              trailing-icon="i-lucide-external-link"
               :to="realLife"
               target="_blank"
               rel="noopener noreferrer"
@@ -374,20 +574,53 @@ watch(() => preferences.language, load, { immediate: true })
 </template>
 
 <style scoped>
-.rev-wrap { max-width: min(46rem, 92%); margin: 0 auto; }
+.rev-wrap { max-width: min(62rem, 100%); margin: 0 auto; }
 .rev-card {
   background: var(--sup); border: 1px solid var(--nevoa); border-radius: 16px; padding: 34px;
   min-height: 290px; display: flex; flex-direction: column;
 }
-.top { display: flex; justify-content: space-between; gap: 14px; margin-bottom: 14px; }
-.tipo {
-  font-family: var(--font-mono); font-size: 0.6562rem; padding: 3px 9px; border-radius: 6px;
-  border: 1px solid var(--tinta); color: var(--tinta); white-space: nowrap;
+.top { display: flex; margin-bottom: 14px; }
+/* o sentido pode ser longo: quebra a linha dentro do card */
+.top .chip { min-width: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.5; }
+/*
+ * a tarefa: o pedido, com a palavra-chave passada no marca-texto (pontas tortas, como a caneta);
+ * a cor diz o tipo: traduzir azul, mudança lilás, criar verde-água
+ */
+.task { font-size: 0.9375rem; color: var(--chumbo); margin-bottom: 12px; }
+.task mark {
+  --marca: var(--mk-sel);
+  color: var(--mk-ink); font-weight: 500; padding: .05em .3em; margin: 0 -.05em;
+  background: linear-gradient(100deg, transparent .6%, var(--marca) 2.5%, var(--marca) 96%, transparent 99%);
+  border-radius: .7em .25em .8em .3em; box-decoration-break: clone; -webkit-box-decoration-break: clone;
 }
+.task-traduzir mark { --marca: var(--mk-sabida); }
+.task-mudanca mark { --marca: var(--mk-fala); }
+.task-criar mark { --marca: var(--capa-7); }
+/* o "?" no fim do pedido: o que é a mudança, como se faz e um exemplo */
+.about {
+  display: inline-grid; place-items: center; vertical-align: .1em; margin-left: 6px;
+  width: 1.25rem; height: 1.25rem; border-radius: 50%; border: 1px solid var(--nevoa);
+  background: var(--papel); color: var(--fumaca); cursor: pointer;
+  font-family: var(--font-mono); font-size: 0.6875rem; line-height: 1;
+}
+.about:hover, .about[data-state='open'] { border-color: var(--tinta); color: var(--tinta); }
+.guide { max-width: 26rem; padding: 14px 16px; font-size: 0.8125rem; line-height: 1.55; }
+.guide-what { margin-top: 6px; color: var(--tinta); font-weight: 500; }
+.guide-how { margin-top: 6px; color: var(--chumbo); }
+.guide-ex {
+  margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: var(--areia);
+  display: flex; flex-wrap: wrap; gap: 4px 8px; color: var(--chumbo);
+}
+.guide-ex b { color: var(--tinta); font-weight: 500; }
+.guide-ex .arrow { color: var(--cinza); }
 .term { font-size: clamp(2.1rem, 3vw, 4rem); font-weight: 500; letter-spacing: -.04em; line-height: 1.1; }
 .ipa { font-family: var(--font-mono); font-size: 1rem; color: var(--cinza); margin-top: 10px; }
 .sent { font-size: 1.0625rem; line-height: 1.6; margin-top: 16px; color: var(--chumbo); }
 .sent b { color: var(--tinta); font-weight: 500; box-shadow: inset 0 -2px 0 var(--tinta); }
+.term.long { font-size: clamp(1.5rem, 2vw, 2.4rem); letter-spacing: -.03em; }
+/* o enunciado com a palavra marcada faz o papel do título */
+.sent.main { font-size: clamp(1.35rem, 1.7vw, 2rem); line-height: 1.35; margin-top: 4px; color: var(--tinta); letter-spacing: -.02em; }
+.sent.main b { box-shadow: inset 0 -.12em 0 var(--mk-user); background: var(--mk-user); color: var(--mk-ink); border-radius: 4px; padding: 0 .12em; font-weight: 500; }
 .faint { color: var(--cinza); }
 .mute { color: var(--fumaca); }
 .mono { font-family: var(--font-mono); }
@@ -412,6 +645,49 @@ watch(() => preferences.language, load, { immediate: true })
 }
 .tf-out.ok { border-color: var(--tinta); }
 .tf-out.no { border-style: dashed; border-color: var(--chumbo); }
+/*
+ * A correção: as caixas ficam no fundo do papel; só o trecho ganha cor, vermelho pastel no que
+ * estava errado e verde no que a correção pôs. A borda diz se acertou (verde) ou errou (vermelho).
+ */
+.tf-out.right { border-color: var(--mk-verde-forte); }
+.tf-out.wrong { border-color: var(--mk-erro-forte); }
+.tf-out mark, .mistakes mark, .mistakes s { color: var(--mk-ink); border-radius: 4px; padding: 1px 3px; }
+.tf-out mark.bad, .mistakes .bad {
+  background: var(--mk-erro); box-shadow: inset 0 -2px 0 var(--mk-erro-forte);
+  text-decoration: line-through; text-decoration-color: rgb(0 0 0 / .4);
+}
+.tf-out mark.good, .mistakes .good { background: var(--mk-verde); box-shadow: inset 0 -2px 0 var(--mk-verde-forte); }
+.fix { margin-top: 10px; font-size: 0.875rem; }
+.fix .verdict {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
+  background: var(--mk-verde); color: var(--mk-ink); font-weight: 500; font-size: 0.8125rem;
+}
+.mistakes { list-style: none; margin: 10px 0 0; padding: 0; border-top: 1px solid var(--nevoa); }
+/* cada erro numa linha: o par (errado → certo) e o motivo logo depois, quebrando como texto */
+.mistakes li {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px;
+  padding: 8px 2px; border-bottom: 1px solid var(--nevoa);
+}
+.mistakes .pair { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 6px; flex: 0 1 auto; }
+.mistakes .why { flex: 1 1 16rem; }
+.mistakes .arrow { color: var(--cinza); }
+.mistakes .gap { font-family: var(--font-mono); font-size: 0.6875rem; color: var(--cinza); }
+.mistakes .why { color: var(--chumbo); line-height: 1.5; }
+/* o número de cada erro, numa bolinha */
+.mistakes .num {
+  flex: 0 0 auto; align-self: flex-start; display: inline-grid; place-items: center;
+  width: 1.35rem; height: 1.35rem; border-radius: 50%; margin-top: .05rem;
+  background: var(--mk-erro); color: var(--mk-ink); font-family: var(--font-mono); font-size: 0.6875rem; font-weight: 600;
+}
+.fix .tip { margin-top: 10px; color: var(--fumaca); line-height: 1.5; }
+.fix .tip-lbl {
+  font-family: var(--font-mono); font-size: 0.625rem; letter-spacing: .12em; text-transform: uppercase;
+  color: var(--cinza); margin-right: 6px;
+}
+.reference { margin-top: 16px; padding: 10px 14px; border-left: 2px solid var(--tinta); background: var(--areia); border-radius: 0 10px 10px 0; }
+.reference p { margin-top: 4px; font-size: 0.9375rem; line-height: 1.5; color: var(--tinta); }
+/* os "Ouvir": com folga das linhas de cima e de baixo */
+.listen { margin: 22px 0 20px; gap: 10px; }
 .origin { margin-top: 14px; font-size: 0.875rem; color: var(--fumaca); }
 .origin .lbl { display: block; margin-bottom: 4px; }
 

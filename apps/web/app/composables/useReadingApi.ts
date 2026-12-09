@@ -6,6 +6,7 @@ import type {
   MarkView,
   RevealResult,
   ReviewAnswer,
+  ReviewCorrectionView,
   ReviewQueueView,
   SenseChoice,
   SentenceTranslationView,
@@ -184,6 +185,18 @@ export function useReadingApi() {
     /** Responde um card da frase: o FSRS dele decide quando ele volta. */
     async answer(reviewCardId: number, body: AnswerBody) {
       await api(`/review/cards/${reviewCardId}/answer`, { method: 'POST', body })
+    },
+
+    /**
+     * Corrige o que se escreveu num card da frase: igual à referência, volta
+     * sem IA; o resto, pela IA. Sem IA: 429/503 com TranslationUnavailable.
+     */
+    async correct(reviewCardId: number, typed: string) {
+      const response = await api<{ data: ReviewCorrectionView }>(
+        `/review/cards/${reviewCardId}/correction`,
+        { method: 'POST', body: { typed } }
+      )
+      return response.data
     },
   }
 }

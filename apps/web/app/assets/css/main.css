@@ -15,6 +15,8 @@
   --mk-ink: #0A0A0A; --mk-fala: #E4DCF7;
   /* verde pastel: guardado para outro cenário (não usar nas marcas nem na fala) */
   --mk-verde: #D6F0DF;
+  /* correção da revisão: errou (vermelho pastel) e acertou (o verde); o "forte" marca o trecho */
+  --mk-erro: #F8DADA; --mk-erro-forte: #EFB3B3; --mk-verde-forte: #A8DCBB;
   /* capas da estante do leitor: pastéis, com a tinta escura (--mk-ink) nos dois temas */
   --capa-1: #F5D6E6; --capa-2: #DCE7F5; --capa-3: #FDF0C7; --capa-4: #F5E1CE;
   --capa-5: #E4DCF7; --capa-6: #D6F0DF; --capa-7: #D3ECEE;
@@ -32,6 +34,7 @@
   --mk-ink: #0A0A0A; --mk-fala: #E4DCF7;
   /* verde pastel: guardado para outro cenário (não usar nas marcas nem na fala) */
   --mk-verde: #D6F0DF;
+  --mk-erro: #F8DADA; --mk-erro-forte: #EFB3B3; --mk-verde-forte: #A8DCBB;
   --grid-0: #1C1C1A;
   --grid-1: rgba(220, 231, 245, .18); --grid-2: rgba(220, 231, 245, .38);
   --grid-3: rgba(220, 231, 245, .66); --grid-4: #DCE7F5;
