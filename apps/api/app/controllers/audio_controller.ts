@@ -10,6 +10,7 @@ import {
   audioVoiceParamsValidator,
   audioVoicesValidator,
   audioVoiceValidator,
+  timedAudioValidator,
 } from '#validators/audio'
 
 @inject()
@@ -34,6 +35,15 @@ export default class AudioController {
       voice: provider && voiceId ? { provider, voiceId } : undefined,
     })
     return { data: clip }
+  }
+
+  /**
+   * GET /audio/timed: o áudio de uma frase solta (a revisão) e o tempo de
+   * cada palavra, para pintar a palavra falada. Erros como GET /audio.
+   */
+  async timed({ auth, request }: HttpContext) {
+    const { text, language } = await request.validateUsing(timedAudioValidator)
+    return { data: await this.textAudio.timed(auth.getUserOrFail(), text, language) }
   }
 
   /** GET /texts/:id/audio/pieces: os pedaços do texto para o "Ouvir tudo", sem gerar nada. */

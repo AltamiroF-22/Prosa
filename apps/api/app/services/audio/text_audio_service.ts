@@ -5,15 +5,17 @@ import {
   speechPieces,
   speechSentences,
   type LanguageAdapter,
+  type LanguageCode,
   type SpeechPiece,
   type SpokenWord,
   type TextAudioPiecesView,
   type TextAudioPieceView,
+  type TimedAudioView,
 } from '@prosa/shared'
 import audioConfig from '#config/audio'
 import Text from '#models/text'
 import type { Owner } from '#models/mixins/owned_by_user'
-import AudioService from '#services/audio/audio_service'
+import AudioService, { normalizeSpeechText } from '#services/audio/audio_service'
 import type { CharAlignment } from '#services/audio/tts_provider'
 
 /** Como o texto é cortado: em parágrafos (o "Ouvir tudo") ou em frases (o shadowing). */
@@ -74,6 +76,17 @@ export default class TextAudioService {
       index,
       words: spokenWords(getLanguageAdapter(text.language), body(piece), piece.start, alignment),
     }
+  }
+
+  /**
+   * Uma frase solta, fora de um texto do leitor (a revisão): o áudio e o
+   * tempo de cada palavra, com a posição no texto como foi pedido sem os
+   * espaços das pontas.
+   */
+  async timed(user: Owner, text: string, language: LanguageCode): Promise<TimedAudioView> {
+    const spoken = normalizeSpeechText(text)
+    const { view, alignment } = await this.audio.timedClip(user, { text: spoken, language })
+    return { ...view, words: spokenWords(getLanguageAdapter(language), spoken, 0, alignment) }
   }
 
   private findText(user: Owner, textId: number) {

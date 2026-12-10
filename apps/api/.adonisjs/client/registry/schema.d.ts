@@ -385,6 +385,19 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
+  'audio.timed': {
+    methods: ["GET","HEAD"]
+    pattern: '/audio/timed'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: ExtractQueryForGet<InferInput<(typeof import('#validators/audio').timedAudioValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['timed']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['timed']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['timed']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
   'audio.settings': {
     methods: ["GET","HEAD"]
     pattern: '/audio/settings'

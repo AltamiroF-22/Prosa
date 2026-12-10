@@ -137,6 +137,7 @@ router
 router
   .group(() => {
     router.get('audio', [controllers.Audio, 'show']).as('audio.show').use(throttleAudio)
+    router.get('audio/timed', [controllers.Audio, 'timed']).as('audio.timed').use(throttleAudio)
     router.get('audio/settings', [controllers.Audio, 'settings']).as('audio.settings')
     router
       .put('audio/keys/:provider', [controllers.Audio, 'saveKey'])

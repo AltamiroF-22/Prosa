@@ -182,6 +182,12 @@ const routes = {
     tokens: [[0,"audio"]],
     types: placeholder as Registry['audio.show']['types'],
   },
+  'audio.timed': {
+    methods: ["GET","HEAD"],
+    pattern: '/audio/timed',
+    tokens: [[0,"audio"],[0,"timed"]],
+    types: placeholder as Registry['audio.timed']['types'],
+  },
   'audio.settings': {
     methods: ["GET","HEAD"],
     pattern: '/audio/settings',

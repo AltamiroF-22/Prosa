@@ -56,6 +56,7 @@ export interface ApiDefinition {
   }
   audio: {
     show: typeof routes['audio.show']
+    timed: typeof routes['audio.timed']
     settings: typeof routes['audio.settings']
     keys: {
       save: typeof routes['audio.keys.save']

@@ -33,6 +33,7 @@ export type ScannedRoutes = {
     'cards.archive': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'cards.forget': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'audio.show': { paramsTuple?: []; params?: {} }
+    'audio.timed': { paramsTuple?: []; params?: {} }
     'audio.settings': { paramsTuple?: []; params?: {} }
     'audio.keys.save': { paramsTuple: [ParamValue]; params: {'provider': ParamValue} }
     'audio.keys.delete': { paramsTuple: [ParamValue]; params: {'provider': ParamValue} }
@@ -60,6 +61,7 @@ export type ScannedRoutes = {
     'occurrences.senses': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'decks.index': { paramsTuple?: []; params?: {} }
     'audio.show': { paramsTuple?: []; params?: {} }
+    'audio.timed': { paramsTuple?: []; params?: {} }
     'audio.settings': { paramsTuple?: []; params?: {} }
     'audio.voices': { paramsTuple?: []; params?: {} }
     'texts.audio.pieces': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -80,6 +82,7 @@ export type ScannedRoutes = {
     'occurrences.senses': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'decks.index': { paramsTuple?: []; params?: {} }
     'audio.show': { paramsTuple?: []; params?: {} }
+    'audio.timed': { paramsTuple?: []; params?: {} }
     'audio.settings': { paramsTuple?: []; params?: {} }
     'audio.voices': { paramsTuple?: []; params?: {} }
     'texts.audio.pieces': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }

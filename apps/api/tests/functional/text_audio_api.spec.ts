@@ -369,3 +369,94 @@ test.group('API de áudio do texto (shadowing, frase por frase)', (group) => {
     assert.equal(await countRows(AudioClip.query().where('user_id', bia.id)), 0)
   })
 })
+
+const timed = (client: Client, user: User, text: string) =>
+  client.get('/audio/timed').qs({ text, language: 'en' }).loginAs(user)
+
+test.group('API de áudio com o tempo de cada palavra (frase solta, revisão)', (group) => {
+  group.each.setup(() => testUtils.db().truncate())
+  group.each.setup(() => {
+    app.container.swap(Clock, () => new FixedClock(NOON))
+    drive.fake('fs')
+    return () => {
+      app.container.restore(Clock)
+      app.container.restore(TtsProviders)
+      drive.restore('fs')
+    }
+  })
+
+  test('com os provedores de verdade, o container monta o serviço (sem 500)', async ({
+    client,
+    assert,
+  }) => {
+    const ana = await createUser('ana@prosa.test')
+
+    const response = await timed(client, ana, 'I like potatoes.')
+
+    response.assertStatus(503)
+    assert.equal(body(response).code, 'nao_configurado')
+  })
+
+  test('exige login e valida o texto', async ({ client }) => {
+    const ana = await createUser('ana@prosa.test')
+
+    const anonymous = await client.get('/audio/timed').qs({ text: 'hi', language: 'en' })
+    const empty = await timed(client, ana, '   ')
+    const long = await timed(client, ana, 'a'.repeat(audioConfig.maxTextChars + 1))
+
+    anonymous.assertStatus(401)
+    empty.assertStatus(422)
+    long.assertStatus(422)
+  })
+
+  test('gera com o tempo, cada palavra com a posição na frase sem os espaços das pontas', async ({
+    client,
+    assert,
+  }) => {
+    const ana = await createUser('ana@prosa.test')
+    const [provider] = useProviders(new FakeTtsProvider('a'))
+
+    const response = await timed(client, ana, "  It's me.  ")
+
+    response.assertStatus(200)
+    const data = body(response).data
+    assert.include(data, { cached: false, provider: 'a' })
+    assert.deepEqual(data.words, [
+      { start: 0, end: 4, t0: 0, t1: 0.2 },
+      { start: 5, end: 7, t0: 0.25, t1: 0.35 },
+    ])
+    assert.equal(provider.calls[0].text, "It's me.")
+    assert.isTrue(provider.calls[0].timed)
+
+    // de novo: o mesmo arquivo, com o tempo, sem gerar
+    const again = await timed(client, ana, "It's me.")
+    assert.isTrue(body(again).data.cached)
+    assert.deepEqual(body(again).data.words, data.words)
+    assert.lengthOf(provider.calls, 1)
+  })
+
+  test('sem áudio: responde o motivo, como GET /audio', async ({ client, assert }) => {
+    const ana = await createUser('ana@prosa.test')
+    useProviders(new FakeTtsProvider('a', { fail: () => 'sem_credito' }))
+
+    const response = await timed(client, ana, 'I like potatoes.')
+
+    response.assertStatus(503)
+    assert.equal(body(response).code, 'sem_credito')
+  })
+
+  test('usuário B não reaproveita o áudio do usuário A', async ({ client, assert }) => {
+    const ana = await createUser('ana@prosa.test')
+    const bia = await createUser('bia@prosa.test')
+    const [provider] = useProviders(new FakeTtsProvider('a'))
+
+    const fromAna = await timed(client, ana, 'A private sentence.')
+    const fromBia = await timed(client, bia, 'A private sentence.')
+
+    fromBia.assertStatus(200)
+    assert.isFalse(body(fromBia).data.cached)
+    assert.notEqual(body(fromBia).data.url, body(fromAna).data.url)
+    assert.lengthOf(provider.calls, 2)
+    assert.equal(await countRows(AudioClip.query().where('user_id', bia.id)), 1)
+  })
+})
