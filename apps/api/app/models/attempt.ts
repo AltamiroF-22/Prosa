@@ -7,4 +7,6 @@ import { ownedByUser } from '#models/mixins/owned_by_user'
 export default class Attempt extends compose(AttemptSchema, ownedByUser) {
   declare language: LanguageCode
   declare answer: ReviewAnswer
+  /** A resposta que a correção sugeriu; null quando não houve sugestão. */
+  declare suggestedAnswer: ReviewAnswer | null
 }

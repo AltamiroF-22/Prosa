@@ -67,6 +67,7 @@ export class AttemptSchema extends BaseModel {
     'language',
     'reviewCardId',
     'stateBefore',
+    'suggestedAnswer',
     'typed',
     'userId',
   ] as const
@@ -91,6 +92,8 @@ export class AttemptSchema extends BaseModel {
   declare reviewCardId: number
   @column()
   declare stateBefore: number
+  @column()
+  declare suggestedAnswer: string | null
   @column()
   declare typed: string | null
   @column()

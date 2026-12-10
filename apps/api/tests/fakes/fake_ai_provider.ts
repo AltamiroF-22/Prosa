@@ -104,6 +104,7 @@ export default class FakeAiProvider implements AiProvider {
     corrected: `corrigido: ${item.answer}`,
     mistakes: [{ wrong: '', right: 'corrigido: ', why_pt: 'explicação da correção' }],
     tip_pt: '',
+    suggested_answer: 'nao_lembrei',
   })
   usage: AiUsage = { inputTokens: 1000, outputTokens: 200 }
   fail: AiErrorCode | null | ((apiKey: string) => AiErrorCode | null) = null

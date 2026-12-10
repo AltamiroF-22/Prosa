@@ -17,6 +17,7 @@ test.group('Correção da revisão: a conferência', () => {
           },
         ],
         tip_pt: '',
+        suggested_answer: 'nao_lembrei',
       },
       TYPED
     )
@@ -37,6 +38,7 @@ test.group('Correção da revisão: a conferência', () => {
           { wrong: '', right: 'the', why_pt: 'faltou o artigo' },
         ],
         tip_pt: '',
+        suggested_answer: 'travei',
       },
       'You dont need to look at bigger picture'
     )
@@ -45,6 +47,35 @@ test.group('Correção da revisão: a conferência', () => {
       { wrong: 'dont', right: "don't", why: 'apóstrofo' },
       { wrong: '', right: 'the', why: 'faltou o artigo' },
     ])
+  })
+
+  test('a sugestão vem de acordo com o veredito; sem ela, a correção não serve', async ({
+    assert,
+  }) => {
+    const base = { corrected: 'I like tea.', mistakes: [], tip_pt: 'soa estranho' }
+    const wrongButClean = await parseCorrection(
+      { ...base, correct: false, suggested_answer: 'limpo' },
+      'I likes tea.'
+    )
+    const rightButForgot = await parseCorrection(
+      { ...base, correct: true, suggested_answer: 'nao_lembrei' },
+      'I like tea'
+    )
+    const right = await parseCorrection(
+      { ...base, correct: true, suggested_answer: 'limpo' },
+      'I like tea'
+    )
+    const without = await parseCorrection({ ...base, correct: true }, 'I like tea')
+    const unknown = await parseCorrection(
+      { ...base, correct: true, suggested_answer: 'talvez' },
+      'I like tea'
+    )
+
+    assert.equal(wrongButClean?.suggested, 'travei')
+    assert.equal(rightButForgot?.suggested, 'travei')
+    assert.equal(right?.suggested, 'limpo')
+    assert.isNull(without)
+    assert.isNull(unknown)
   })
 
   test('wholeSentence: só trechos longos, de 60% da resposta ou mais', ({ assert }) => {

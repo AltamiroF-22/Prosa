@@ -70,7 +70,13 @@ test.group('Revisão: a correção do que se escreveu', (group) => {
     const response = await correct(client, ana, traduzir.card.id, `  ${FIRST.toUpperCase()}  `)
 
     response.assertStatus(200)
-    assert.deepInclude(data(response), { exact: true, correct: true, mistakes: [], tip: '' })
+    assert.deepInclude(data(response), {
+      exact: true,
+      correct: true,
+      mistakes: [],
+      tip: '',
+      suggested: 'limpo',
+    })
     assert.lengthOf(ai.correctionCalls, 0)
   })
 
@@ -89,6 +95,7 @@ test.group('Revisão: a correção do que se escreveu', (group) => {
         { wrong: '', right: '.', why_pt: 'faltou o ponto final' },
       ],
       tip_pt: '',
+      suggested_answer: 'travei',
     })
     app.container.swap(Ai, () => Ai.with(ai))
     const ana = await createUser('ana@prosa.test')
@@ -108,6 +115,7 @@ test.group('Revisão: a correção do que se escreveu', (group) => {
         { wrong: '', right: '.', why: 'faltou o ponto final' },
       ],
       tip: '',
+      suggested: 'travei',
     } satisfies ReviewCorrectionView)
     assert.lengthOf(ai.correctionCalls, 1)
     assert.deepEqual(ai.correctionCalls[0].item, {
@@ -127,7 +135,13 @@ test.group('Revisão: a correção do que se escreveu', (group) => {
 
   test('o criar, sem referência, sempre vai para a IA', async ({ client, assert }) => {
     const ai = new FakeAiProvider()
-    ai.correction = (item) => ({ correct: true, corrected: item.answer, mistakes: [], tip_pt: '' })
+    ai.correction = (item) => ({
+      correct: true,
+      corrected: item.answer,
+      mistakes: [],
+      tip_pt: '',
+      suggested_answer: 'limpo',
+    })
     app.container.swap(Ai, () => Ai.with(ai))
     const ana = await createUser('ana@prosa.test')
     const criar = cardOf(await reviewQueue(client, ana), 'criar')
@@ -141,6 +155,7 @@ test.group('Revisão: a correção do que se escreveu', (group) => {
       corrected: 'I was reluctant to go.',
       mistakes: [],
       tip: '',
+      suggested: 'limpo',
     })
     assert.equal(ai.correctionCalls[0].item.reference, null)
   })
@@ -155,6 +170,7 @@ test.group('Revisão: a correção do que se escreveu', (group) => {
       corrected: item.answer,
       mistakes: [],
       tip_pt: '',
+      suggested_answer: 'nao_lembrei',
     })
     app.container.swap(Ai, () => Ai.with(ai))
     const ana = await createUser('ana@prosa.test')

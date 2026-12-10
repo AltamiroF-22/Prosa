@@ -385,10 +385,17 @@ test.group('Revisão: a fila dos cards da frase', (group) => {
       answer: 'limpo',
       helpUsed: true,
       elapsedMs: 4200,
+      suggestedAnswer: 'travei',
     })
 
     response.assertStatus(200)
-    assert.include(data(response).attempt, { answer: 'limpo', helpUsed: true, elapsedMs: 4200 })
+    // a sugestão da correção fica só como registro, ao lado da escolhida
+    assert.include(data(response).attempt, {
+      answer: 'limpo',
+      suggestedAnswer: 'travei',
+      helpUsed: true,
+      elapsedMs: 4200,
+    })
     assert.equal(data(response).card.helpReveals, 1)
     // o intervalo de um travei
     const due = new Date(data(response).card.due).getTime() - NOON.getTime()
@@ -513,5 +520,11 @@ test.group('Revisão: a fila dos cards da frase', (group) => {
     const invalid = await answer(client, ana, 1, { answer: 'talvez' })
     invalid.assertStatus(422)
     invalid.assertBodyContains({ errors: [{ field: 'answer' }] })
+    const badSuggestion = await answer(client, ana, 1, {
+      answer: 'limpo',
+      suggestedAnswer: 'talvez',
+    })
+    badSuggestion.assertStatus(422)
+    badSuggestion.assertBodyContains({ errors: [{ field: 'suggestedAnswer' }] })
   })
 })

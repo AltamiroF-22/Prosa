@@ -52,7 +52,14 @@ export default class ReviewCorrectionService {
       .firstOrFail()
 
     if (exactAnswer(card.reference, typed)) {
-      return { exact: true, correct: true, corrected: typed, mistakes: [], tip: '' }
+      return {
+        exact: true,
+        correct: true,
+        corrected: typed,
+        mistakes: [],
+        tip: '',
+        suggested: 'limpo',
+      }
     }
 
     const senseId = card.note.card.senseId

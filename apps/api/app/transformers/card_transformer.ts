@@ -50,6 +50,7 @@ export class AttemptTransformer extends BaseTransformer<Attempt> {
       'id',
       'reviewCardId',
       'answer',
+      'suggestedAnswer',
       'typed',
       'helpUsed',
       'stateBefore',

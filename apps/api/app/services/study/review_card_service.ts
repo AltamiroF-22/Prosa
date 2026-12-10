@@ -15,6 +15,8 @@ export interface AnswerData {
   typed?: string | null
   helpUsed?: boolean
   elapsedMs?: number | null
+  /** A resposta que a correção sugeriu: só registro, a data vem de `answer`. */
+  suggestedAnswer?: ReviewAnswer | null
 }
 
 /**
@@ -51,6 +53,7 @@ export default class ReviewCardService {
       attempt.reviewCardId = card.id
       attempt.language = card.language
       attempt.answer = data.answer
+      attempt.suggestedAnswer = data.suggestedAnswer ?? null
       attempt.typed = data.typed ?? null
       attempt.helpUsed = helpUsed
       attempt.stateBefore = before.state

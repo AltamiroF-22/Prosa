@@ -12,6 +12,8 @@ export const answerValidator = vine.create({
   typed: vine.string().trim().maxLength(500).nullable().optional(),
   helpUsed: vine.boolean().optional(),
   elapsedMs: vine.number().withoutDecimals().min(0).max(3_600_000).nullable().optional(),
+  /** A resposta que a correção sugeriu: só registro, a data vem de `answer`. */
+  suggestedAnswer: vine.enum(REVIEW_ANSWERS).nullable().optional(),
 })
 
 /** POST /review/cards/:id/correction */
