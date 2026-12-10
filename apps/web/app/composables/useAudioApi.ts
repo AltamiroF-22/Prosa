@@ -5,6 +5,7 @@ import type {
   LanguageCode,
   TextAudioPiecesView,
   TextAudioPieceView,
+  TimedAudioView,
   VoiceRef,
 } from '@prosa/shared'
 
@@ -25,6 +26,17 @@ export function useAudioApi() {
     async clip(text: string, language: LanguageCode, voice?: VoiceRef) {
       const response = await api<{ data: AudioClipView }>('/audio', {
         query: { text, language, ...voice },
+      })
+      return response.data
+    },
+
+    /**
+     * Uma frase solta (a revisão) e o tempo de cada palavra, com a posição
+     * no texto sem os espaços das pontas. Erros como `clip`.
+     */
+    async timedClip(text: string, language: LanguageCode) {
+      const response = await api<{ data: TimedAudioView }>('/audio/timed', {
+        query: { text, language },
       })
       return response.data
     },

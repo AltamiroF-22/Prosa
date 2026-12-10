@@ -15,6 +15,8 @@ const fake = vi.hoisted(() => {
     answers: [] as { cardId: number; body: Record<string, unknown> }[],
     reveals: [] as { cardId: number; what: string }[],
     played: [] as string[],
+    /** Os que tocaram devagar (a 0,75). */
+    slow: [] as string[],
     corrections: [] as { cardId: number; typed: string }[],
     /** O que a IA (falsa) responde à correção. */
     correction: (typed: string): ReviewCorrectionView => ({
@@ -97,17 +99,48 @@ mockNuxtImport('useReadingApi', () => () => ({
 }))
 
 mockNuxtImport('useAudio', () => () => ({
-  async play(text: string) {
+  async play(text: string, _adapter: unknown, options: { slow?: boolean } = {}) {
     fake.state.played.push(text)
+    if (options.slow) fake.state.slow.push(text)
     return { via: 'generated', reason: null, browser: null }
   },
-  async playWord(text: string) {
+  async playWord(text: string, _adapter: unknown, options: { slow?: boolean } = {}) {
     fake.state.played.push(text)
+    if (options.slow) fake.state.slow.push(text)
+    return { via: 'generated', reason: null, browser: null }
+  },
+  /**
+   * A frase solta com o tempo de cada palavra: as duas primeiras palavras,
+   * e o áudio parado em 0,3 s (na segunda).
+   */
+  async playTimed(
+    text: string,
+    _adapter: unknown,
+    options: { slow?: boolean; onTimed?: (clip: unknown, audio: unknown) => void } = {}
+  ) {
+    fake.state.played.push(text)
+    if (options.slow) fake.state.slow.push(text)
+    const [first, second] = [...text.matchAll(/\S+/g)]
+    const words = [first, second]
+      .filter((match) => match !== undefined)
+      .map((match, at) => ({
+        start: match.index,
+        end: match.index + match[0].length,
+        t0: at * 0.25,
+        t1: at * 0.25 + 0.2,
+      }))
+    options.onTimed?.({ url: 'blob:fala', cached: true, provider: 'a', words }, { currentTime: 0.3, ended: false })
     return { via: 'generated', reason: null, browser: null }
   },
   stop() {},
   notice: () => null,
 }))
+
+/** Espera um quadro (a palavra falada é lida a cada quadro) e o Vue redesenhar. */
+async function nextFrame() {
+  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+  await flushPromises()
+}
 
 const press = (key: string) => window.dispatchEvent(new KeyboardEvent('keydown', { key }))
 
@@ -117,6 +150,7 @@ describe('Revisão', () => {
       answers: [],
       reveals: [],
       played: [],
+      slow: [],
       corrections: [],
       correction: (typed: string): ReviewCorrectionView => ({
         exact: false,
@@ -148,6 +182,8 @@ describe('Revisão', () => {
     // a palavra é parte da resposta: escondida (e sem ouvir) até conferir
     expect(page.find('[data-testid="rev-term"]').text()).toBe('？')
     expect(page.text()).not.toContain('Ouvir a palavra')
+    // o enunciado é em português: nada para ouvir antes de conferir
+    expect(page.findAll('button').some((button) => button.text() === 'Ouvir a frase')).toBe(false)
 
     await page.find('#rev-in').setValue('She gave a thorough answer')
     press('Enter')
@@ -183,6 +219,15 @@ describe('Revisão', () => {
     await flushPromises()
     // na mudança a palavra já está no enunciado: fica à vista
     expect(page.find('[data-testid="rev-term"]').text()).toBe('reluctant')
+    // a frase a mudar se ouve antes de conferir, normal e devagar
+    await page.findAll('button').find((button) => button.text() === 'Ouvir a frase')!.trigger('click')
+    // a palavra falada fica em roxo na frase, como no leitor
+    await nextFrame()
+    expect(page.find('[data-testid="rev-prompt"] [data-testid="spoken-word"]').text()).toBe('team')
+    await page.find('button[aria-label="Ouvir a frase devagar"]').trigger('click')
+    expect(fake.state.played).toEqual(['The team was reluctant to change.', 'The team was reluctant to change.'])
+    expect(fake.state.slow).toEqual(['The team was reluctant to change.'])
+    fake.state.played = []
     await page.find('#rev-in').setValue('  the team was NOT reluctant to change. ')
 
     const helpButton = page.findAll('button').find((button) => button.text() === 'Pedir tradução')!
@@ -252,6 +297,17 @@ describe('Revisão', () => {
     expect(mistakes[1]!.text()).toContain('falta o ponto final')
     // com a correção na tela, a referência não se repete
     expect(page.find('[data-testid="rev-reference"]').exists()).toBe(false)
+    // a correção se ouve, normal e devagar
+    await page.findAll('button').find((button) => button.text() === 'Ouvir a correção')!.trigger('click')
+    await page.find('button[aria-label="Ouvir a correção devagar"]').trigger('click')
+    expect(fake.state.played).toEqual(['She gave a thorough answer.', 'She gave a thorough answer.'])
+    expect(fake.state.slow).toEqual(['She gave a thorough answer.'])
+    // a palavra falada fica em roxo na correção, sem tirar o verde do que ela pôs
+    await nextFrame()
+    const correctedNow = page.find('[data-testid="rev-corrected"]')
+    expect(correctedNow.find('[data-testid="spoken-word"]').text()).toBe('gave')
+    expect(correctedNow.text()).toBe('She gave a thorough answer.')
+    expect(correctedNow.findAll('mark.good').map((mark) => mark.text())).toEqual(['a', '.'])
     page.unmount()
   })
 

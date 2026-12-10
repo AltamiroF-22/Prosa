@@ -7,6 +7,7 @@ import {
   type ReviewCorrectionView,
   type ReviewItem,
 } from '@prosa/shared'
+import type { SpokenPart } from '~/components/SpokenLine.vue'
 
 useHead({ title: 'Revisão — Prosa' })
 
@@ -75,6 +76,12 @@ const promptParts = computed(() => {
     after: prompt.slice(at + term.length),
   }
 })
+/** O enunciado em pedaços para a tela: a palavra do card em negrito. */
+const promptLine = computed<SpokenPart[] | undefined>(() => {
+  const parts = promptParts.value
+  if (!parts) return undefined
+  return [{ text: parts.before }, { text: parts.term, tag: 'b', testid: 'rev-term' }, { text: parts.after }]
+})
 /**
  * O pedido do card com a palavra-chave marcada: o nome da mudança
  * ("Passe para a negativa"), ou a palavra que começa como o tipo ("Traduza"
@@ -125,12 +132,29 @@ const diff = computed(() => {
   if (!current || current.correct) return null
   return answerDiff(typed.value.trim(), current.corrected, adapter.value.locale)
 })
+/** A correção em pedaços para a tela: o que ela pôs, em verde. */
+const correctedLine = computed<SpokenPart[]>(() =>
+  (diff.value?.corrected ?? []).map((piece) =>
+    piece.changed ? { text: piece.text, tag: 'mark', class: 'good' } : { text: piece.text }
+  )
+)
 /** A frase de origem depois de conferir, quando ela não está já na tela. */
 const origin = computed(() => {
   const sentence = item.value?.sentence.text
   const current = exercise.value
   if (!sentence || !current || current.reference === sentence || current.prompt === sentence) return null
   return sentence
+})
+/**
+ * O enunciado que se pode ouvir antes de conferir: só a frase a mudar, que
+ * está no idioma e não entrega a resposta. O do traduzir é em português, e o
+ * do criar mistura a palavra com o sentido em português.
+ */
+const promptAudio = computed(() => (item.value?.card.kind === 'mudanca' ? (exercise.value?.prompt ?? null) : null))
+/** A correção da IA, para ouvir: só na resposta errada (na certa, ela é o que se escreveu). */
+const correctedAudio = computed(() => {
+  const current = correction.value
+  return current && !current.correct && current.corrected ? current.corrected : null
 })
 const realLife = computed(() => (item.value ? adapter.value.realLifeUrl(item.value.lexeme.term) : null))
 /** Com ajuda, "saiu limpo" conta como "travei": o intervalo mostrado acompanha. */
@@ -157,6 +181,8 @@ async function load() {
 }
 
 function resetCard() {
+  // o som de um card não continua no seguinte
+  audio.stop()
   flipped.value = false
   typed.value = ''
   helpUsed.value = false
@@ -240,12 +266,44 @@ async function askHelp(what: 'translation' | 'reading') {
   }
 }
 
+/**
+ * A frase que está tocando (sem os espaços das pontas) e a palavra falada
+ * nela, como no leitor: a cada quadro, o tempo do áudio diz a palavra.
+ */
+const speaking = ref<string | null>(null)
+const spokenWord = useSpokenWord()
+/** Muda a cada listen(): o fim de um som antigo não apaga o destaque do novo. */
+let listening = 0
+
 async function listen(text: string, options: { slow?: boolean; word?: boolean } = {}) {
+  const mine = ++listening
+  spokenWord.clear()
+  const said = text.trim()
+  speaking.value = options.word ? null : said
+  const ended = () => {
+    if (mine !== listening) return
+    speaking.value = null
+    spokenWord.clear()
+  }
   const result = options.word
     ? await audio.playWord(text, adapter.value, { slow: options.slow })
-    : await audio.play(text, adapter.value, { slow: options.slow })
+    : await audio.playTimed(said, adapter.value, {
+        slow: options.slow,
+        onTimed: (clip, player) => {
+          if (mine === listening) spokenWord.follow(clip, player)
+        },
+        onEnd: ended,
+      })
   const message = audio.notice(adapter.value, result)
   if (message) toast.add({ title: message, color: 'neutral' })
+}
+
+/** A palavra falada em `text`, se é ela que está tocando (a tela pode ter espaços nas pontas). */
+function spokenIn(text: string | null | undefined) {
+  const word = spokenWord.spoken.value
+  if (!text || !word || speaking.value === null || text.trim() !== speaking.value) return null
+  const lead = text.length - text.trimStart().length
+  return { start: word.start + lead, end: word.end + lead }
 }
 
 function onKey(event: KeyboardEvent) {
@@ -381,17 +439,20 @@ watch(() => preferences.language, load, { immediate: true })
 
           <template v-if="exercise">
             <p class="sent" :class="{ main: promptParts }" :lang="promptLang" data-testid="rev-prompt">
-              <template v-if="promptParts">
-                {{ promptParts.before }}<b data-testid="rev-term">{{ promptParts.term }}</b>{{ promptParts.after }}
-              </template>
-              <template v-else>
-                {{ exercise.prompt }}
-              </template>
+              <SpokenLine :text="exercise.prompt" :spoken="spokenIn(exercise.prompt)" :parts="promptLine" />
             </p>
-            <div v-if="!flipped && !hideTerm" class="acts">
-              <UButton size="sm" variant="outline" @click="listen(item.lexeme.term, { word: true })">
-                Ouvir a palavra
-              </UButton>
+            <!-- Antes de conferir, só o que não entrega a resposta -->
+            <div v-if="!flipped && (promptAudio || !hideTerm)" class="acts listen-before">
+              <ListenPair
+                v-if="promptAudio"
+                label="Ouvir a frase"
+                @play="(slow) => listen(promptAudio!, { slow })"
+              />
+              <ListenPair
+                v-if="!hideTerm"
+                label="Ouvir a palavra"
+                @play="(slow) => listen(item!.lexeme.term, { slow, word: true })"
+              />
             </div>
 
             <div v-if="!flipped" class="tf">
@@ -420,9 +481,7 @@ watch(() => preferences.language, load, { immediate: true })
                     <span v-else>{{ piece.text }}</span>
                   </template>
                 </template>
-                <template v-else-if="typed.trim()">
-                  {{ typed.trim() }}
-                </template>
+                <SpokenLine v-else-if="typed.trim()" :text="typed.trim()" :spoken="spokenIn(typed)" />
                 <span v-else class="faint">— nada digitado —</span>
               </div>
               <!-- A correção: sem IA quando é igual à referência -->
@@ -446,10 +505,11 @@ watch(() => preferences.language, load, { immediate: true })
                   <template v-else>
                     <label class="ref">Correção</label>
                     <div class="tf-out" :lang="adapter.locale" data-testid="rev-corrected">
-                      <template v-for="(piece, at) in diff?.corrected ?? []" :key="at">
-                        <mark v-if="piece.changed" class="good">{{ piece.text }}</mark>
-                        <span v-else>{{ piece.text }}</span>
-                      </template>
+                      <SpokenLine
+                        :text="correction.corrected"
+                        :spoken="spokenIn(correction.corrected)"
+                        :parts="correctedLine"
+                      />
                     </div>
                     <ol v-if="correction.mistakes.length > 0" class="mistakes" data-testid="rev-mistakes">
                       <li v-for="(mistake, at) in correction.mistakes" :key="at">
@@ -474,7 +534,7 @@ watch(() => preferences.language, load, { immediate: true })
               <div v-if="showReference" class="reference">
                 <span class="lbl">Referência</span>
                 <p :lang="adapter.locale" data-testid="rev-reference">
-                  {{ exercise.reference }}
+                  <SpokenLine :text="exercise.reference!" :spoken="spokenIn(exercise.reference)" />
                 </p>
               </div>
               <p v-else-if="!exercise.reference" class="mute note">
@@ -483,7 +543,7 @@ watch(() => preferences.language, load, { immediate: true })
               </p>
               <p v-if="origin" class="origin" :lang="adapter.locale">
                 <span class="lbl">frase de origem</span>
-                {{ origin }}
+                <SpokenLine :text="origin" :spoken="spokenIn(origin)" />
               </p>
             </div>
           </template>
@@ -502,24 +562,21 @@ watch(() => preferences.language, load, { immediate: true })
 
           <!-- Ouvir, numa linha só -->
           <div v-if="flipped" class="acts listen">
-            <UButton
+            <ListenPair
+              v-if="correctedAudio"
+              label="Ouvir a correção"
+              @play="(slow) => listen(correctedAudio!, { slow })"
+            />
+            <ListenPair
               v-if="exercise?.reference"
-              size="sm"
-              variant="outline"
-              icon="i-lucide-volume-2"
-              @click="listen(exercise.reference)"
-            >
-              Ouvir a referência
-            </UButton>
-            <UButton
+              label="Ouvir a referência"
+              @play="(slow) => listen(exercise!.reference!, { slow })"
+            />
+            <ListenPair
               v-if="item.sentence && item.sentence.text !== exercise?.reference"
-              size="sm"
-              variant="outline"
-              icon="i-lucide-volume-2"
-              @click="listen(item.sentence.text)"
-            >
-              Ouvir a frase
-            </UButton>
+              label="Ouvir a frase"
+              @play="(slow) => listen(item!.sentence.text, { slow })"
+            />
             <UButton
               v-if="realLife"
               size="sm"
@@ -616,11 +673,11 @@ watch(() => preferences.language, load, { immediate: true })
 .term { font-size: clamp(2.1rem, 3vw, 4rem); font-weight: 500; letter-spacing: -.04em; line-height: 1.1; }
 .ipa { font-family: var(--font-mono); font-size: 1rem; color: var(--cinza); margin-top: 10px; }
 .sent { font-size: 1.0625rem; line-height: 1.6; margin-top: 16px; color: var(--chumbo); }
-.sent b { color: var(--tinta); font-weight: 500; box-shadow: inset 0 -2px 0 var(--tinta); }
+.sent :deep(b) { color: var(--tinta); font-weight: 500; box-shadow: inset 0 -2px 0 var(--tinta); }
 .term.long { font-size: clamp(1.5rem, 2vw, 2.4rem); letter-spacing: -.03em; }
 /* o enunciado com a palavra marcada faz o papel do título */
 .sent.main { font-size: clamp(1.35rem, 1.7vw, 2rem); line-height: 1.35; margin-top: 4px; color: var(--tinta); letter-spacing: -.02em; }
-.sent.main b { box-shadow: inset 0 -.12em 0 var(--mk-user); background: var(--mk-user); color: var(--mk-ink); border-radius: 4px; padding: 0 .12em; font-weight: 500; }
+.sent.main :deep(b) { box-shadow: inset 0 -.12em 0 var(--mk-user); background: var(--mk-user); color: var(--mk-ink); border-radius: 4px; padding: 0 .12em; font-weight: 500; }
 .faint { color: var(--cinza); }
 .mute { color: var(--fumaca); }
 .mono { font-family: var(--font-mono); }
@@ -651,12 +708,12 @@ watch(() => preferences.language, load, { immediate: true })
  */
 .tf-out.right { border-color: var(--mk-verde-forte); }
 .tf-out.wrong { border-color: var(--mk-erro-forte); }
-.tf-out mark, .mistakes mark, .mistakes s { color: var(--mk-ink); border-radius: 4px; padding: 1px 3px; }
+.tf-out :deep(mark), .mistakes mark, .mistakes s { color: var(--mk-ink); border-radius: 4px; padding: 1px 3px; }
 .tf-out mark.bad, .mistakes .bad {
   background: var(--mk-erro); box-shadow: inset 0 -2px 0 var(--mk-erro-forte);
   text-decoration: line-through; text-decoration-color: rgb(0 0 0 / .4);
 }
-.tf-out mark.good, .mistakes .good { background: var(--mk-verde); box-shadow: inset 0 -2px 0 var(--mk-verde-forte); }
+.tf-out :deep(mark.good), .mistakes .good { background: var(--mk-verde); box-shadow: inset 0 -2px 0 var(--mk-verde-forte); }
 .fix { margin-top: 10px; font-size: 0.875rem; }
 .fix .verdict {
   display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
@@ -688,6 +745,7 @@ watch(() => preferences.language, load, { immediate: true })
 .reference p { margin-top: 4px; font-size: 0.9375rem; line-height: 1.5; color: var(--tinta); }
 /* os "Ouvir": com folga das linhas de cima e de baixo */
 .listen { margin: 22px 0 20px; gap: 10px; }
+.listen-before { gap: 10px; }
 .origin { margin-top: 14px; font-size: 0.875rem; color: var(--fumaca); }
 .origin .lbl { display: block; margin-bottom: 4px; }
 

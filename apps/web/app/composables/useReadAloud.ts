@@ -1,4 +1,4 @@
-import type { LanguageAdapter, SpokenWord, TextAudioPieceView } from '@prosa/shared'
+import type { LanguageAdapter, SpokenWord } from '@prosa/shared'
 import type { PlayResult } from './useAudio'
 
 /** O "Ouvir tudo" do leitor: parado, tocando ou pausado (mantém o lugar e o destaque). */
@@ -8,6 +8,11 @@ export type ReadAloudStatus = 'parado' | 'tocando' | 'pausado'
 export interface SpokenRange {
   start: number
   end: number
+}
+
+/** Um áudio com o tempo de cada palavra: um pedaço do texto ou uma frase solta. */
+export interface TimedWords {
+  words: readonly SpokenWord[]
 }
 
 /**
@@ -39,7 +44,7 @@ export function wordAt(words: readonly SpokenWord[], t: number): SpokenWord | nu
 export function useSpokenWord() {
   const spoken = ref<SpokenRange | null>(null)
   /** O pedaço que está tocando e o arquivo dele. */
-  let current: { piece: TextAudioPieceView; player: HTMLAudioElement } | null = null
+  let current: { piece: TimedWords; player: HTMLAudioElement } | null = null
   let frame = 0
 
   function show(word: SpokenWord | null) {
@@ -57,7 +62,7 @@ export function useSpokenWord() {
   }
 
   /** Passa a seguir este arquivo (o pedaço que começou a tocar). */
-  function follow(piece: TextAudioPieceView, player: HTMLAudioElement) {
+  function follow(piece: TimedWords, player: HTMLAudioElement) {
     current = { piece, player }
     if (!frame) frame = requestAnimationFrame(tick)
   }

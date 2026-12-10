@@ -49,6 +49,17 @@ mockNuxtImport('useAudioApi', () => () => ({
     }
     return { url: `https://arquivos.test/${encodeURIComponent(text)}.mp3`, cached: false, provider: 'x' }
   },
+  async timedClip(text: string, language: string) {
+    fake.requests.push({ text, language })
+    const code = typeof fake.failWith === 'function' ? fake.failWith(text) : fake.failWith
+    if (code) throw apiError(code)
+    return {
+      url: fileOf(text),
+      cached: false,
+      provider: 'x',
+      words: [{ start: 0, end: 1, t0: 0, t1: 0.2 }],
+    }
+  },
   async textPieces(textId: number) {
     fake.pieceRequests.push('lista')
     const code = fake.failPiece?.(-1)
@@ -248,6 +259,35 @@ describe('useAudio: a ordem do áudio', () => {
     await useAudio().play('我们去北京。', zh)
 
     expect(spoken.map((item) => item.voice)).toEqual(['Microsoft Huihui'])
+  })
+
+  it('frase solta com o tempo (a revisão): toca o arquivo e entrega as palavras', async () => {
+    installSpeech([])
+    const played = installAudio({ recordings: false })
+    const timed: unknown[] = []
+
+    const result = await useAudio().playTimed('I like tea.', en, {
+      slow: true,
+      onTimed: (clip) => timed.push(clip.words),
+    })
+
+    expect(result).toEqual({ via: 'generated', reason: null, browser: null })
+    expect(fake.requests).toEqual([{ text: 'I like tea.', language: 'en' }])
+    expect(played).toEqual([{ src: fileOf('I like tea.'), rate: AUDIO_SLOW_RATE }])
+    expect(timed).toEqual([[{ start: 0, end: 1, t0: 0, t1: 0.2 }]])
+  })
+
+  it('frase solta sem áudio gerado: a voz do navegador lê, sem o tempo', async () => {
+    const spoken = installSpeech([{ name: 'Microsoft Zira', lang: 'en-US' }])
+    installAudio({ recordings: false })
+    fake.failWith = 'sem_credito'
+    const onTimed = vi.fn()
+
+    const result = await useAudio().playTimed('I like tea.', en, { onTimed })
+
+    expect(result).toEqual({ via: 'voice', reason: 'sem_credito', browser: null })
+    expect(spoken.map((item) => item.text)).toEqual(['I like tea.'])
+    expect(onTimed).not.toHaveBeenCalled()
   })
 
   it('ditado lento: o mesmo arquivo mais devagar, e a voz do navegador também', async () => {

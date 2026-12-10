@@ -8,6 +8,7 @@ import {
   type LanguageAdapter,
   type SpeechPiece,
   type TextAudioPieceView,
+  type TimedAudioView,
 } from '@prosa/shared'
 
 /** Por onde o áudio saiu. `none`: nada tocou. */
@@ -37,6 +38,11 @@ export interface PlayOptions {
 export interface PlayTextOptions extends PlayOptions {
   /** Cada pedaço quando começa a tocar: as palavras dele com o tempo, e o áudio. */
   onPiece?: (piece: TextAudioPieceView, audio: HTMLAudioElement) => void
+}
+
+export interface PlayTimedOptions extends PlayOptions {
+  /** Quando começa a tocar: as palavras com o tempo, e o áudio. */
+  onTimed?: (clip: TimedAudioView, audio: HTMLAudioElement) => void
 }
 
 /** Um pedaço pedido ao servidor: o áudio (já carregando), ou por que não veio. */
@@ -329,6 +335,37 @@ export function useAudio() {
   }
 
   /**
+   * Uma frase solta (a revisão) com o tempo de cada palavra (`onTimed`):
+   * como `play`, pelo mesmo cache. Sem o áudio gerado, a voz do navegador
+   * lê `text`, sem o tempo.
+   */
+  async function playTimed(
+    text: string,
+    adapter: LanguageAdapter,
+    options: PlayTimedOptions = {}
+  ): Promise<PlayResult> {
+    const mine = begin(options)
+    const slow = options.slow ?? false
+    let clip: TimedAudioView
+    try {
+      clip = await audioApi.timedClip(text, adapter.code)
+    } catch (error) {
+      if (run !== mine) return OVERTAKEN
+      return speakWithBrowser(text, adapter, slow, reasonOf(error), mine)
+    }
+    if (run !== mine) return OVERTAKEN
+    try {
+      const audio = await playFile(clip.url, slow)
+      options.onTimed?.(clip, audio)
+      return { via: 'generated', reason: null, browser: null }
+    } catch {
+      if (run !== mine) return OVERTAKEN
+      player = null
+      return speakWithBrowser(text, adapter, slow, 'rede', mine)
+    }
+  }
+
+  /**
    * Um arquivo local, como a gravação da própria pessoa (um blob da aba).
    * Também passa pelo "um som por vez".
    */
@@ -421,7 +458,7 @@ export function useAudio() {
     return null
   }
 
-  return { play, playWord, playSentence, playLocal, playText, stop, pause, resume, notice }
+  return { play, playWord, playSentence, playTimed, playLocal, playText, stop, pause, resume, notice }
 }
 
 /** Só para testes: esquece os avisos já dados. */
