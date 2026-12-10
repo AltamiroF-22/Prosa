@@ -189,9 +189,17 @@ compile o shared antes.
     se saiu limpo é a pessoa. Sem IA, 429/503 (`TranslationUnavailable`) e a tela só avisa.
 - **Front** (`pages/revisao.vue`): o rótulo do card (`reviewCardLabel`: traduzir, negativa,
   criar…), o enunciado e o campo de resposta; Enter confere, 1/2/3 respondem. A ajuda (tradução,
-  IPA ou pinyin) vem pelo reveal no card do sentido, conta lá e manda `helpUsed`. "Ouvir" sai
-  pelo `useAudio`; "Ouvir na vida real" abre `adapter.realLifeUrl` (YouGlish);
-  `RecordAttempt.vue` grava a tentativa só na aba, sem mandar nada ao servidor.
+  IPA ou pinyin) vem pelo reveal no card do sentido, conta lá e manda `helpUsed`. "Ouvir na vida
+  real" abre `adapter.realLifeUrl` (YouGlish); `RecordAttempt.vue` grava a tentativa só na aba,
+  sem mandar nada ao servidor.
+  - **A voz** (VUL-34): cada frase no idioma tem "Ouvir" e "devagar" (`ListenPair.vue`, o
+    `slow` do `useAudio`). Antes de conferir, só o que não entrega a resposta: a frase a mudar
+    (o enunciado do traduzir é em português, e o do criar mistura o sentido em português) e a
+    palavra, fora do traduzir. Depois: a correção (na resposta errada), a referência e a frase
+    de origem (quando é outra). Trocar de card para o som. A frase sai pelo
+    `useAudio().playTimed` (`GET /audio/timed`), com o tempo de cada palavra, e a palavra falada
+    fica em roxo pastel na frase que está na tela (`SpokenLine.vue`, o mesmo `useSpokenWord` do
+    leitor), sem tirar o negrito da palavra nem o verde da correção.
   - O pedido do card fica no topo com a palavra-chave no marca-texto (a cor diz o tipo:
     traduzir azul, mudança lilás, criar verde-água). Nas mudanças, um "?" no fim abre o guia
     dela: o que é em português, como se faz no idioma e um exemplo
@@ -500,6 +508,8 @@ A unidade de estudo é a palavra NUM SENTIDO, vista num contexto, nunca a palavr
     429 (limites) ou 503 (crédito, provedor, configuração) com `{ code, message, attempts }`
     (`AudioUnavailable`, no shared). O rate limit é de 60 pedidos por minuto por usuário. Com
     `provider` e `voiceId`, usa só aquela voz (a amostra em Configurações);
+  - `GET /audio/timed?text=&language=` (`TimedAudioView`): o mesmo, mais o tempo de cada palavra
+    (`words`, com a posição no texto sem os espaços das pontas). É a frase solta da revisão;
   - `GET /audio/settings`, `PUT` e `DELETE /audio/keys/:provider`;
   - `GET /audio/voices?language=` (`AudioVoicesView`), `PUT /audio/voices/:language` (`voiceId`)
     e `DELETE /audio/voices/:language` (volta para a padrão);
