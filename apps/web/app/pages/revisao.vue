@@ -3,6 +3,7 @@ import {
   exactAnswer,
   getLanguageAdapter,
   reviewCardLabel,
+  suggestionWithHelp,
   type ReviewAnswer,
   type ReviewCorrectionView,
   type ReviewItem,
@@ -58,6 +59,17 @@ const hideTerm = computed(() => item.value?.card.kind === 'traduzir' && !flipped
 const promptLang = computed(() => (item.value?.card.kind === 'traduzir' ? 'pt-BR' : adapter.value.locale))
 /** Certo ou errado pela correção; null enquanto ela não chega (ou sem ela). */
 const matches = computed(() => correction.value?.correct ?? null)
+/**
+ * O botão que a correção sugere, em destaque: quem escolhe é a pessoa, e
+ * Enter confirma. Com ajuda, "saiu limpo" vira "travei" (é o que valeria).
+ * Sem correção (nada digitado, sem IA, ainda corrigindo), nenhum.
+ */
+const suggested = computed<ReviewAnswer | null>(() =>
+  correction.value ? suggestionWithHelp(correction.value.suggested, helpUsed.value) : null
+)
+const suggestedLabel = computed(
+  () => REVIEW_BUTTONS.find((button) => button.answer === suggested.value)?.label ?? null
+)
 /**
  * O enunciado com a palavra marcada, quando ela está nele (mudança, criar):
  * aí a palavra solta em cima seria repetida. No traduzir o enunciado é em
@@ -204,7 +216,7 @@ async function correct() {
   const text = typed.value.trim()
   if (!current || !text) return
   if (exactAnswer(current.exercise.reference, text)) {
-    correction.value = { exact: true, correct: true, corrected: text, mistakes: [], tip: '' }
+    correction.value = { exact: true, correct: true, corrected: text, mistakes: [], tip: '', suggested: 'limpo' }
     return
   }
   correcting.value = true
@@ -228,6 +240,8 @@ async function answer(value: ReviewAnswer) {
       typed: typed.value.trim() || null,
       helpUsed: helpUsed.value,
       elapsedMs: Date.now() - startedAt,
+      // a sugestão como a correção deu: fica ao lado da escolhida, para comparar
+      suggestedAnswer: correction.value?.suggested ?? null,
     })
     toast.add({ title: waitMessage(intervalOf(value)) })
     answers.value.push(value)
@@ -313,6 +327,12 @@ function onKey(event: KeyboardEvent) {
     if (event.isComposing) return
     event.preventDefault()
     flip()
+    return
+  }
+  // depois de conferir, Enter confirma a sugestão (segurar a tecla não confirma)
+  if (event.key === 'Enter' && flipped.value && suggested.value && !event.repeat) {
+    event.preventDefault()
+    void answer(suggested.value)
     return
   }
   const button = REVIEW_BUTTONS.find((entry) => entry.key === event.key)
@@ -604,15 +624,22 @@ watch(() => preferences.language, load, { immediate: true })
           <span class="right">não lembrei › travei › limpo</span>
         </div>
 
+        <!-- A sugestão da correção: só destaca um botão, quem escolhe é a pessoa -->
+        <p v-if="flipped && suggestedLabel" class="suggest" data-testid="rev-suggested" aria-live="polite">
+          A correção sugere <b>{{ suggestedLabel }}</b>. Enter confirma; se discordar, escolha outro.
+        </p>
         <div v-if="flipped" class="rev-acts">
           <UButton
             v-for="button in REVIEW_BUTTONS"
             :key="button.answer"
-            :variant="button.answer === 'limpo' ? 'solid' : 'outline'"
+            :variant="(suggested ?? 'limpo') === button.answer ? 'solid' : 'outline'"
+            :class="{ suggested: suggested === button.answer }"
+            :data-suggested="suggested === button.answer || undefined"
             :disabled="busy === 'answer'"
             @click="answer(button.answer)"
           >
-            {{ button.label }} <span class="kbd">{{ button.key }}</span>
+            <UIcon v-if="suggested === button.answer" name="i-lucide-sparkles" aria-hidden="true" />
+            {{ button.label }} <span class="kbd">{{ suggested === button.answer ? 'enter' : button.key }}</span>
           </UButton>
         </div>
         <div v-else class="rev-acts left">
@@ -765,6 +792,10 @@ watch(() => preferences.language, load, { immediate: true })
 .ruler .right { margin-left: auto; }
 .rev-acts { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 16px; }
 .rev-acts:not(.left) > * { flex: 1; justify-content: center; }
+/* o botão sugerido pela correção: um anel em volta, além do fundo cheio */
+.rev-acts .suggested { box-shadow: 0 0 0 3px var(--papel), 0 0 0 5px var(--tinta); }
+.suggest { margin-top: 18px; font-size: 0.8125rem; color: var(--fumaca); }
+.suggest b { color: var(--tinta); font-weight: 600; }
 .kbd {
   font-family: var(--font-mono); font-size: 0.625rem; border: 1px solid var(--nevoa); border-bottom-width: 2px;
   border-radius: 5px; padding: 2px 5px; color: var(--fumaca); background: var(--papel); margin-left: 6px;

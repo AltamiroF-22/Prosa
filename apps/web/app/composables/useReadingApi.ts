@@ -32,6 +32,8 @@ export interface AnswerBody {
   typed?: string | null
   helpUsed?: boolean
   elapsedMs?: number | null
+  /** A resposta que a correção sugeriu (só registro, para comparar com a escolhida). */
+  suggestedAnswer?: ReviewAnswer | null
 }
 
 /**

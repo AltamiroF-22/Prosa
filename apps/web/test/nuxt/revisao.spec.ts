@@ -25,6 +25,7 @@ const fake = vi.hoisted(() => {
       corrected: typed,
       mistakes: [],
       tip: '',
+      suggested: 'limpo',
     }),
   }
   return { state }
@@ -158,6 +159,7 @@ describe('Revisão', () => {
         corrected: typed,
         mistakes: [],
         tip: '',
+        suggested: 'limpo',
       }),
     })
     const session = useSessionStore()
@@ -197,12 +199,15 @@ describe('Revisão', () => {
     // a referência é a própria frase de origem: ela não aparece duas vezes
     expect(page.find('.origin').exists()).toBe(false)
     expect(page.find('a[href^="https://youglish.com/pronounce/thorough"]').exists()).toBe(true)
+    // a correção sugere a resposta: o botão fica em destaque, e quem escolhe é a pessoa
+    expect(page.find('[data-testid="rev-suggested"]').text()).toContain('A correção sugere Saiu limpo')
+    expect(page.find('[data-suggested]').text()).toContain('Saiu limpo')
 
     press('1')
     await flushPromises()
     expect(fake.state.answers[0]).toMatchObject({
       cardId: 1,
-      body: { answer: 'limpo', typed: 'She gave a thorough answer', helpUsed: false },
+      body: { answer: 'limpo', typed: 'She gave a thorough answer', helpUsed: false, suggestedAnswer: 'limpo' },
     })
 
     // card da negativa: escreve, pede ajuda (conta no card do sentido) e confere com a referência
@@ -251,12 +256,20 @@ describe('Revisão', () => {
     await listen.trigger('click')
     expect(fake.state.played).toEqual(['The team was not reluctant to change.'])
 
-    const stuck = page.findAll('button').find((button) => button.text().startsWith('Travei'))!
-    await stuck.trigger('click')
+    // igual à referência sugere "saiu limpo", mas com ajuda ele vale "travei": é o sugerido
+    expect(page.find('[data-testid="rev-suggested"]').text()).toContain('A correção sugere Travei')
+    expect(page.find('[data-suggested]').text()).toContain('Travei')
+    // Enter confirma a sugestão
+    press('Enter')
     await flushPromises()
     expect(fake.state.answers[1]).toMatchObject({
       cardId: 2,
-      body: { answer: 'travei', typed: 'the team was NOT reluctant to change.', helpUsed: true },
+      body: {
+        answer: 'travei',
+        typed: 'the team was NOT reluctant to change.',
+        helpUsed: true,
+        suggestedAnswer: 'limpo',
+      },
     })
 
     expect(page.text()).toContain('Fila encerrada')
@@ -274,6 +287,7 @@ describe('Revisão', () => {
         { wrong: 'answer', right: 'answer.', why: 'falta o ponto final' },
       ],
       tip: '',
+      suggested: 'nao_lembrei',
     })
     const page = await mountSuspended(RevisaoPage)
     await flushPromises()
@@ -295,6 +309,8 @@ describe('Revisão', () => {
     expect(mistakes[0]!.find('mark.good').text()).toBe('a')
     expect(mistakes[1]!.find('s.bad').text()).toBe('answer')
     expect(mistakes[1]!.text()).toContain('falta o ponto final')
+    // errou: a correção sugere "não lembrei"
+    expect(page.find('[data-testid="rev-suggested"]').text()).toContain('A correção sugere Não lembrei')
     // com a correção na tela, a referência não se repete
     expect(page.find('[data-testid="rev-reference"]').exists()).toBe(false)
     // a correção se ouve, normal e devagar
