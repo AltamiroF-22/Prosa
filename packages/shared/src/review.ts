@@ -88,6 +88,27 @@ export interface ReviewCorrectionView {
   mistakes: ReviewMistake[]
   /** Uma observação a mais, em português (quase sempre vazia). */
   tip: string
+  /**
+   * A resposta que a correção sugere (o botão em destaque). Só sugere:
+   * quem escolhe é a pessoa. Certa: limpo ou travei; errada: travei ou não
+   * lembrei. Igual à referência: limpo.
+   */
+  suggested: ReviewAnswer
+}
+
+/**
+ * A sugestão de acordo com o veredito: certa nunca é "não lembrei", e
+ * errada nunca é "saiu limpo" (nos dois casos, vira "travei").
+ */
+export function consistentSuggestion(correct: boolean, suggested: ReviewAnswer): ReviewAnswer {
+  if (correct && suggested === 'nao_lembrei') return 'travei'
+  if (!correct && suggested === 'limpo') return 'travei'
+  return suggested
+}
+
+/** O botão em destaque: com ajuda, "saiu limpo" vale "travei" (como no motor). */
+export function suggestionWithHelp(suggested: ReviewAnswer, helpUsed: boolean): ReviewAnswer {
+  return helpUsed && suggested === 'limpo' ? 'travei' : suggested
 }
 
 /** Um erro da resposta: o trecho errado, o que vai no lugar e por quê. */
