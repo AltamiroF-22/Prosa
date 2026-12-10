@@ -128,6 +128,14 @@ export interface SpokenWord {
   t1: number
 }
 
+/**
+ * GET /audio/timed: o áudio de uma frase solta (a revisão) e o tempo de cada
+ * palavra, com a posição no texto pedido sem os espaços das pontas.
+ */
+export interface TimedAudioView extends AudioClipView {
+  words: SpokenWord[]
+}
+
 /** GET /texts/:id/audio/pieces: os pedaços do texto, sem gerar nada. */
 export interface TextAudioPiecesView {
   textId: number
