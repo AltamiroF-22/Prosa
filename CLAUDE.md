@@ -129,7 +129,7 @@ compile o shared antes.
   - `GET /review?language=` (ver "Revisão");
   - `POST /cards` (`lexemeId`, `senseId?`, `example?`): com sentido e exemplo, nasce também a
     nota;
-  - `POST /review/cards/:id/answer` (`answer`, `typed?`, `helpUsed?`, `elapsedMs?`), com o id do
+  - `POST /review/cards/:id/answer` (`answer`, `typed?`, `helpUsed?`, `elapsedMs?`, `suggestedAnswer?`), com o id do
     card de revisão.
 - **Transformers.** Cada `Item` aninhado tem o próprio limite de profundidade: o padrão é 1,
   contado a partir da raiz. Relação que precisa sair aninhada declara `.depth(n)` no transformer.
@@ -186,9 +186,16 @@ compile o shared antes.
     errou. Embaixo, a lista dos erros (errado → certo, motivo), a referência e os "Ouvir" numa
     linha. Nunca use a classe `fixed` num componente: é o `position: fixed` do Tailwind;
   - a correção só aponta: não grava tentativa, não conta como ajuda e não muda a data. Quem diz
-    se saiu limpo é a pessoa. Sem IA, 429/503 (`TranslationUnavailable`) e a tela só avisa.
+    se saiu limpo é a pessoa. Sem IA, 429/503 (`TranslationUnavailable`) e a tela só avisa;
+  - **a sugestão** (VUL-37): a correção traz `suggested`, a resposta que ela sugere
+    (`suggested_answer` da IA; igual à referência, `limpo` sem IA). O servidor a põe de acordo
+    com o veredito (`consistentSuggestion`, no shared): certa nunca é `nao_lembrei`, errada
+    nunca é `limpo` (vira `travei`). Na tela, o botão sugerido fica em destaque e Enter
+    confirma; com ajuda, `limpo` aparece como `travei` (`suggestionWithHelp`). A tentativa
+    guarda a sugerida em `attempts.suggested_answer` (mandada pelo front em `suggestedAnswer`,
+    só registro) ao lado da escolhida; a data vem só da escolhida.
 - **Front** (`pages/revisao.vue`): o rótulo do card (`reviewCardLabel`: traduzir, negativa,
-  criar…), o enunciado e o campo de resposta; Enter confere, 1/2/3 respondem. A ajuda (tradução,
+  criar…), o enunciado e o campo de resposta; Enter confere (depois, confirma a sugestão), 1/2/3 respondem. A ajuda (tradução,
   IPA ou pinyin) vem pelo reveal no card do sentido, conta lá e manda `helpUsed`. "Ouvir na vida
   real" abre `adapter.realLifeUrl` (YouGlish); `RecordAttempt.vue` grava a tentativa só na aba,
   sem mandar nada ao servidor.
