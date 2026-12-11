@@ -139,7 +139,7 @@ compile o shared antes.
   - `GET /review?language=` (ver "Revisão");
   - `POST /cards` (`lexemeId`, `senseId?`, `example?`): com sentido e exemplo, nasce também a
     nota;
-  - `POST /review/cards/:id/answer` (`answer`, `typed?`, `helpUsed?`, `elapsedMs?`, `suggestedAnswer?`), com o id do
+  - `POST /review/cards/:id/answer` (`answer`, `typed?`, `helpUsed?`, `hintsUsed?`, `elapsedMs?`, `suggestedAnswer?`), com o id do
     card de revisão.
 - **Transformers.** Cada `Item` aninhado tem o próprio limite de profundidade: o padrão é 1,
   contado a partir da raiz. Relação que precisa sair aninhada declara `.depth(n)` no transformer.
@@ -204,8 +204,20 @@ compile o shared antes.
     confirma; com ajuda, `limpo` aparece como `travei` (`suggestionWithHelp`). A tentativa
     guarda a sugerida em `attempts.suggested_answer` (mandada pelo front em `suggestedAnswer`,
     só registro) ao lado da escolhida; a data vem só da escolhida.
+- **Dicas aos poucos** (VUL-36, `review_hints.ts`, puro). Travou: "Pedir dica" dá uma de cada vez
+  (`exercise.hints`, na fila), e depois da última vira "Ver a resposta" (= conferir). Na ordem:
+  `gramatica` (a pista, "o passado de go é irregular", escrita pela IA junto com a referência e
+  guardada em `review_cards.grammar_hint`), `comeco` (a primeira palavra e a primeira letra da
+  seguinte, "I w…") e `palavra` (a palavra como entra na resposta, quando estava escondida: no
+  traduzir, ou flexionada numa mudança, de `review_cards.term_in_reference`; sai se o começo já a
+  mostrou). O começo e a palavra saem da referência na hora: sem IA, valem mesmo nos cards
+  antigos. O criar (sem gabarito) não tem dica. O servidor tira a pista que traz a resposta
+  inteira ou a palavra escondida (`checkHint`, só palavra inteira). Pedir dica não chama a IA
+  nem o servidor. **Toda dica conta igual** como ajuda (decisão da VUL-36): a resposta manda
+  `hintsUsed` (0 a 3), o servidor liga o `helpUsed` e a tentativa guarda `attempts.hints_used`.
+  O rodapé do card mostra quantas a pessoa pediu.
 - **Front** (`pages/revisao.vue`): o rótulo do card (`reviewCardLabel`: traduzir, negativa,
-  criar…), o enunciado e o campo de resposta (o sentido não aparece no topo); Enter confere (depois, confirma a sugestão), 1/2/3 respondem. A ajuda
+  criar…), o enunciado e o campo de resposta (o sentido não aparece no topo); Enter confere (depois, confirma a sugestão), 1/2/3 respondem. Com ajuda (dica ou tradução), "saiu limpo" fica bloqueado; nada digitado, só "não lembrei" vale (é o sugerido). A ajuda
   conta no card do sentido e manda `helpUsed`. Antes de conferir não há "Pedir IPA/pinyin" (a
   leitura aparece depois de virar). O "Pedir tradução" é `POST /review/cards/:id/translation` (`ReviewTranslationService`,
   `ReviewTranslationView`): a palavra no sentido da frase (a tradução da palavra do leitor, com
