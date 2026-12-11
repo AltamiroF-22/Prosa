@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
 import { SENTENCE_CHANGES } from '@prosa/shared'
 import {
+  checkHint,
   checkNote,
   parseResponse,
   systemPrompt,
@@ -30,6 +31,44 @@ function result(changes: NoteResult['changes'], translation = 'Eu gosto de batat
 }
 
 test.group('Cards da frase: conferência do servidor', () => {
+  test('a pista de gramática fica, a não ser que entregue a resposta ou a palavra escondida', ({
+    assert,
+  }) => {
+    const checked = checkNote(
+      {
+        item_id: 'n1',
+        translation_pt: 'Nós vamos para casa.',
+        translation_hint: 'o verbo de ir, no presente',
+        changes: [
+          { ...change('passado', 'We went home.', 'went'), hint: 'o passado de go é irregular' },
+          { ...change('negativa', "We don't go home.", 'go'), hint: 'use do not antes de go' },
+          { ...change('pergunta', 'Do we go home?', 'go'), hint: 'É só: Do we go home?' },
+        ],
+      },
+      { ...INPUT, term: 'go', sentence: 'We go home.' }
+    )
+
+    assert.isTrue(checked.ok)
+    if (!checked.ok) return
+    assert.equal(checked.note.translationHint, 'o verbo de ir, no presente')
+    assert.deepEqual(
+      checked.note.changes.map((item) => [item.change, item.hint]),
+      [
+        ['passado', 'o passado de go é irregular'],
+        // a forma da frase a mudar já está no enunciado
+        ['negativa', 'use do not antes de go'],
+        // entrega a resposta inteira
+        ['pergunta', null],
+      ]
+    )
+    assert.isNull(checkHint('o passado é went', 'We went home.', 'went'))
+    // no traduzir, a palavra do card é a terceira dica
+    assert.isNull(checkHint('lembre de go', 'We go home.', 'go'))
+    assert.equal(checkHint('algo no presente', 'We go home.', 'go'), 'algo no presente')
+    assert.isNull(checkHint('  ', 'We go home.', null))
+    assert.isNull(checkHint('x'.repeat(201), 'We go home.', null))
+  })
+
   test('a nota passa com a tradução; cada mudança boa vira card', ({ assert }) => {
     const checked = checkNote(
       result([

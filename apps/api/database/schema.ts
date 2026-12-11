@@ -63,6 +63,7 @@ export class AttemptSchema extends BaseModel {
     'dueBefore',
     'elapsedMs',
     'helpUsed',
+    'hintsUsed',
     'id',
     'language',
     'reviewCardId',
@@ -84,6 +85,8 @@ export class AttemptSchema extends BaseModel {
   declare elapsedMs: number | null
   @column()
   declare helpUsed: boolean
+  @column()
+  declare hintsUsed: number
   @column({ isPrimary: true })
   declare id: number
   @column()
@@ -569,6 +572,7 @@ export class ReviewCardSchema extends BaseModel {
     'createdAt',
     'difficulty',
     'due',
+    'grammarHint',
     'helpReveals',
     'id',
     'instruction',
@@ -587,6 +591,7 @@ export class ReviewCardSchema extends BaseModel {
     'stability',
     'stabilityFast',
     'state',
+    'termInReference',
     'updatedAt',
     'userId',
   ] as const
@@ -599,6 +604,8 @@ export class ReviewCardSchema extends BaseModel {
   declare difficulty: number
   @column.dateTime()
   declare due: DateTime
+  @column()
+  declare grammarHint: string | null
   @column()
   declare helpReveals: number
   @column({ isPrimary: true })
@@ -635,6 +642,8 @@ export class ReviewCardSchema extends BaseModel {
   declare stabilityFast: number
   @column()
   declare state: number
+  @column()
+  declare termInReference: string | null
   @column.dateTime({ autoCreate: true, autoUpdate: true })
   declare updatedAt: DateTime | null
   @column()

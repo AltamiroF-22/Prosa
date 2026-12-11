@@ -23,6 +23,10 @@ export interface NewReviewCard {
   instruction: string
   prompt: string
   reference: string | null
+  /** A pista de gramática (VUL-36), escrita pela IA com a referência. */
+  grammarHint?: string | null
+  /** A palavra do card como entra na referência ("went"). */
+  termInReference?: string | null
 }
 
 /**
@@ -114,6 +118,8 @@ export default class NoteService {
     card.instruction = data.instruction
     card.prompt = data.prompt
     card.reference = data.reference
+    card.grammarHint = data.grammarHint ?? null
+    card.termInReference = data.termInReference ?? null
     card.helpReveals = 0
     applyCardState(card, newCardState(now))
     card.createdAt = DateTime.fromJSDate(now)

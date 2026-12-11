@@ -14,7 +14,7 @@ import Ai from '#services/ai/ai'
 import CardGenerationService from '#services/ai/card_generation_service'
 import SenseAnalysisService from '#services/ai/sense_analysis_service'
 import Clock, { FixedClock } from '#services/clock'
-import FakeAiProvider, { type FakeNoteItem } from '#tests/fakes/fake_ai_provider'
+import FakeAiProvider, { simpleCards, type FakeNoteItem } from '#tests/fakes/fake_ai_provider'
 import { createUser } from '#tests/helpers'
 
 const data = (response: { body(): unknown }) => (response.body() as { data: any }).data
@@ -326,6 +326,10 @@ test.group('Revisão: a fila dos cards da frase', (group) => {
       instruction: 'Traduza para o inglês',
       prompt: `tradução de: ${FIRST}`,
       reference: FIRST,
+      hints: [
+        { kind: 'gramatica', text: 'a frase começa pelo adjetivo' },
+        { kind: 'comeco', text: 'Reluctant a…' },
+      ],
     })
     assert.deepEqual(translate.sentence, { text: FIRST, start: 0, end: 9 })
     assert.equal(translate.deck, 'Notas da semana')
@@ -400,6 +404,66 @@ test.group('Revisão: a fila dos cards da frase', (group) => {
     const due = new Date(data(response).card.due).getTime() - NOON.getTime()
     const travei = item.intervals.travei * 60_000
     assert.approximately(due, travei, 60_000)
+  })
+
+  test('as dicas vêm com o card, sem chamar a IA, e a pista que entrega a palavra sai', async ({
+    client,
+    assert,
+  }) => {
+    const ai = useAi()
+    ai.cards = (item) => ({
+      ...simpleCards(item),
+      // no traduzir, a palavra do card é a última dica: a pista não pode trazê-la
+      translation_hint: 'reluctant quer dizer relutante',
+    })
+    const ana = await createUser('ana@prosa.test')
+    const textId = await paste(client, ana, 'en', BODY)
+    await mark(client, ana, textId, BODY, 'Reluctant')
+    await analyze(ana, textId)
+    const calls = ai.cardCalls.length
+
+    const items = await queue(client, ana)
+
+    // o começo já mostra a palavra: a dica dela não vem
+    assert.deepEqual(items[0].exercise.hints, [{ kind: 'comeco', text: 'Reluctant a…' }])
+    // a pista nasce com o card, junto com a referência
+    const negative = await ReviewCard.query().where('change', 'negativa').firstOrFail()
+    assert.include(negative.serialize(), {
+      grammarHint: 'a negativa aqui usa not',
+      termInReference: 'Reluctant',
+    })
+    // montar a fila não chamou a IA
+    assert.equal(ai.cardCalls.length, calls)
+  })
+
+  test('a tentativa guarda até que dica a pessoa foi, e a dica conta como ajuda', async ({
+    client,
+    assert,
+  }) => {
+    useAi()
+    const ana = await createUser('ana@prosa.test')
+    const bia = await createUser('bia@prosa.test')
+    const textId = await paste(client, ana, 'en', BODY)
+    await mark(client, ana, textId, BODY, 'Reluctant')
+    await analyze(ana, textId)
+    const [item] = await queue(client, ana)
+
+    // a dica de outra pessoa não chega ao card dela
+    const intruder = await answer(client, bia, item.card.id, { answer: 'limpo', hintsUsed: 1 })
+    intruder.assertStatus(404)
+    const tooMany = await answer(client, ana, item.card.id, { answer: 'limpo', hintsUsed: 4 })
+    tooMany.assertStatus(422)
+
+    const response = await answer(client, ana, item.card.id, { answer: 'limpo', hintsUsed: 2 })
+
+    response.assertStatus(200)
+    assert.include(data(response).attempt, { answer: 'limpo', hintsUsed: 2, helpUsed: true })
+    assert.equal(data(response).card.helpReveals, 1)
+    const attempt = await Attempt.query().where('review_card_id', item.card.id).firstOrFail()
+    assert.equal(attempt.hintsUsed, 2)
+    // limpo com dica vale travei
+    const due = new Date(data(response).card.due).getTime() - NOON.getTime()
+    assert.approximately(due, item.intervals.travei * 60_000, 60_000)
   })
 
   test('a mesma frase no mesmo sentido é a mesma nota; outra frase é outra nota', async ({

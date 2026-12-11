@@ -1,5 +1,10 @@
 import { inject } from '@adonisjs/core'
-import type { LanguageCode, ReviewItem, ReviewQueueView } from '@prosa/shared'
+import {
+  getLanguageAdapter,
+  type LanguageCode,
+  type ReviewItem,
+  type ReviewQueueView,
+} from '@prosa/shared'
 import Card from '#models/card'
 import Deck from '#models/deck'
 import Note from '#models/note'
@@ -13,6 +18,7 @@ import { preview } from '#services/review/review_engine'
 import { toCardState } from '#services/study/card_state'
 import { findTerm } from '#services/study/find_term'
 import QueueService from '#services/study/queue_service'
+import { reviewHints } from '#services/study/review_hints'
 
 /** O que a tela precisa de uma nota além dos cards dela. */
 interface NoteContext {
@@ -80,6 +86,16 @@ export default class ReviewService {
         instruction: card.instruction,
         prompt: card.prompt,
         reference: card.reference,
+        hints: reviewHints(
+          {
+            kind: card.kind,
+            reference: card.reference,
+            grammarHint: card.grammarHint,
+            termInReference: card.termInReference,
+            noteTerm: note.term,
+          },
+          getLanguageAdapter(card.language)
+        ),
       },
       lexeme: {
         id: senseCard.lexeme.id,

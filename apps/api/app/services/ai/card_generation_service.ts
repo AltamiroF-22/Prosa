@@ -209,10 +209,12 @@ export default class CardGenerationService {
           instruction: translateInstruction(getLanguageAdapter(note.language).ptName),
           prompt: checked.translationPt,
           reference: note.sentence,
+          grammarHint: checked.translationHint,
+          termInReference: note.term,
         },
         trx
       )
-      for (const { change, reference, detail } of checked.changes) {
+      for (const { change, reference, termInReference, detail, hint } of checked.changes) {
         await this.notes.addCard(
           note,
           {
@@ -222,6 +224,8 @@ export default class CardGenerationService {
             instruction: changeInstruction(change, detail),
             prompt: note.sentence,
             reference,
+            grammarHint: hint,
+            termInReference,
           },
           trx
         )

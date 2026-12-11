@@ -1,5 +1,5 @@
 import vine from '@vinejs/vine'
-import { LANGUAGE_CODES, REVIEW_ANSWERS } from '@prosa/shared'
+import { LANGUAGE_CODES, MAX_REVIEW_HINTS, REVIEW_ANSWERS } from '@prosa/shared'
 
 /** GET /review?language= */
 export const reviewQueueValidator = vine.create({
@@ -11,6 +11,8 @@ export const answerValidator = vine.create({
   answer: vine.enum(REVIEW_ANSWERS),
   typed: vine.string().trim().maxLength(500).nullable().optional(),
   helpUsed: vine.boolean().optional(),
+  /** Até que dica a pessoa foi (VUL-36): toda dica conta como ajuda. */
+  hintsUsed: vine.number().withoutDecimals().min(0).max(MAX_REVIEW_HINTS).optional(),
   elapsedMs: vine.number().withoutDecimals().min(0).max(3_600_000).nullable().optional(),
   /** A resposta que a correção sugeriu: só registro, a data vem de `answer`. */
   suggestedAnswer: vine.enum(REVIEW_ANSWERS).nullable().optional(),

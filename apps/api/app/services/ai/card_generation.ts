@@ -7,6 +7,7 @@ import {
   type SentenceChange,
 } from '@prosa/shared'
 import { findTerm } from '#services/study/find_term'
+import { containsWord, givesAway } from '#services/study/review_hints'
 import { CHANGES_WITH_DETAIL } from '#services/study/sentence_changes'
 
 /**
@@ -61,14 +62,18 @@ export function systemPrompt(language: LanguageCode) {
 For every item in the input, return exactly one entry:
 - item_id: the item's id.
 - translation_pt: a natural Brazilian Portuguese translation of the whole sentence.
+- translation_hint: a grammar clue for translating translation_pt back into the original sentence, without naming the term (see "Hints" below).
 - changes: one entry for each change in the item's "changes" list that fits this sentence naturally. Leave out a change that does not apply or would sound odd (for example "afirmativa" for a sentence that is already affirmative, "passiva" for a verb with no object, "futuro" when the future sounds unnatural). Each entry:
   - change: the change id.
   - reference: the sentence rewritten with ONLY that change. Keep everything else, and keep the term in the same sense. The term may be inflected (like -> liked, go -> went, have -> has).
   - term_in_reference: the term exactly as it appears in reference ("went", "liked").
   - detail: for "outro_sujeito", the new subject you used ("she"); for "discurso_indireto", the words that open the reported speech ("He said"); null for every other change.
+  - hint: a grammar clue for this change (see "Hints" below).
 
 What each change means:
-${SENTENCE_CHANGES.map((change) => `- ${change}: ${CHANGE_MEANINGS[change]}`).join('\n')}`
+${SENTENCE_CHANGES.map((change) => `- ${change}: ${CHANGE_MEANINGS[change]}`).join('\n')}
+
+Hints: the learner asks for a hint when stuck, before seeing the answer. Write one short grammar clue in Brazilian Portuguese (at most 120 characters) that jogs the memory without giving the answer away: "o passado de go é irregular", "a pergunta no presente pede do", "like vem direto antes do objeto, sem preposição". You may name the term in its base form, but never write the answer, nor the term as it appears in reference when it is inflected ("went"). Use an empty string when there is no useful clue.`
 }
 
 export function userPrompt(language: LanguageCode, notes: NoteInput[]) {
@@ -96,21 +101,23 @@ export const RESPONSE_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['item_id', 'translation_pt', 'changes'],
+        required: ['item_id', 'translation_pt', 'translation_hint', 'changes'],
         properties: {
           item_id: { type: 'string' },
           translation_pt: { type: 'string' },
+          translation_hint: { type: 'string' },
           changes: {
             type: 'array',
             items: {
               type: 'object',
               additionalProperties: false,
-              required: ['change', 'reference', 'term_in_reference', 'detail'],
+              required: ['change', 'reference', 'term_in_reference', 'detail', 'hint'],
               properties: {
                 change: { type: 'string', enum: [...SENTENCE_CHANGES] },
                 reference: { type: 'string' },
                 term_in_reference: { type: 'string' },
                 detail: { type: ['string', 'null'] },
+                hint: { type: 'string' },
               },
             },
           },
@@ -125,12 +132,15 @@ const responseValidator = vine.create({
     vine.object({
       item_id: vine.string(),
       translation_pt: vine.string().trim().maxLength(400),
+      // a pista é opcional: uma ruim sai sozinha, sem derrubar a nota (ver checkHint)
+      translation_hint: vine.string().trim().nullable().optional(),
       changes: vine.array(
         vine.object({
           change: vine.enum(SENTENCE_CHANGES),
           reference: vine.string().trim().maxLength(400),
           term_in_reference: vine.string().trim().maxLength(100),
           detail: vine.string().trim().maxLength(60).nullable(),
+          hint: vine.string().trim().nullable().optional(),
         })
       ),
     })
@@ -152,11 +162,16 @@ export async function parseResponse(json: unknown): Promise<NoteResult[] | null>
 export interface CheckedChange {
   change: SentenceChange
   reference: string
+  termInReference: string
   detail: string | null
+  /** A pista de gramática (VUL-36); null quando não veio ou não serve. */
+  hint: string | null
 }
 
 export interface CheckedNote {
   translationPt: string
+  /** A pista de gramática do traduzir; null quando não veio ou não serve. */
+  translationHint: string | null
   changes: CheckedChange[]
   /** As mudanças recusadas, com o motivo (para o log). */
   rejected: { change: string; reason: string }[]
@@ -199,10 +214,19 @@ export function checkNote(
     changes.push({
       change: item.change,
       reference: item.reference,
+      termInReference: item.term_in_reference,
       detail: CHANGES_WITH_DETAIL.includes(item.change) ? item.detail : null,
+      hint: checkHint(
+        item.hint,
+        item.reference,
+        looseAnswer(item.term_in_reference) === looseAnswer(input.term)
+          ? null
+          : item.term_in_reference
+      ),
     })
   }
-  return { ok: true, note: { translationPt, changes, rejected } }
+  const translationHint = checkHint(result.translation_hint, input.sentence, input.term)
+  return { ok: true, note: { translationPt, translationHint, changes, rejected } }
 }
 
 function rejectChange(
@@ -220,4 +244,26 @@ function rejectChange(
   if (item.change === 'pergunta' && !QUESTION.test(item.reference)) return 'pergunta sem "?"'
   if (CHANGES_WITH_DETAIL.includes(item.change) && !item.detail) return 'sem o detalhe'
   return null
+}
+
+/** A pista de gramática passa do tamanho de uma dica. */
+export const MAX_HINT_CHARS = 200
+
+/**
+ * A pista de gramática (VUL-36) só vale se é uma dica: curta, sem a
+ * resposta inteira e sem a palavra escondida: no traduzir, a palavra do
+ * card (ela é a terceira dica); na mudança, a forma da palavra quando ela
+ * muda ("went" entrega o passado de "go"). Uma pista ruim sai sozinha; o card
+ * fica com as outras dicas.
+ */
+export function checkHint(
+  hint: string | null | undefined,
+  reference: string,
+  hidden: string | null
+): string | null {
+  const text = hint?.trim()
+  if (!text || text.length > MAX_HINT_CHARS) return null
+  if (givesAway(text, reference)) return null
+  if (hidden && containsWord(text, hidden)) return null
+  return text
 }

@@ -14,6 +14,8 @@ export interface AnswerData {
   answer: ReviewAnswer
   typed?: string | null
   helpUsed?: boolean
+  /** Até que dica a pessoa foi (0 a 3). Toda dica conta como ajuda. */
+  hintsUsed?: number
   elapsedMs?: number | null
   /** A resposta que a correção sugeriu: só registro, a data vem de `answer`. */
   suggestedAnswer?: ReviewAnswer | null
@@ -36,7 +38,8 @@ export default class ReviewCardService {
    */
   async answer(user: Owner, cardId: number, data: AnswerData) {
     const now = this.clock.now()
-    const helpUsed = data.helpUsed ?? false
+    const hintsUsed = data.hintsUsed ?? 0
+    const helpUsed = (data.helpUsed ?? false) || hintsUsed > 0
 
     return db.transaction(async (trx) => {
       const card = await ReviewCard.ownedBy(user, { client: trx })
@@ -56,6 +59,7 @@ export default class ReviewCardService {
       attempt.suggestedAnswer = data.suggestedAnswer ?? null
       attempt.typed = data.typed ?? null
       attempt.helpUsed = helpUsed
+      attempt.hintsUsed = hintsUsed
       attempt.stateBefore = before.state
       attempt.dueBefore = DateTime.fromJSDate(before.due)
       attempt.dueAfter = DateTime.fromJSDate(outcome.card.due)

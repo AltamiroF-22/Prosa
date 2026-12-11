@@ -53,10 +53,15 @@ export interface FakeChange {
   reference: string
   term_in_reference: string
   detail: string | null
+  hint?: string
 }
 
 /** O que o teste quer responder para uma nota. */
-export type FakeNoteAnswer = Partial<{ translation_pt: string; changes: FakeChange[] }>
+export type FakeNoteAnswer = Partial<{
+  translation_pt: string
+  translation_hint: string
+  changes: FakeChange[]
+}>
 
 /** O que o teste quer responder para uma marca (o resto é preenchido). */
 export type FakeAnswer = Partial<{
@@ -213,7 +218,8 @@ export default class FakeAiProvider implements AiProvider {
 
 /**
  * A tradução da frase e, das mudanças pedidas, a negativa e a pergunta
- * (com a palavra como veio).
+ * (com a palavra como veio), com uma pista de gramática na tradução e na
+ * negativa.
  */
 export function simpleCards(item: FakeNoteItem): FakeNoteAnswer {
   const plain = item.sentence.replace(/[.!?]+$/, '')
@@ -224,6 +230,7 @@ export function simpleCards(item: FakeNoteItem): FakeNoteAnswer {
       reference: `It is not true that ${plain}.`,
       term_in_reference: item.term,
       detail: null,
+      hint: 'a negativa aqui usa not',
     })
   }
   if (item.changes.includes('pergunta')) {
@@ -234,7 +241,11 @@ export function simpleCards(item: FakeNoteItem): FakeNoteAnswer {
       detail: null,
     })
   }
-  return { translation_pt: `tradução de: ${item.sentence}`, changes }
+  return {
+    translation_pt: `tradução de: ${item.sentence}`,
+    translation_hint: 'a frase começa pelo adjetivo',
+    changes,
+  }
 }
 
 /** Escolhe o primeiro sentido candidato (ou cria um, se não há). */
