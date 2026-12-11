@@ -527,29 +527,13 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
           {{ view?.text.title ?? 'Lendo' }}
         </h1>
         <p v-if="view" class="meta">
-          {{ KIND_LABELS[view.text.kind] }} · {{ view.text.wordCount }} palavras ·
-          <span title="Conta a palavra marcada aqui como “já sei” (o sentido é o certo); a sem marca conta pelo melhor card dela">{{ view.text.coverage }}% cobertura aproximada</span>
+          {{ KIND_LABELS[view.text.kind] }} · {{ view.text.wordCount }} palavras
           <template v-if="view.text.url">
             · <a :href="view.text.url" target="_blank" rel="noopener noreferrer">origem</a>
           </template>
         </p>
       </div>
       <div v-if="view" class="head-side">
-        <div class="progress">
-          <div
-            class="bar"
-            role="progressbar"
-            :aria-valuenow="progress"
-            aria-valuemin="0"
-            aria-valuemax="100"
-            aria-label="Progresso de leitura"
-          >
-            <i :style="{ width: `${progress}%` }" />
-          </div>
-          <div class="lbl">
-            {{ progress }}% lido
-          </div>
-        </div>
         <div class="head-actions">
           <UPopover :content="{ side: 'bottom', align: 'end' }">
             <UButton size="sm" variant="outline" color="neutral" aria-label="Ajustes de leitura" title="Ajustes de leitura">
@@ -719,8 +703,6 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
 .meta { color: var(--fumaca); font-family: var(--font-mono); font-size: 0.6875rem; }
 .meta a { color: var(--tinta); text-decoration: underline; text-underline-offset: 3px; }
 .head-side { display: flex; align-items: center; gap: 18px; flex: 0 0 auto; }
-.progress { width: 130px; }
-.progress .lbl { margin-top: 5px; text-align: right; }
 .head-actions { display: flex; gap: 8px; }
 .head-actions .chip { margin-left: 4px; }
 

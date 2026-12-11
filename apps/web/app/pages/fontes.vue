@@ -164,25 +164,11 @@ async function save() {
           <template v-if="source.author">
             · {{ source.author }}
           </template>
-          <template v-if="source.progress > 0">
-            · {{ source.progress }}% lido
-          </template>
         </p>
-        <div
-          class="bar"
-          role="meter"
-          :aria-valuenow="source.coverage"
-          aria-valuemin="0"
-          aria-valuemax="100"
-          aria-label="Cobertura"
-        >
-          <i :style="{ width: `${source.coverage}%` }" />
-        </div>
         <div class="src-foot">
           <UButton size="sm" :to="{ path: '/leitor', query: { texto: source.textId } }">
             Abrir no leitor
           </UButton>
-          <span class="lbl" title="A palavra sem marca conta pelo melhor card dela: o domínio é do sentido">{{ source.coverage }}% · cobertura aproximada</span>
         </div>
       </article>
     </div>

@@ -2,9 +2,10 @@
 import { getLanguageAdapter, type SourceKind, type SourceSummary } from '@prosa/shared'
 
 /**
- * A estante do leitor (VUL-24): os textos do idioma ativo como livros em
- * prateleiras, cada um com uma capa em cor pastel. É o que o "Leitor" do
- * menu abre: a pessoa escolhe o que vai ler. O último lido fica em destaque.
+ * A estante do leitor (VUL-24): os textos do idioma ativo, para a pessoa
+ * escolher o que vai ler. É o que o "Leitor" do menu abre. O último lido
+ * fica em destaque no alto; embaixo, um cartão por texto, com o filtro por
+ * andamento (lendo, para ler, lidos).
  */
 const props = defineProps<{
   /** O último texto aberto neste navegador, para o "Continuar lendo". */
@@ -32,21 +33,11 @@ async function load() {
   }
 }
 
-watch(() => preferences.language, load, { immediate: true })
-
 const current = computed(() =>
   props.lastTextId === null
     ? null
     : (sources.value.find((source) => source.textId === props.lastTextId) ?? null)
 )
-
-/** Quantas capas pastel existem em `main.css` (`--capa-1` …). */
-const COVER_COUNT = 7
-/** A cor da capa vem da fonte: o mesmo livro tem sempre a mesma cor. */
-const coverColor = (source: SourceSummary) => `var(--capa-${(source.id % COVER_COUNT) + 1})`
-/** O enfeite da capa (moldura, faixas ou etiqueta), também fixo por livro. */
-const DECORATIONS = ['moldura', 'faixas', 'etiqueta'] as const
-const coverDecoration = (source: SourceSummary) => `deco-${DECORATIONS[(source.id + Math.floor(source.id / COVER_COUNT)) % DECORATIONS.length]}`
 
 const KIND_LABELS: Record<SourceKind, string> = {
   texto: 'texto',
@@ -56,17 +47,51 @@ const KIND_LABELS: Record<SourceKind, string> = {
 
 const readTo = (source: SourceSummary) => ({ path: '/leitor', query: { texto: source.textId } })
 
-function readingLabel(source: SourceSummary) {
-  if (source.progress >= 100) return 'lido'
-  if (source.progress > 0) return `${source.progress}% lido`
-  return 'não começado'
+/* ---------- o filtro por andamento ---------- */
+
+type Filter = 'todos' | 'lendo' | 'para-ler' | 'lidos'
+const filter = ref<Filter>('todos')
+
+const FILTERS: Record<Filter, { label: string; test: (source: SourceSummary) => boolean }> = {
+  todos: { label: 'Todos', test: () => true },
+  lendo: { label: 'Lendo', test: (s) => s.progress > 0 && s.progress < 100 },
+  'para-ler': { label: 'Para ler', test: (s) => s.progress <= 0 },
+  lidos: { label: 'Lidos', test: (s) => s.progress >= 100 },
 }
+
+/** Só os filtros que mostram algum texto (mais o "Todos"). */
+const filterOptions = computed(() =>
+  (Object.keys(FILTERS) as Filter[])
+    .map((value) => ({ value, count: sources.value.filter(FILTERS[value].test).length }))
+    .filter((option) => option.value === 'todos' || option.count > 0)
+    .map((option) => ({ value: option.value, label: `${FILTERS[option.value].label} ${option.count}` }))
+)
+
+const activeFilter = computed<Filter>({
+  get: () => (filterOptions.value.some((option) => option.value === filter.value) ? filter.value : 'todos'),
+  set: (value) => (filter.value = value),
+})
+
+/** Os começados primeiro, depois os novos, os lidos por último. */
+const stage = (source: SourceSummary) => (source.progress >= 100 ? 2 : source.progress > 0 ? 0 : 1)
+const visible = computed(() =>
+  sources.value
+    .filter(FILTERS[activeFilter.value].test)
+    .map((source, index) => ({ source, index }))
+    .sort((a, b) => stage(a.source) - stage(b.source) || a.index - b.index)
+    .map((entry) => entry.source)
+)
+
+watch(() => preferences.language, () => {
+  filter.value = 'todos'
+  load()
+}, { immediate: true })
 </script>
 
 <template>
   <section>
     <PageHead label="Leitor" :title="`Sua estante · ${adapter.label}`">
-      Escolha o que vai ler. Cada livro é um texto que você colou em Fontes.
+      Escolha o que vai ler. Cada cartão é um texto que você colou em Fontes.
     </PageHead>
 
     <p v-if="loadError" role="alert" class="text-sm text-error">
@@ -75,67 +100,66 @@ function readingLabel(source: SourceSummary) {
     <p v-else-if="loading" class="text-fumaca">
       Abrindo a estante…
     </p>
-    <div v-else-if="sources.length === 0" class="empty">
-      Nada na estante ainda.<br>
-      <NuxtLink to="/fontes" class="text-tinta underline underline-offset-4">
+
+    <div v-else-if="sources.length === 0" class="first">
+      <h2>Nada na estante ainda.</h2>
+      <p>Cada texto que você cola em Fontes aparece aqui, com o quanto você já leu.</p>
+      <UButton to="/fontes" icon="i-lucide-plus">
         Cole um texto em Fontes para começar
-      </NuxtLink>
+      </UButton>
     </div>
 
     <template v-else>
-      <div v-if="current" class="continue card">
-        <NuxtLink
-          :to="readTo(current)"
-          class="cover cover-lg"
-          :class="coverDecoration(current)"
-          :style="{ '--capa': coverColor(current) }"
-          :aria-label="`Continuar lendo ${current.title}`"
-          tabindex="-1"
-        >
-          <span class="cover-kind">{{ KIND_LABELS[current.kind] }}</span>
-          <span class="cover-title" :lang="adapter.locale">{{ current.title }}</span>
-          <span v-if="current.author" class="cover-author">{{ current.author }}</span>
-          <span class="cover-bar"><i :style="{ width: `${current.progress}%` }" /></span>
-        </NuxtLink>
+      <!-- o último lido, em destaque -->
+      <div v-if="current" class="continue">
         <div class="continue-text">
           <span class="lbl">Continuar lendo</span>
           <h2 :lang="adapter.locale">
             {{ current.title }}
           </h2>
-          <p>
-            {{ current.wordCount }} palavras · {{ readingLabel(current) }} ·
-            <span title="A palavra sem marca conta pelo melhor card dela: o domínio é do sentido">{{ current.coverage }}% cobertura aproximada</span>
+          <p class="continue-meta">
+            <template v-if="current.author">
+              {{ current.author }} ·
+            </template>
+            {{ current.wordCount }} palavras
           </p>
-          <UButton :to="readTo(current)">
-            Continuar de onde parei
-          </UButton>
+          <p class="continue-excerpt" :lang="adapter.locale">
+            {{ current.excerpt }}
+          </p>
         </div>
+        <UButton :to="readTo(current)" size="lg" trailing-icon="i-lucide-arrow-right" class="continue-go">
+          Continuar de onde parei
+        </UButton>
       </div>
 
-      <div class="lbl shelf-label">
-        {{ sources.length }} {{ sources.length === 1 ? 'livro' : 'livros' }}
+      <div class="library-head">
+        <span class="lbl">{{ sources.length }} {{ sources.length === 1 ? 'texto' : 'textos' }}</span>
+        <SegmentedSwitch
+          v-if="filterOptions.length > 2"
+          v-model="activeFilter"
+          :options="filterOptions"
+          label="Mostrar os textos"
+          class="filter"
+        />
       </div>
 
-      <ul class="shelf" aria-label="Estante de textos">
-        <li v-for="source in sources" :key="source.id" class="slot">
+      <ul class="library" aria-label="Seus textos">
+        <li v-for="source in visible" :key="source.id">
           <NuxtLink
             :to="readTo(source)"
-            class="cover"
-            :class="[coverDecoration(source), { current: source.textId === current?.textId }]"
-            :style="{ '--capa': coverColor(source) }"
-            :title="`${source.title} · ${source.wordCount} palavras · ${readingLabel(source)} · ${source.coverage}% cobertura aproximada`"
+            class="text-card"
+            :class="{ current: source.textId === current?.textId }"
+            :title="`${source.wordCount} palavras`"
           >
-            <span class="cover-kind">{{ KIND_LABELS[source.kind] }}</span>
-            <span class="cover-title" :lang="adapter.locale">{{ source.title }}</span>
-            <span v-if="source.author" class="cover-author">{{ source.author }}</span>
-            <span class="cover-foot">
-              <span class="cover-bar" role="presentation"><i :style="{ width: `${source.progress}%` }" /></span>
-              <span class="cover-progress">{{ readingLabel(source) }}</span>
-            </span>
+            <span class="lbl">{{ KIND_LABELS[source.kind] }}</span>
+            <span class="text-title" :lang="adapter.locale">{{ source.title }}</span>
+            <span v-if="source.author" class="text-author">{{ source.author }}</span>
+            <span class="text-excerpt" :lang="adapter.locale">{{ source.excerpt }}</span>
+            <span class="text-words">{{ source.wordCount }} palavras</span>
           </NuxtLink>
         </li>
-        <li class="slot">
-          <NuxtLink to="/fontes" class="cover cover-new">
+        <li>
+          <NuxtLink to="/fontes" class="text-card text-new">
             <span class="plus" aria-hidden="true">+</span>
             <span>Colar um texto</span>
           </NuxtLink>
@@ -146,131 +170,73 @@ function readingLabel(source: SourceSummary) {
 </template>
 
 <style scoped>
-/* ---------- o livro em destaque ---------- */
-.continue { display: flex; align-items: center; gap: 28px; margin-bottom: 34px; padding: 24px 28px; }
-.continue-text { min-width: 0; }
-.continue-text .lbl { display: block; margin-bottom: 8px; }
-.continue-text h2 { font-size: 1.375rem; font-weight: 600; letter-spacing: -.02em; }
-.continue-text p { font-size: 0.8125rem; color: var(--fumaca); margin: 6px 0 16px; }
-
-/* ---------- a estante: só as prateleiras, na cor da tinta ---------- */
-.shelf-label { margin-bottom: 14px; }
-/*
- * Os livros têm tamanho fixo, então toda fileira tem a mesma altura: as
- * prateleiras são um fundo que se repete a cada fileira, uma linha firme
- * de ponta a ponta, mesmo na última fileira, que não está cheia.
- */
-.shelf {
-  --book-w: 150px; --book-h: 222px; --row-gap: 40px; --plank: 3px;
-  list-style: none; margin: 0; padding: 0;
-  display: grid; grid-template-columns: repeat(auto-fill, var(--book-w));
-  column-gap: 30px; row-gap: var(--row-gap);
-  background-image: linear-gradient(
-    to bottom,
-    transparent var(--book-h),
-    var(--tinta) var(--book-h), var(--tinta) calc(var(--book-h) + var(--plank)),
-    transparent calc(var(--book-h) + var(--plank))
-  );
-  background-size: 100% calc(var(--book-h) + var(--plank) + var(--row-gap));
-  background-repeat: repeat-y;
+/* ---------- o último lido ---------- */
+.continue {
+  display: flex; align-items: center; gap: 32px; margin-bottom: 36px; padding: 24px 26px;
+  background: var(--sup); border: 1px solid var(--nevoa); border-radius: 14px;
 }
-.slot { display: flex; padding-bottom: var(--plank); }
-
-/* ---------- a capa: cor pastel, lombada e textura de tecido ---------- */
-.cover {
-  position: relative; display: flex; flex-direction: column; gap: 7px;
-  width: var(--book-w); height: var(--book-h); padding: 18px 14px 13px 24px;
-  color: var(--mk-ink); text-decoration: none;
-  border-radius: 2px 6px 6px 2px;
-  background-color: var(--capa);
-  background-image:
-    /* a lombada e a dobra da capa */
-    linear-gradient(to right,
-      rgb(0 0 0 / .12) 0, rgb(0 0 0 / .05) 6px, rgb(255 255 255 / .45) 7px,
-      rgb(0 0 0 / .08) 9px, transparent 13px),
-    /* a luz batendo na capa */
-    linear-gradient(105deg, rgb(255 255 255 / .28), transparent 45%, rgb(0 0 0 / .04)),
-    /* o grão do papel */
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.16'/%3E%3C/svg%3E"),
-    /* a trama do tecido */
-    repeating-linear-gradient(0deg, rgb(0 0 0 / .025) 0 1px, transparent 1px 3px),
-    repeating-linear-gradient(90deg, rgb(255 255 255 / .12) 0 1px, transparent 1px 3px);
-  box-shadow: 0 1px 2px rgb(0 0 0 / .08);
-  transition: transform .2s ease, box-shadow .2s ease;
-}
-.cover:hover, .cover:focus-visible {
-  transform: translateY(-8px);
-  box-shadow: 0 12px 18px -12px rgb(0 0 0 / .3);
-}
-@media (prefers-reduced-motion: reduce) { .cover { transition: none; } .cover:hover, .cover:focus-visible { transform: none; } }
-.cover > * { position: relative; z-index: 1; }
-
-/* os enfeites, um por livro, para a estante não ficar toda igual */
-.cover::before { content: ''; position: absolute; pointer-events: none; }
-.deco-moldura::before {
-  inset: 9px 8px 9px 17px; border: 1px solid rgb(0 0 0 / .22); border-radius: 2px;
-  box-shadow: inset 0 0 0 3px var(--capa), inset 0 0 0 4px rgb(0 0 0 / .12);
-}
-/* filetes duplos em cima e embaixo, de ponta a ponta */
-.deco-faixas::before {
-  left: 13px; right: 0; top: 9px; bottom: 6px;
-  border-top: 3px double rgb(0 0 0 / .22); border-bottom: 3px double rgb(0 0 0 / .22);
-}
-.cover.deco-faixas { padding-top: 22px; }
-.deco-etiqueta::before {
-  left: 19px; right: 9px; top: 32px; height: 74px;
-  background: rgb(255 255 255 / .55); border: 1px solid rgb(0 0 0 / .1); border-radius: 3px;
-}
-.deco-etiqueta .cover-title { padding: 0 4px; }
-
-/* o marcador de página no livro que se está lendo */
-.cover.current::after {
-  content: ''; position: absolute; z-index: 2; top: -4px; right: 16px; width: 12px; height: 32px;
-  background: var(--mk-ink); opacity: .75; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);
-}
-
-.cover-kind {
-  font-family: var(--font-mono); font-size: 0.5312rem; letter-spacing: .1em; text-transform: uppercase;
-  opacity: .55;
-}
-.cover-title {
-  font-family: 'Literata', Georgia, 'Times New Roman', serif; font-size: 0.8125rem; font-weight: 600;
-  line-height: 1.3; letter-spacing: 0; overflow-wrap: anywhere;
-  display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
-}
-.cover-title:lang(zh) { font-family: inherit; letter-spacing: .02em; }
-.cover-author {
-  font-size: 0.6562rem; font-style: italic; opacity: .7;
+.continue-text { flex: 1; min-width: 0; }
+.continue-text > .lbl { display: block; margin-bottom: 8px; }
+.continue-text h2 {
+  font-size: clamp(1.4rem, 1.8vw, 1.9rem); font-weight: 500; letter-spacing: -.03em; line-height: 1.15;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.cover-foot { margin-top: auto; display: flex; flex-direction: column; gap: 5px; }
-.cover-bar { display: block; height: 2px; border-radius: 999px; background: rgb(0 0 0 / .1); overflow: hidden; }
-.cover-bar > i { display: block; height: 100%; background: var(--mk-ink); border-radius: 999px; opacity: .7; }
-.cover-progress { font-family: var(--font-mono); font-size: 0.5625rem; opacity: .6; }
-
-.cover-lg { flex: 0 0 auto; --book-w: 124px; --book-h: 184px; padding: 15px 11px 12px 21px; }
-.cover-lg .cover-bar { margin-top: auto; }
-.cover-lg.deco-etiqueta::before { top: 28px; height: 66px; }
-
-/* o lugar vazio no fim: colar mais um texto */
-.cover-new {
-  align-items: center; justify-content: center; text-align: center; gap: 6px;
-  background: transparent; color: var(--fumaca);
-  border: 1.5px dashed var(--nevoa); border-radius: 6px;
-  box-shadow: none; font-size: 0.75rem;
+.continue-meta { margin-top: 6px; font-family: var(--font-mono); font-size: 0.6875rem; color: var(--cinza); }
+.continue-excerpt {
+  margin-top: 12px; max-width: 640px; font-size: 0.75rem; line-height: 1.55; color: var(--cinza);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
-.cover-new::before { display: none; }
-.cover-new:hover, .cover-new:focus-visible { color: var(--tinta); border-color: var(--cinza); box-shadow: none; }
-.cover-new .plus { font-size: 1.5rem; font-weight: 300; line-height: 1; }
+.continue-go { flex: 0 0 auto; }
 
-@media (max-width: 640px) {
-  .continue { flex-direction: column; align-items: flex-start; gap: 18px; padding: 20px; }
-  .shelf {
-    --book-w: 112px; --book-h: 166px; --row-gap: 30px;
-    column-gap: 16px;
-  }
-  .cover { padding: 13px 9px 11px 19px; }
-  .cover-title { font-size: 0.75rem; -webkit-line-clamp: 3; }
-  .deco-etiqueta::before { top: 27px; height: 56px; }
+/* ---------- os textos ---------- */
+.library-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+.filter :deep(button) { padding: 0 12px; white-space: nowrap; }
+
+.library {
+  list-style: none; margin: 0; padding: 0;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px;
+}
+.library > li { display: flex; }
+.text-card {
+  flex: 1; display: flex; flex-direction: column; gap: 6px; min-height: 240px; padding: 18px 20px;
+  color: var(--tinta); text-decoration: none;
+  background: var(--sup); border: 1px solid var(--nevoa); border-radius: 12px;
+  transition: border-color .15s ease;
+}
+.text-card:hover, .text-card:focus-visible { border-color: var(--cinza); }
+.text-card.current { border-color: var(--tinta); }
+.text-title {
+  margin-top: 2px; font-size: 0.9375rem; font-weight: 500; line-height: 1.35; letter-spacing: -.02em;
+  overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.text-author { font-size: 0.75rem; color: var(--fumaca); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* o começo do texto, bem pequeno e cinza */
+.text-excerpt {
+  margin: 4px 0 14px; font-size: 0.75rem; line-height: 1.6; color: var(--cinza);
+  display: -webkit-box; -webkit-line-clamp: 7; -webkit-box-orient: vertical; overflow: hidden;
+}
+.text-words { margin-top: auto; font-family: var(--font-mono); font-size: 0.625rem; color: var(--cinza); }
+
+/* o cartão vazio no fim: colar mais um texto */
+.text-new {
+  align-items: center; justify-content: center; gap: 4px;
+  background: transparent; border: 1px dashed var(--nevoa); color: var(--cinza); font-size: 0.8125rem;
+}
+.text-new:hover, .text-new:focus-visible { color: var(--tinta); }
+.text-new .plus { font-size: 1.375rem; font-weight: 300; line-height: 1; }
+
+/* ---------- estante vazia ---------- */
+.first {
+  max-width: 440px; margin: 48px auto; text-align: center;
+  padding: 32px 28px; border: 1px dashed var(--nevoa); border-radius: 14px;
+}
+.first h2 { font-size: 1.25rem; font-weight: 500; letter-spacing: -.03em; }
+.first p { margin: 8px 0 20px; font-size: 0.8125rem; line-height: 1.6; color: var(--fumaca); }
+
+@media (max-width: 720px) {
+  .continue { flex-direction: column; align-items: stretch; gap: 20px; padding: 20px; }
+  .continue-text h2 { white-space: normal; }
+  .library-head { flex-direction: column; align-items: flex-start; }
 }
 </style>

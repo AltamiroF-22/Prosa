@@ -5,6 +5,7 @@ import { FetchError } from 'ofetch'
 import {
   getLanguageAdapter,
   sentenceAround,
+  textExcerpt,
   type MarkView,
   type SourceSummary,
   type TextView,
@@ -145,6 +146,7 @@ mockNuxtImport('useReadingApi', () => () => {
         wordCount: en.tokenize(input.body).filter((token) => token.isWord).length,
         coverage: 0,
         progress: 0,
+        excerpt: textExcerpt(input.body),
       }
       state.sources.push({ summary, body: input.body })
       return summary
@@ -496,6 +498,7 @@ describe('Menu de ações do leitor', () => {
         wordCount: 8,
         coverage: 0,
         progress: 0,
+        excerpt: textExcerpt(BODY),
       },
       body: BODY,
     })
@@ -859,8 +862,8 @@ describe('Menu de ações do leitor', () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageDown', bubbles: true }))
     await flushPromises()
     expect(leitor.find('.pager .lbl').text()).toBe('página 1 de 1')
-    // o texto inteiro está na dupla visível: lido até o fim
-    expect(leitor.find('.progress .lbl').text()).toBe('100% lido')
+    // o progresso continua sendo guardado, mas não aparece no cabeçalho
+    expect(leitor.find('[role="progressbar"]').exists()).toBe(false)
   })
 
   it('sem IA, "Traduzir a frase" avisa o motivo e nada trava', async () => {
@@ -898,6 +901,7 @@ describe('Estante do leitor (VUL-24)', () => {
       wordCount: 8,
       coverage: 0,
       progress,
+      excerpt: textExcerpt(BODY),
     },
     body: BODY,
   })
@@ -938,20 +942,26 @@ describe('Estante do leitor (VUL-24)', () => {
     expect(leitor.findAll('.w')).toHaveLength(0)
     expect(leitor.text()).toContain('Sua estante')
 
-    // um livro por texto, cada um abrindo o seu no leitor
-    const books = leitor.findAll('.shelf .cover:not(.cover-new)')
-    expect(books.map((book) => book.find('.cover-title').text())).toEqual(['Remote teams', 'Coffee talk'])
+    // um cartão por texto (os começados primeiro), cada um abrindo o seu no leitor
+    const books = leitor.findAll('.library .text-card:not(.text-new)')
+    expect(books.map((book) => book.find('.text-title').text())).toEqual(['Remote teams', 'Coffee talk'])
     expect(books[0]!.attributes('href')).toBe('/leitor?texto=1')
     expect(books[1]!.attributes('href')).toBe('/leitor?texto=2')
-    expect(books[0]!.text()).toContain('40% lido')
-    expect(books[1]!.text()).toContain('não começado')
+    // o começo do texto, sem o "lido"
+    expect(books[0]!.find('.text-excerpt').text()).toBe('People talk a lot. Trust is built slowly.')
+    expect(books[0]!.text()).not.toContain('lido')
 
     // o último lido fica em destaque
     expect(leitor.find('.continue').text()).toContain('Continuar lendo')
     expect(leitor.find('.continue h2').text()).toBe('Remote teams')
 
-    // e o lugar vazio leva a Fontes
-    expect(leitor.find('.cover-new').attributes('href')).toBe('/fontes')
+    // e o cartão vazio leva a Fontes
+    expect(leitor.find('.text-new').attributes('href')).toBe('/fontes')
+
+    // o filtro mostra só os não começados
+    await leitor.findAll('button').find((button) => button.text() === 'Para ler 1')!.trigger('click')
+    expect(leitor.findAll('.library .text-card:not(.text-new)').map((book) => book.find('.text-title').text()))
+      .toEqual(['Coffee talk'])
   })
 
   it('estante vazia: leva a Fontes para colar o primeiro texto', async () => {
