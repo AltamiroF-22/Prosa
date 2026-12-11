@@ -19,6 +19,11 @@ export interface AnswerData {
   elapsedMs?: number | null
   /** A resposta que a correção sugeriu: só registro, a data vem de `answer`. */
   suggestedAnswer?: ReviewAnswer | null
+  /**
+   * A resposta foi falada: `typed` é a transcrição. Falar e escrever contam
+   * igual na data (decisão da VUL-38); isto é só registro.
+   */
+  spoken?: boolean
 }
 
 /**
@@ -58,6 +63,7 @@ export default class ReviewCardService {
       attempt.answer = data.answer
       attempt.suggestedAnswer = data.suggestedAnswer ?? null
       attempt.typed = data.typed ?? null
+      attempt.spoken = data.spoken ?? false
       attempt.helpUsed = helpUsed
       attempt.hintsUsed = hintsUsed
       attempt.stateBefore = before.state

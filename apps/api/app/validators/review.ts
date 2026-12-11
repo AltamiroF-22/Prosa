@@ -16,6 +16,8 @@ export const answerValidator = vine.create({
   elapsedMs: vine.number().withoutDecimals().min(0).max(3_600_000).nullable().optional(),
   /** A resposta que a correção sugeriu: só registro, a data vem de `answer`. */
   suggestedAnswer: vine.enum(REVIEW_ANSWERS).nullable().optional(),
+  /** A resposta foi falada (VUL-38): `typed` é o que o app entendeu. */
+  spoken: vine.boolean().optional(),
 })
 
 /** POST /review/cards/:id/correction */

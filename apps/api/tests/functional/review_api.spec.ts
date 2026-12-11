@@ -466,6 +466,40 @@ test.group('Revisão: a fila dos cards da frase', (group) => {
     assert.approximately(due, item.intervals.travei * 60_000, 60_000)
   })
 
+  test('a resposta falada guarda a transcrição e conta igual à escrita', async ({
+    client,
+    assert,
+  }) => {
+    useAi()
+    const ana = await createUser('ana@prosa.test')
+    const bia = await createUser('bia@prosa.test')
+    const textId = await paste(client, ana, 'en', BODY)
+    await mark(client, ana, textId, BODY, 'Reluctant')
+    await analyze(ana, textId)
+    const [item] = await queue(client, ana)
+
+    const intruder = await answer(client, bia, item.card.id, { answer: 'limpo', spoken: true })
+    intruder.assertStatus(404)
+
+    const response = await answer(client, ana, item.card.id, {
+      answer: 'limpo',
+      typed: 'she was reluctant to go',
+      spoken: true,
+    })
+
+    response.assertStatus(200)
+    assert.include(data(response).attempt, {
+      typed: 'she was reluctant to go',
+      spoken: true,
+      helpUsed: false,
+    })
+    const attempt = await Attempt.query().where('review_card_id', item.card.id).firstOrFail()
+    assert.isTrue(attempt.spoken)
+    // falar não muda a data: limpo falado é limpo
+    const due = new Date(data(response).card.due).getTime() - NOON.getTime()
+    assert.approximately(due, item.intervals.limpo * 60_000, 60_000)
+  })
+
   test('a mesma frase no mesmo sentido é a mesma nota; outra frase é outra nota', async ({
     client,
     assert,

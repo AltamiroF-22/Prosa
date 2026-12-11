@@ -67,6 +67,7 @@ export class AttemptSchema extends BaseModel {
     'id',
     'language',
     'reviewCardId',
+    'spoken',
     'stateBefore',
     'suggestedAnswer',
     'typed',
@@ -93,6 +94,8 @@ export class AttemptSchema extends BaseModel {
   declare language: string
   @column()
   declare reviewCardId: number
+  @column()
+  declare spoken: boolean
   @column()
   declare stateBefore: number
   @column()
@@ -724,6 +727,39 @@ export class SourceSchema extends BaseModel {
   declare updatedAt: DateTime | null
   @column()
   declare url: string | null
+  @column()
+  declare userId: number
+}
+
+export class SpeechTranscriptionSchema extends BaseModel {
+  static $columns = [
+    'costUsd',
+    'createdAt',
+    'durationMs',
+    'id',
+    'keyOwner',
+    'language',
+    'model',
+    'provider',
+    'userId',
+  ] as const
+  $columns = SpeechTranscriptionSchema.$columns
+  @column()
+  declare costUsd: string
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare durationMs: number
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare keyOwner: string
+  @column()
+  declare language: string
+  @column()
+  declare model: string
+  @column()
+  declare provider: string
   @column()
   declare userId: number
 }

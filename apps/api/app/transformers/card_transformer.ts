@@ -52,6 +52,7 @@ export class AttemptTransformer extends BaseTransformer<Attempt> {
       'answer',
       'suggestedAnswer',
       'typed',
+      'spoken',
       'helpUsed',
       'hintsUsed',
       'stateBefore',

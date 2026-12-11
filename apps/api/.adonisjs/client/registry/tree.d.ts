@@ -68,6 +68,10 @@ export interface ApiDefinition {
       delete: typeof routes['audio.voices.delete']
     }
   }
+  speech: {
+    settings: typeof routes['speech.settings']
+    transcriptions: typeof routes['speech.transcriptions']
+  }
   ai: {
     settings: typeof routes['ai.settings']
     provider: typeof routes['ai.provider']

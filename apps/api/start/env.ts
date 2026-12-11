@@ -85,6 +85,16 @@ export default await Env.create(new URL('../', import.meta.url), {
 
   /*
   |----------------------------------------------------------
+  | Transcrição da resposta falada (ElevenLabs Scribe, a mesma
+  | chave da voz). Limites da chave do app, em segundos de áudio.
+  |----------------------------------------------------------
+  */
+  ELEVENLABS_STT_USD_PER_MINUTE: Env.schema.number.optional(),
+  STT_USER_DAILY_SECONDS: Env.schema.number.optional(),
+  STT_MONTHLY_SECONDS: Env.schema.number.optional(),
+
+  /*
+  |----------------------------------------------------------
   | Arquivos (Drive): "fs" em desenvolvimento, "s3" em produção
   | (R2 ou o bucket do Railway)
   |----------------------------------------------------------

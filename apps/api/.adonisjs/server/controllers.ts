@@ -15,5 +15,6 @@ export const controllers = {
   Profile: () => import('#controllers/profile_controller'),
   Review: () => import('#controllers/review_controller'),
   Sources: () => import('#controllers/sources_controller'),
+  Speech: () => import('#controllers/speech_controller'),
   Texts: () => import('#controllers/texts_controller'),
 }

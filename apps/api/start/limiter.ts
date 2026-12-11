@@ -68,6 +68,18 @@ export const throttleCorrections = limiter.define('corrections', (ctx) => {
 })
 
 /**
+ * Transcrição da resposta falada: 30 gravações por minuto por usuário. O
+ * gasto da chave do app tem limite próprio, em segundos (config/speech.ts).
+ */
+export const throttleTranscriptions = limiter.define('transcriptions', (ctx) => {
+  return limiter
+    .allowRequests(30)
+    .every('1 minute')
+    .usingKey(`transcriptions_${ctx.auth.user?.id ?? ctx.request.ip()}`)
+    .limitExceeded((error) => error.setMessage(TOO_MANY_ATTEMPTS))
+})
+
+/**
  * Traduzir a palavra ou a frase no leitor: 30 pedidos por minuto por usuário (cada um
  * pode chamar a IA). O gasto da chave do app tem limite próprio (config/ai.ts).
  */

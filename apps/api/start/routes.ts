@@ -13,6 +13,7 @@ import {
   throttleCorrections,
   throttleLogin,
   throttleSignup,
+  throttleTranscriptions,
   throttleTranslations,
 } from '#start/limiter'
 import router from '@adonisjs/core/services/router'
@@ -182,6 +183,20 @@ router
       .where('n', router.matchers.number())
       .as('texts.audio.sentence')
       .use(throttleAudio)
+  })
+  .use(middleware.auth())
+
+/**
+ * Responder falando (fora do core): a gravação vira texto e é descartada.
+ * Usa a mesma chave da voz (ElevenLabs).
+ */
+router
+  .group(() => {
+    router.get('speech/settings', [controllers.Speech, 'settings']).as('speech.settings')
+    router
+      .post('speech/transcriptions', [controllers.Speech, 'transcribe'])
+      .as('speech.transcriptions')
+      .use(throttleTranscriptions)
   })
   .use(middleware.auth())
 

@@ -541,6 +541,32 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/audio_controller').default['textSentence']>>>
     }
   }
+  'speech.settings': {
+    methods: ["GET","HEAD"]
+    pattern: '/speech/settings'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/speech_controller').default['settings']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/speech_controller').default['settings']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/speech_controller').default['settings']>>>
+    }
+  }
+  'speech.transcriptions': {
+    methods: ["POST"]
+    pattern: '/speech/transcriptions'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/speech').transcriptionValidator)>>
+      paramsTuple: []
+      params: {}
+      query: ExtractQuery<InferInput<(typeof import('#validators/speech').transcriptionValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/speech_controller').default['transcribe']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/speech_controller').default['transcribe']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/speech_controller').default['transcribe']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
   'ai.settings': {
     methods: ["GET","HEAD"]
     pattern: '/ai/settings'
