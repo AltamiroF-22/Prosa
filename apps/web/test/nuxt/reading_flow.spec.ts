@@ -343,7 +343,6 @@ describe('Fontes → Leitor → fila', () => {
     // 1. Fontes: colar o texto
     const fontes = await mountSuspended(FontesPage, { route: '/fontes' })
     await flushPromises()
-    expect(fontes.text()).toContain('Nada na estante ainda')
 
     await fontes.find('input[name="title"], input').setValue('Remote teams')
     await fontes.find('textarea').setValue(BODY)

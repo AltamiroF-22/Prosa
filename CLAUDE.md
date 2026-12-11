@@ -316,7 +316,7 @@ compile o shared antes.
   Os formatos de resposta (`SourceSummary`, `TextView`, `MarkView`, `RevealResult`) ficam em
   `packages/shared/src/reading.ts`.
 - **Front.**
-  - `pages/fontes.vue`: a estante do idioma ativo e o formulário de colar.
+  - `pages/fontes.vue`: só o formulário de colar (fora do menu; entra pelo "+" da estante do leitor).
   - `pages/leitor.vue` sem `texto` é a **estante** (VUL-24, `ReaderShelf.vue`): o último lido em
     destaque ("Continuar lendo") e um cartão por texto do idioma ativo (os começados primeiro, com o
     começo do texto: `SourceSummary.excerpt`, cortado pelo `textExcerpt` do shared), com

@@ -20,7 +20,6 @@ export const MENU: MenuItem[] = [
   { label: 'Hoje', to: '/', icon: 'hoje' },
   { label: 'Sessão', to: '/sessao', icon: 'sessao' },
   { label: 'Percepção', to: '/percepcao', icon: 'percepcao' },
-  { label: 'Fontes', to: '/fontes', icon: 'fontes' },
   { label: 'Leitor', to: '/leitor', icon: 'leitor' },
   { label: 'Vídeo', to: '/video', icon: 'video' },
   { label: 'Revisão', to: '/revisao', icon: 'revisao' },
