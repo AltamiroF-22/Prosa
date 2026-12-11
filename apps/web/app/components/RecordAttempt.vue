@@ -42,14 +42,14 @@ async function playReference() {
 
 <template>
   <div class="record">
-    <UButton size="sm" variant="outline" @click="toggle">
+    <UButton variant="outline" @click="toggle">
       {{ recording ? 'Parar gravação' : url ? 'Gravar de novo' : 'Gravar tentativa' }}
     </UButton>
     <template v-if="url">
-      <UButton size="sm" variant="outline" @click="playMine">
+      <UButton variant="outline" @click="playMine">
         Você
       </UButton>
-      <UButton size="sm" variant="outline" @click="playReference">
+      <UButton variant="outline" @click="playReference">
         Referência
       </UButton>
       <span class="lbl">a gravação fica só nesta aba</span>

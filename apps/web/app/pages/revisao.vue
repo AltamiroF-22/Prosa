@@ -36,6 +36,12 @@ const answers = ref<ReviewAnswer[]>([])
 const flipped = ref(false)
 const typed = ref('')
 const helpUsed = ref(false)
+/**
+ * Quantas dicas a pessoa já pediu neste card (VUL-36). Elas vêm com o card,
+ * na ordem: pedir não chama a IA nem o servidor. Depois da última, a próxima
+ * ajuda é a resposta inteira (conferir).
+ */
+const hintsUsed = ref(0)
 /** O "Pedir tradução": a palavra no sentido da frase e a frase em português. */
 const translation = ref<ReviewTranslationView | null>(null)
 const busy = ref<'answer' | 'help' | null>(null)
@@ -52,6 +58,8 @@ let startedAt = Date.now()
 const item = computed(() => items.value[index.value] ?? null)
 const exercise = computed(() => item.value?.exercise ?? null)
 const done = computed(() => !loading.value && !error.value && index.value >= items.value.length)
+const hints = computed(() => exercise.value?.hints ?? [])
+const shownHints = computed(() => hints.value.slice(0, hintsUsed.value))
 /**
  * No card de traduzir, a palavra (ou o trecho) é parte da resposta: fica
  * escondida, e sem o "Ouvir a palavra", até conferir.
@@ -61,14 +69,32 @@ const hideTerm = computed(() => item.value?.card.kind === 'traduzir' && !flipped
 const promptLang = computed(() => (item.value?.card.kind === 'traduzir' ? 'pt-BR' : adapter.value.locale))
 /** Certo ou errado pela correção; null enquanto ela não chega (ou sem ela). */
 const matches = computed(() => correction.value?.correct ?? null)
+/** Nada digitado: não saiu nada, então só resta "não lembrei". */
+const nothingTyped = computed(() => !typed.value.trim())
+/**
+ * As respostas que não cabem: nada digitado, só "não lembrei" vale; com
+ * ajuda (dica ou tradução), "saiu limpo" fica bloqueado.
+ */
+const blocked = computed(() => {
+  const out = new Set<ReviewAnswer>()
+  if (nothingTyped.value) {
+    out.add('limpo')
+    out.add('travei')
+  } else if (helpUsed.value) {
+    out.add('limpo')
+  }
+  return out
+})
 /**
  * O botão que a correção sugere, em destaque: quem escolhe é a pessoa, e
  * Enter confirma. Com ajuda, "saiu limpo" vira "travei" (é o que valeria).
- * Sem correção (nada digitado, sem IA, ainda corrigindo), nenhum.
+ * Nada digitado: "não lembrei". Sem correção (sem IA, ainda corrigindo),
+ * nenhum.
  */
-const suggested = computed<ReviewAnswer | null>(() =>
-  correction.value ? suggestionWithHelp(correction.value.suggested, helpUsed.value) : null
-)
+const suggested = computed<ReviewAnswer | null>(() => {
+  if (nothingTyped.value) return 'nao_lembrei'
+  return correction.value ? suggestionWithHelp(correction.value.suggested, helpUsed.value) : null
+})
 const suggestedLabel = computed(
   () => REVIEW_BUTTONS.find((button) => button.answer === suggested.value)?.label ?? null
 )
@@ -176,6 +202,11 @@ const intervalOf = (answer: ReviewAnswer) => {
   const intervals = item.value!.intervals
   return helpUsed.value && answer === 'limpo' ? intervals.travei : intervals[answer]
 }
+/** Embaixo de cada botão: quando o card volta, ou por que a resposta não vale agora. */
+function whenLabel(answer: ReviewAnswer) {
+  if (!blocked.value.has(answer)) return `volta em ${shortInterval(intervalOf(answer))}`
+  return nothingTyped.value ? 'nada digitado' : 'não vale com ajuda'
+}
 const clean = computed(() => answers.value.filter((answer) => answer === 'limpo').length)
 
 async function load() {
@@ -200,6 +231,7 @@ function resetCard() {
   flipped.value = false
   typed.value = ''
   helpUsed.value = false
+  hintsUsed.value = 0
   translation.value = null
   correction.value = null
   correcting.value = false
@@ -234,13 +266,14 @@ async function correct() {
 
 async function answer(value: ReviewAnswer) {
   const current = item.value
-  if (!current || !flipped.value || busy.value) return
+  if (!current || !flipped.value || busy.value || blocked.value.has(value)) return
   busy.value = 'answer'
   try {
     await reading.answer(current.card.id, {
       answer: value,
       typed: typed.value.trim() || null,
       helpUsed: helpUsed.value,
+      hintsUsed: hintsUsed.value,
       elapsedMs: Date.now() - startedAt,
       // a sugestão como a correção deu: fica ao lado da escolhida, para comparar
       suggestedAnswer: correction.value?.suggested ?? null,
@@ -273,6 +306,21 @@ async function askTranslation() {
   } finally {
     busy.value = null
   }
+}
+
+/**
+ * Travou: a próxima dica, uma de cada vez. Toda dica conta como ajuda
+ * ("saiu limpo" vale "travei"). Sem dica sobrando, a próxima ajuda é a
+ * resposta inteira: é o mesmo que conferir.
+ */
+function askHint() {
+  if (!item.value || flipped.value) return
+  if (hintsUsed.value >= hints.value.length) {
+    flip()
+    return
+  }
+  hintsUsed.value++
+  helpUsed.value = true
 }
 
 /**
@@ -475,6 +523,13 @@ watch(() => preferences.language, load, { immediate: true })
                 :lang="adapter.locale"
                 placeholder="digite aqui"
               >
+              <!-- Travou? Dicas aos poucos; depois da última, a resposta inteira (conferir) -->
+              <div v-if="shownHints.length > 0" class="hints" data-testid="rev-hints" aria-live="polite">
+                <div v-for="hint in shownHints" :key="hint.kind" class="tip" :class="`hint-${hint.kind}`">
+                  <span class="lbl">{{ HINT_LABELS[hint.kind] }}</span>
+                  <span :lang="hint.kind === 'gramatica' ? 'pt-BR' : adapter.locale">{{ hint.text }}</span>
+                </div>
+              </div>
             </div>
             <div v-else class="tf">
               <label>Você escreveu</label>
@@ -534,18 +589,18 @@ watch(() => preferences.language, load, { immediate: true })
                       </li>
                     </ol>
                   </template>
-                  <p v-if="correction.tip" class="tip" data-testid="rev-tip">
-                    <span class="tip-lbl">dica</span>
+                  <div v-if="correction.tip" class="tip" data-testid="rev-tip">
+                    <span class="lbl">dica</span>
                     {{ correction.tip }}
-                  </p>
+                  </div>
                 </template>
               </div>
-              <div v-if="showReference" class="reference">
-                <span class="lbl">Referência</span>
-                <p :lang="adapter.locale" data-testid="rev-reference">
+              <template v-if="showReference">
+                <label class="ref">Referência</label>
+                <div class="tf-out" :lang="adapter.locale" data-testid="rev-reference">
                   <SpokenLine :text="exercise.reference!" :spoken="spokenIn(exercise.reference)" />
-                </p>
-              </div>
+                </div>
+              </template>
               <p v-else-if="!exercise.reference" class="mute note">
                 Sem gabarito: releia o que escreveu, confira se a palavra está no sentido certo e
                 diga com sinceridade como saiu.
@@ -559,10 +614,25 @@ watch(() => preferences.language, load, { immediate: true })
 
           <!-- Ajuda sob pedido, antes de virar: conta no card -->
           <div v-if="!flipped && exercise" class="help">
+            <UButton
+              v-if="hints.length > 0"
+              size="xs"
+              variant="ghost"
+              icon="i-lucide-lightbulb"
+              data-testid="rev-hint"
+              @click="askHint"
+            >
+              <template v-if="hintsUsed < hints.length">
+                Pedir dica <span class="count">{{ hintsUsed + 1 }} de {{ hints.length }}</span>
+              </template>
+              <template v-else>
+                Ver a resposta
+              </template>
+            </UButton>
             <UButton size="xs" variant="ghost" :loading="busy === 'help'" @click="askTranslation">
               Pedir tradução
             </UButton>
-            <span v-if="!translation" class="faint">a ajuda fica contada: com ela, “saiu limpo” vale “travei”</span>
+            <span v-if="!translation && !helpUsed" class="faint">a ajuda fica contada: com ela, “saiu limpo” vale “travei”</span>
             <div v-if="translation" class="help-translation" data-testid="rev-translation">
               <p>
                 <b :lang="adapter.locale">{{ translation.term.text }}</b>
@@ -606,33 +676,47 @@ watch(() => preferences.language, load, { immediate: true })
           <div class="prov">
             <span :lang="adapter.locale">{{ item.deck ?? 'sem baralho' }}</span>
             · travou {{ item.card.lapses }}× · pediu ajuda {{ item.card.helpReveals }}×
+            <span v-if="hintsUsed > 0" data-testid="rev-hints-used">
+              · {{ hintsUsed }} de {{ hints.length }} {{ hints.length === 1 ? 'dica' : 'dicas' }} agora
+            </span>
           </div>
         </article>
 
-        <div class="ruler" aria-label="Quando o card volta">
-          <template v-for="(button, position) in [...REVIEW_BUTTONS].reverse()" :key="button.answer">
-            <span v-if="position > 0">›</span>
-            <s :title="button.label">{{ shortInterval(intervalOf(button.answer)) }}</s>
-          </template>
-          <span class="right">não lembrei › travei › limpo</span>
-        </div>
-
         <!-- A sugestão da correção: só destaca um botão, quem escolhe é a pessoa -->
         <p v-if="flipped && suggestedLabel" class="suggest" data-testid="rev-suggested" aria-live="polite">
-          A correção sugere <b>{{ suggestedLabel }}</b>. Enter confirma; se discordar, escolha outro.
+          <template v-if="nothingTyped">
+            Nada digitado: fica como <b>{{ suggestedLabel }}</b>. Enter confirma.
+          </template>
+          <template v-else>
+            A correção sugere <b>{{ suggestedLabel }}</b>. Enter confirma; se discordar, escolha outro.
+            <template v-if="blocked.has('limpo')">
+              Com ajuda, “saiu limpo” não vale.
+            </template>
+          </template>
         </p>
         <div v-if="flipped" class="rev-acts">
           <UButton
             v-for="button in REVIEW_BUTTONS"
             :key="button.answer"
-            :variant="(suggested ?? 'limpo') === button.answer ? 'solid' : 'outline'"
+            :variant="(suggested ?? (blocked.has('limpo') ? 'travei' : 'limpo')) === button.answer ? 'solid' : 'outline'"
             :class="{ suggested: suggested === button.answer }"
             :data-suggested="suggested === button.answer || undefined"
-            :disabled="busy === 'answer'"
+            :disabled="busy === 'answer' || blocked.has(button.answer)"
+            :data-blocked="blocked.has(button.answer) || undefined"
+            class="ans"
             @click="answer(button.answer)"
           >
-            <UIcon v-if="suggested === button.answer" name="i-lucide-sparkles" aria-hidden="true" />
-            {{ button.label }} <span class="kbd">{{ suggested === button.answer ? 'enter' : button.key }}</span>
+            <span class="ans-main">
+              <UIcon v-if="suggested === button.answer" name="i-lucide-sparkles" aria-hidden="true" />
+              {{ button.label }}
+            </span>
+            <!-- quando o card volta com esta resposta (ou por que ela não vale agora) e a tecla -->
+            <span class="ans-meta">
+              <span data-testid="rev-when">{{ whenLabel(button.answer) }}</span>
+              <span v-if="!blocked.has(button.answer)" class="kbd">
+                {{ suggested === button.answer ? 'enter' : button.key }}
+              </span>
+            </span>
           </UButton>
         </div>
         <div v-else class="rev-acts left">
@@ -753,13 +837,6 @@ watch(() => preferences.language, load, { immediate: true })
   width: 1.35rem; height: 1.35rem; border-radius: 50%; margin-top: .05rem;
   background: var(--mk-erro); color: var(--mk-ink); font-family: var(--font-mono); font-size: 0.6875rem; font-weight: 600;
 }
-.fix .tip { margin-top: 10px; color: var(--fumaca); line-height: 1.5; }
-.fix .tip-lbl {
-  font-family: var(--font-mono); font-size: 0.625rem; letter-spacing: .12em; text-transform: uppercase;
-  color: var(--cinza); margin-right: 6px;
-}
-.reference { margin-top: 16px; padding: 10px 14px; border-left: 2px solid var(--tinta); background: var(--areia); border-radius: 0 10px 10px 0; }
-.reference p { margin-top: 4px; font-size: 0.9375rem; line-height: 1.5; color: var(--tinta); }
 /* os "Ouvir": com folga das linhas de cima e de baixo */
 .listen { margin: 22px 0 20px; gap: 10px; }
 .listen-before { gap: 10px; }
@@ -769,20 +846,35 @@ watch(() => preferences.language, load, { immediate: true })
 .help { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 16px; font-size: 0.75rem; }
 .help-translation { flex-basis: 100%; display: grid; gap: 4px; padding: 0 10px; color: var(--tinta); font-size: 0.8125rem; }
 .help-sentence { color: var(--chumbo); }
+.help .count { font-family: var(--font-mono); font-size: 0.625rem; color: var(--cinza); margin-left: 4px; }
+/* a dica da correção e as dicas pedidas: a caixa de dica do mock (papel, borda névoa, rótulo em cima) */
+.tip {
+  margin-top: 10px; padding: 12px 14px; border: 1px solid var(--nevoa); border-radius: 12px;
+  background: var(--papel); font-size: 0.8438rem; line-height: 1.55; color: var(--chumbo);
+}
+.tip .lbl { display: block; margin-bottom: 5px; }
+/* as dicas pedidas, logo embaixo da resposta, na ordem em que vieram */
+.hints { display: grid; gap: 8px; margin-top: 10px; }
+.hints .tip { margin-top: 0; }
+.hint-comeco span:last-child, .hint-palavra span:last-child { color: var(--tinta); font-weight: 500; }
 
 .prov {
   margin-top: auto; padding-top: 22px; font-family: var(--font-mono); font-size: 0.6562rem;
   color: var(--cinza); border-top: 1px solid var(--nevoa);
 }
-.ruler {
-  display: flex; align-items: center; gap: 8px; margin-top: 18px; font-family: var(--font-mono);
-  font-size: 0.6875rem; color: var(--cinza);
-}
-.ruler s { text-decoration: none; padding: 3px 8px; border: 1px solid var(--nevoa); border-radius: 6px; }
-.ruler s:last-of-type { background: var(--tinta); color: var(--papel); border-color: var(--tinta); }
-.ruler .right { margin-left: auto; }
+/* em quanto tempo o card volta, dentro do botão da resposta */
 .rev-acts { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 16px; }
-.rev-acts:not(.left) > * { flex: 1; justify-content: center; }
+.rev-acts:not(.left) > * { flex: 1 1 9rem; }
+/* o botão da resposta em duas linhas: a resposta em cima; embaixo, quando volta e a tecla */
+.rev-acts .ans {
+  flex-direction: column; align-items: stretch; gap: 6px; padding: 12px 14px; text-align: left;
+}
+.ans-main { display: flex; align-items: center; gap: 6px; font-size: 0.9375rem; font-weight: 500; }
+.ans-meta {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-family: var(--font-mono); font-size: 0.6875rem; font-weight: 400; opacity: .75;
+}
+.ans-meta .kbd { margin-left: 0; }
 /* o botão sugerido pela correção: um anel em volta, além do fundo cheio */
 .rev-acts .suggested { box-shadow: 0 0 0 3px var(--papel), 0 0 0 5px var(--tinta); }
 .suggest { margin-top: 18px; font-size: 0.8125rem; color: var(--fumaca); }

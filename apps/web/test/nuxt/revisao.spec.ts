@@ -65,6 +65,11 @@ mockNuxtImport('useReadingApi', () => () => ({
           instruction: 'Traduza para o inglês',
           prompt: 'Ela deu uma resposta minuciosa.',
           reference: 'She gave a thorough answer.',
+          hints: [
+            { kind: 'gramatica', text: 'o adjetivo vem antes do substantivo' },
+            { kind: 'comeco', text: 'She g…' },
+            { kind: 'palavra', text: 'thorough' },
+          ],
         }),
         item(
           2,
@@ -75,6 +80,7 @@ mockNuxtImport('useReadingApi', () => () => ({
             instruction: 'Passe para a negativa',
             prompt: 'The team was reluctant to change.',
             reference: 'The team was not reluctant to change.',
+            hints: [],
           }
         ),
       ],
@@ -212,12 +218,24 @@ describe('Revisão', () => {
     // a correção sugere a resposta: o botão fica em destaque, e quem escolhe é a pessoa
     expect(page.find('[data-testid="rev-suggested"]').text()).toContain('A correção sugere Saiu limpo')
     expect(page.find('[data-suggested]').text()).toContain('Saiu limpo')
+    // cada botão diz em quanto tempo o card volta com aquela resposta
+    expect(page.findAll('[data-testid="rev-when"]').map((when) => when.text())).toEqual([
+      `volta em ${shortInterval(11 * 24 * 60)}`,
+      `volta em ${shortInterval(4 * 24 * 60)}`,
+      'volta em 10 min',
+    ])
 
     press('1')
     await flushPromises()
     expect(fake.state.answers[0]).toMatchObject({
       cardId: 1,
-      body: { answer: 'limpo', typed: 'She gave a thorough answer', helpUsed: false, suggestedAnswer: 'limpo' },
+      body: {
+        answer: 'limpo',
+        typed: 'She gave a thorough answer',
+        helpUsed: false,
+        hintsUsed: 0,
+        suggestedAnswer: 'limpo',
+      },
     })
 
     // card da negativa: escreve, pede ajuda (conta no card do sentido) e confere com a referência
@@ -338,6 +356,87 @@ describe('Revisão', () => {
     expect(correctedNow.find('[data-testid="spoken-word"]').text()).toBe('gave')
     expect(correctedNow.text()).toBe('She gave a thorough answer.')
     expect(correctedNow.findAll('mark.good').map((mark) => mark.text())).toEqual(['a', '.'])
+    page.unmount()
+  })
+
+  it('travou: pede dica até três vezes, e a próxima ajuda é a resposta inteira', async () => {
+    const page = await mountSuspended(RevisaoPage)
+    await flushPromises()
+    const hintButton = () => page.find('[data-testid="rev-hint"]')
+    const shown = () => page.findAll('[data-testid="rev-hints"] .tip').map((li) => li.findAll('span').map((span) => span.text()).join(': '))
+
+    expect(hintButton().text()).toContain('Pedir dica 1 de 3')
+    expect(page.find('[data-testid="rev-hints"]').exists()).toBe(false)
+
+    await hintButton().trigger('click')
+    expect(shown()).toEqual(['pista: o adjetivo vem antes do substantivo'])
+    expect(hintButton().text()).toContain('Pedir dica 2 de 3')
+    // o card mostra quantas a pessoa pediu
+    expect(page.find('[data-testid="rev-hints-used"]').text()).toBe('· 1 de 3 dicas agora')
+
+    await hintButton().trigger('click')
+    await hintButton().trigger('click')
+    expect(shown()).toEqual([
+      'pista: o adjetivo vem antes do substantivo',
+      'começo: She g…',
+      'a palavra: thorough',
+    ])
+    expect(page.find('[data-testid="rev-hints-used"]').text()).toBe('· 3 de 3 dicas agora')
+    // pedir dica não vai à API
+    expect(fake.state.translations).toEqual([])
+    expect(fake.state.reveals).toEqual([])
+
+    // depois da última dica, a resposta inteira: é o mesmo que conferir
+    expect(hintButton().text()).toContain('Ver a resposta')
+    await page.find('#rev-in').setValue('She gave a thorough answer.')
+    await hintButton().trigger('click')
+    await flushPromises()
+    expect(page.find('[data-testid="rev-correction"]').text()).toBe('✓ Igual à referência.')
+    // com dica, "saiu limpo" fica bloqueado; "travei" é o sugerido
+    expect(page.find('[data-suggested]').text()).toContain('Travei')
+    expect(page.find('[data-blocked]').text()).toContain('Saiu limpo')
+    // o botão bloqueado diz por quê, no lugar do tempo
+    expect(page.find('[data-blocked] [data-testid="rev-when"]').text()).toBe('não vale com ajuda')
+    expect(page.find('[data-testid="rev-suggested"]').text()).toContain('Com ajuda, “saiu limpo” não vale.')
+    press('1')
+    await flushPromises()
+    expect(fake.state.answers).toEqual([])
+
+    press('Enter')
+    await flushPromises()
+    expect(fake.state.answers[0]).toMatchObject({
+      cardId: 1,
+      body: { answer: 'travei', helpUsed: true, hintsUsed: 3, suggestedAnswer: 'limpo' },
+    })
+    // o card seguinte começa sem dica (e esse não tem nenhuma)
+    expect(page.find('[data-testid="rev-hints-used"]').exists()).toBe(false)
+    expect(hintButton().exists()).toBe(false)
+    page.unmount()
+  })
+
+  it('nada digitado: só "não lembrei" vale', async () => {
+    const page = await mountSuspended(RevisaoPage)
+    await flushPromises()
+
+    press('Enter')
+    await flushPromises()
+    // nada para corrigir: a IA não entra
+    expect(fake.state.corrections).toEqual([])
+    expect(page.find('[data-testid="rev-suggested"]').text()).toContain('Nada digitado: fica como Não lembrei')
+    expect(page.find('[data-suggested]').text()).toContain('Não lembrei')
+    expect(page.findAll('[data-blocked]').map((button) => button.text())).toEqual([
+      expect.stringContaining('Saiu limpo'),
+      expect.stringContaining('Travei'),
+    ])
+    // as teclas dos bloqueados não respondem
+    press('1')
+    press('2')
+    await flushPromises()
+    expect(fake.state.answers).toEqual([])
+
+    press('Enter')
+    await flushPromises()
+    expect(fake.state.answers[0]).toMatchObject({ cardId: 1, body: { answer: 'nao_lembrei', typed: null } })
     page.unmount()
   })
 

@@ -32,6 +32,8 @@ export interface AnswerBody {
   answer: ReviewAnswer
   typed?: string | null
   helpUsed?: boolean
+  /** Até que dica a pessoa foi (0 a 3); toda dica conta como ajuda. */
+  hintsUsed?: number
   elapsedMs?: number | null
   /** A resposta que a correção sugeriu (só registro, para comparar com a escolhida). */
   suggestedAnswer?: ReviewAnswer | null

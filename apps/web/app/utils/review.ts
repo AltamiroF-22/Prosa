@@ -1,4 +1,4 @@
-import type { LexemeKind, ReviewAnswer } from '@prosa/shared'
+import type { LexemeKind, ReviewAnswer, ReviewHintKind } from '@prosa/shared'
 
 /** Os botões da revisão, na ordem das teclas 1, 2 e 3. */
 export const REVIEW_BUTTONS: { answer: ReviewAnswer; label: string; key: string }[] = [
@@ -37,4 +37,11 @@ export function waitMessage(minutes: number) {
   if (days === 1) return 'Volta amanhã'
   if (minutes < MONTH) return `Volta em ${days} dias`
   return `Volta em ${plural(Math.round(minutes / MONTH), 'mês', 'meses')}`
+}
+
+/** O nome de cada dica da revisão, na tela (VUL-36). */
+export const HINT_LABELS: Record<ReviewHintKind, string> = {
+  gramatica: 'pista',
+  comeco: 'começo',
+  palavra: 'a palavra',
 }
