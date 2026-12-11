@@ -72,11 +72,6 @@ async function save() {
 
 <template>
   <section>
-    <PageHead label="Fontes" title="Conteúdo real, nunca gerado">
-      O texto que você lê foi escrito ou falado por gente de verdade. Cole aqui do jeito que está:
-      nada é reescrito “para ficar mais fácil”.
-    </PageHead>
-
     <div class="top">
       <form class="card paste" aria-label="Colar um texto" @submit.prevent="save">
         <div class="lbl">

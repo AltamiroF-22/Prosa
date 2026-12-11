@@ -514,27 +514,46 @@ onBeforeUnmount(() => {
   wordAudio.stop()
 })
 
-const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' } as const
 </script>
 
 <template>
   <ReaderShelf v-if="!textId" :last-text-id="lastTextId" />
   <section v-else>
-    <header class="head">
-      <div class="head-text">
-        <NuxtLink to="/leitor" class="lbl back">← Estante</NuxtLink>
-        <h1 :lang="view ? adapter.locale : undefined">
-          {{ view?.text.title ?? 'Lendo' }}
-        </h1>
-        <p v-if="view" class="meta">
-          {{ KIND_LABELS[view.text.kind] }} · {{ view.text.wordCount }} palavras
-          <template v-if="view.text.url">
-            · <a :href="view.text.url" target="_blank" rel="noopener noreferrer">origem</a>
+    <h1 class="sr-only" :lang="view ? adapter.locale : undefined">
+      {{ view?.text.title ?? 'Lendo' }}
+    </h1>
+
+    <p v-if="error" role="alert" class="text-sm text-error">
+      {{ error }}
+      <NuxtLink to="/leitor" class="text-tinta underline underline-offset-4">Voltar à estante</NuxtLink>
+    </p>
+    <p v-else-if="loading" class="text-fumaca">
+      Abrindo o texto…
+    </p>
+
+    <div v-else-if="view" ref="doc" class="reader-doc" :style="docHeight ? { height: `${docHeight}px` } : undefined">
+      <div class="tools">
+        <div class="tools-main">
+          <ReaderShadowing v-if="shadowing.active.value" :shadowing="shadowing" />
+          <template v-else>
+            <UButton size="sm" variant="outline" @click="listenAll">
+              {{ LISTEN_LABELS[readAloud.status.value] }}
+            </UButton>
+            <UButton
+              v-if="readAloud.status.value !== 'parado'"
+              size="sm"
+              variant="ghost"
+              @click="readAloud.stop()"
+            >
+              Parar
+            </UButton>
+            <UButton size="sm" variant="outline" @click="startShadowing()">
+              Shadowing
+            </UButton>
           </template>
-        </p>
-      </div>
-      <div v-if="view" class="head-side">
-        <div class="head-actions">
+        </div>
+        <div class="tools-side">
+          <NuxtLink to="/leitor" class="lbl back">← Estante</NuxtLink>
           <UPopover :content="{ side: 'bottom', align: 'end' }">
             <UButton size="sm" variant="outline" color="neutral" aria-label="Ajustes de leitura" title="Ajustes de leitura">
               Aa
@@ -556,35 +575,6 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
             <span class="chip">{{ sessionMarks.length }}</span>
           </UButton>
         </div>
-      </div>
-    </header>
-
-    <p v-if="error" role="alert" class="text-sm text-error">
-      {{ error }}
-      <NuxtLink to="/leitor" class="text-tinta underline underline-offset-4">Voltar à estante</NuxtLink>
-    </p>
-    <p v-else-if="loading" class="text-fumaca">
-      Abrindo o texto…
-    </p>
-
-    <div v-else-if="view" ref="doc" class="reader-doc" :style="docHeight ? { height: `${docHeight}px` } : undefined">
-      <ReaderShadowing v-if="shadowing.active.value" :shadowing="shadowing" />
-      <div v-else class="tools">
-        <UButton size="sm" variant="outline" @click="listenAll">
-          {{ LISTEN_LABELS[readAloud.status.value] }}
-        </UButton>
-        <UButton
-          v-if="readAloud.status.value !== 'parado'"
-          size="sm"
-          variant="ghost"
-          @click="readAloud.stop()"
-        >
-          Parar
-        </UButton>
-        <span v-else class="lbl">ouça uma vez antes de ler</span>
-        <UButton size="sm" variant="outline" class="ms-auto" @click="startShadowing()">
-          Shadowing
-        </UButton>
       </div>
 
       <ReaderProse
@@ -686,32 +676,20 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
 </template>
 
 <style scoped>
-/* Leitor do protótipo (.head, .reader-doc, .legend), agora como livro aberto */
-/* numa linha só (o livro fica com a altura que sobra): voltar, título e dados do texto */
-.head {
-  display: flex; align-items: center; justify-content: space-between; gap: 16px;
-  padding-bottom: 8px; margin-bottom: 12px; border-bottom: 1px solid var(--nevoa);
-}
-.head-text { min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 12px; row-gap: 2px; }
-.head .back { flex: 0 0 auto; text-decoration: none; }
-.head .back:hover { color: var(--tinta); }
-.head h1 {
-  font-size: clamp(1.2rem, 1.25vw, 1.55rem); min-width: 0; max-width: 100%;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.head h1:lang(zh) { letter-spacing: .02em; }
-.meta { color: var(--fumaca); font-family: var(--font-mono); font-size: 0.6875rem; }
-.meta a { color: var(--tinta); text-decoration: underline; text-underline-offset: 3px; }
-.head-side { display: flex; align-items: center; gap: 18px; flex: 0 0 auto; }
-.head-actions { display: flex; gap: 8px; }
-.head-actions .chip { margin-left: 4px; }
-
+/* Leitor do protótipo (.reader-doc, .legend), agora como livro aberto */
 /* o livro: as ferramentas em cima, as páginas no meio, o virar embaixo */
 .reader-doc {
   display: flex; flex-direction: column;
   background: var(--papel-quente); border: 1px solid var(--nevoa); border-radius: 14px; padding: 22px 34px 10px;
 }
-.tools { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; flex: 0 0 auto; }
+/* a barra do livro: ouvir e shadowing à esquerda; estante, ajustes e marcadas à direita */
+.tools { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 18px; flex: 0 0 auto; }
+.tools-main { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 12px; }
+.tools-main > .shadowing { flex: 1 1 auto; min-width: 0; margin-bottom: 0; }
+.tools-side { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; }
+.tools-side .chip { margin-left: 4px; }
+.back { text-decoration: none; margin-right: 4px; }
+.back:hover { color: var(--tinta); }
 .book-area { flex: 1 1 auto; min-height: 0; }
 .pager { display: flex; align-items: center; justify-content: center; gap: 14px; padding-top: 8px; flex: 0 0 auto; }
 .pager .lbl { min-width: 11em; text-align: center; }
@@ -742,7 +720,7 @@ const KIND_LABELS = { texto: 'texto', conversa: 'conversa', legenda: 'legenda' }
   .reader-doc { padding: 16px 18px 8px; }
 }
 @media (max-width: 640px) {
-  .head { flex-direction: column; align-items: stretch; gap: 8px; }
-  .head-side { justify-content: space-between; }
+  .tools { flex-direction: column-reverse; align-items: stretch; gap: 10px; }
+  .tools-side { justify-content: flex-end; }
 }
 </style>

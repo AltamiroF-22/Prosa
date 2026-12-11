@@ -202,11 +202,6 @@ function highlight(sentence: string, term: string) {
 
 <template>
   <section>
-    <PageHead label="Baralhos" :title="`Um por texto lido · ${adapter.label}`">
-      O baralho organiza e dá contexto. Ele não é a unidade de estudo: a unidade é a palavra num
-      sentido, e a fila do dia é uma só.
-    </PageHead>
-
     <p v-if="error" role="alert" class="text-sm text-error">
       {{ error }}
     </p>

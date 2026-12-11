@@ -329,7 +329,8 @@ compile o shared antes.
       estreita. Mudar a letra ou a largura mantém na tela a primeira palavra que se lia. A
       palavra falada (Ouvir tudo, shadowing) e a palavra com foco viram a página sozinhas.
       Viram a página: os botões embaixo, ← → (fora das palavras) e PageUp/PageDown.
-    - **Altura.** O livro ocupa o que sobra da janela abaixo do título (`fitBook`); a página
+    - **Sem cabeçalho** (nenhuma tela tem mais o `PageHead`): a barra do livro tem "Ouvir tudo" e "Shadowing" à esquerda e "← Estante", "Aa" e "Marcadas" à direita; o título fica só para leitor de tela.
+    - **Altura.** O livro ocupa o que sobra da janela (`fitBook`); a página
       declara `definePageMeta({ fullHeight: true })`, e o layout tira a folga de baixo.
     - **Progresso** = a dupla mais adiante que se viu (só aumenta); reabrir volta para ela.
     - **Ajustes ("Aa")** (`useReaderSettings`, `ReaderSettings.vue`): tamanho da letra (70 a

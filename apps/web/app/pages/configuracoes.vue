@@ -3,7 +3,6 @@ import { listLanguageAdapters, type AiSettingsView, type AudioSettingsView } fro
 
 useHead({ title: 'Configurações — Prosa' })
 
-const session = useSessionStore()
 const audioApi = useAudioApi()
 const aiApi = useAiApi()
 const toast = useToast()
@@ -94,10 +93,6 @@ async function chooseAi(provider: string) {
 
 <template>
   <section>
-    <PageHead label="Configurações" :title="session.user?.fullName || session.user?.email || 'Sua conta'">
-      Suas configurações: as suas chaves de voz e de IA, a IA que o app usa e a voz de cada idioma.
-    </PageHead>
-
     <p v-if="loadError" role="alert" class="text-sm text-error">
       {{ loadError }}
     </p>

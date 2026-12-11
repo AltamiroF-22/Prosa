@@ -402,16 +402,6 @@ watch(() => preferences.language, load, { immediate: true })
 
 <template>
   <section>
-    <PageHead label="Revisão" title="Fila do dia">
-      Fila única por idioma, misturando todos os baralhos. Cada frase vira vários cards: traduzir,
-      mudar e criar, cada um com a própria data. Sem teto — vai até você parar.
-      <template #aside>
-        <span v-if="items.length > 0" class="chip" data-testid="rev-pos">
-          {{ Math.min(index + 1, items.length) }} / {{ items.length }}
-        </span>
-      </template>
-    </PageHead>
-
     <div class="rev-wrap">
       <p v-if="error" role="alert" class="text-sm text-error">
         {{ error }}
@@ -444,6 +434,9 @@ watch(() => preferences.language, load, { immediate: true })
       </div>
 
       <template v-else-if="item">
+        <div class="rev-top">
+          <span class="chip" data-testid="rev-pos">{{ Math.min(index + 1, items.length) }} / {{ items.length }}</span>
+        </div>
         <article class="rev-card" :data-card="item.card.id">
           <!-- A tarefa do card: o pedido, com a palavra-chave (futuro, negativa…) no marca-texto -->
           <p v-if="taskParts" class="task" :class="`task-${item.card.kind}`">
@@ -736,6 +729,7 @@ watch(() => preferences.language, load, { immediate: true })
 
 <style scoped>
 .rev-wrap { max-width: min(62rem, 100%); margin: 0 auto; }
+.rev-top { display: flex; justify-content: flex-end; margin-bottom: 8px; }
 .rev-card {
   background: var(--sup); border: 1px solid var(--nevoa); border-radius: 16px; padding: 34px;
   min-height: 290px; display: flex; flex-direction: column;

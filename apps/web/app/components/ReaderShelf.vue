@@ -90,10 +90,6 @@ watch(() => preferences.language, () => {
 
 <template>
   <section>
-    <PageHead label="Leitor" :title="`Sua estante · ${adapter.label}`">
-      Escolha o que vai ler. Cada cartão é um texto que você colou em Fontes.
-    </PageHead>
-
     <p v-if="loadError" role="alert" class="text-sm text-error">
       {{ loadError }}
     </p>

@@ -940,7 +940,7 @@ describe('Estante do leitor (VUL-24)', () => {
 
     // nenhum texto aberto: nada de palavras nem de livro
     expect(leitor.findAll('.w')).toHaveLength(0)
-    expect(leitor.text()).toContain('Sua estante')
+    expect(leitor.text()).toContain('Continuar lendo')
 
     // um cartão por texto (os começados primeiro), cada um abrindo o seu no leitor
     const books = leitor.findAll('.library .text-card:not(.text-new)')
