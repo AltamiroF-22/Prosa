@@ -195,8 +195,12 @@ compile o shared antes.
     guarda a sugerida em `attempts.suggested_answer` (mandada pelo front em `suggestedAnswer`,
     só registro) ao lado da escolhida; a data vem só da escolhida.
 - **Front** (`pages/revisao.vue`): o rótulo do card (`reviewCardLabel`: traduzir, negativa,
-  criar…), o enunciado e o campo de resposta; Enter confere (depois, confirma a sugestão), 1/2/3 respondem. A ajuda (tradução,
-  IPA ou pinyin) vem pelo reveal no card do sentido, conta lá e manda `helpUsed`. "Ouvir na vida
+  criar…), o enunciado e o campo de resposta (o sentido não aparece no topo); Enter confere (depois, confirma a sugestão), 1/2/3 respondem. A ajuda
+  conta no card do sentido e manda `helpUsed`. Antes de conferir não há "Pedir IPA/pinyin" (a
+  leitura aparece depois de virar). O "Pedir tradução" é `POST /review/cards/:id/translation` (`ReviewTranslationService`,
+  `ReviewTranslationView`): a palavra no sentido da frase (a tradução da palavra do leitor, com
+  o mesmo cache) e a frase em português (`notes.translation_pt`, sem IA; fora no traduzir, em
+  que ela é o enunciado). Nunca a tradução da definição do sentido. "Ouvir na vida
   real" abre `adapter.realLifeUrl` (YouGlish); `RecordAttempt.vue` grava a tentativa só na aba,
   sem mandar nada ao servidor.
   - **A voz** (VUL-34): cada frase no idioma tem "Ouvir" e "devagar" (`ListenPair.vue`, o
