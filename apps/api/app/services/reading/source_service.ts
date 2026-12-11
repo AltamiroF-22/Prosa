@@ -2,7 +2,7 @@ import { inject } from '@adonisjs/core'
 import db from '@adonisjs/lucid/services/db'
 import { errors } from '@vinejs/vine'
 import { DateTime } from 'luxon'
-import type { LanguageCode, SourceKind, SourceSummary } from '@prosa/shared'
+import { textExcerpt, type LanguageCode, type SourceKind, type SourceSummary } from '@prosa/shared'
 import Source from '#models/source'
 import Text from '#models/text'
 import Deck from '#models/deck'
@@ -110,6 +110,7 @@ export default class SourceService {
       wordCount: text.wordCount,
       coverage: text.coverage,
       progress: text.progress,
+      excerpt: textExcerpt(text.body),
     }
   }
 }

@@ -24,6 +24,26 @@ export interface SourceSummary {
   coverage: number
   /** % lido. */
   progress: number
+  /** O começo do texto, numa linha só, para a estante (ver `textExcerpt`). */
+  excerpt: string
+}
+
+/** Quantos caracteres do começo do texto a estante mostra. */
+export const EXCERPT_CHARS = 360
+
+/**
+ * O começo do texto para a estante: as quebras de linha e os espaços
+ * repetidos viram um espaço só e, se passar do limite, corta na última
+ * palavra inteira (no mandarim, que não tem espaço, no limite) com "…".
+ */
+export function textExcerpt(body: string, max = EXCERPT_CHARS): string {
+  const flat = body.replace(/\s+/g, ' ').trim()
+  const chars = Array.from(flat)
+  if (chars.length <= max) return flat
+  const cut = chars.slice(0, max).join('')
+  const space = cut.lastIndexOf(' ')
+  const head = space >= max * 0.6 ? cut.slice(0, space) : cut
+  return `${head.replace(/[\s,;:.–—-]+$/u, '')}…`
 }
 
 /**

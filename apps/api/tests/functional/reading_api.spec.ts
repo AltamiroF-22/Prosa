@@ -124,7 +124,7 @@ test.group('Fontes e leitor', (group) => {
     badUrl.assertStatus(422)
   })
 
-  test('GET /sources lista só o idioma pedido, com tipo e cobertura', async ({
+  test('GET /sources lista só o idioma pedido, com tipo, cobertura e o começo do texto', async ({
     client,
     assert,
   }) => {
@@ -139,6 +139,8 @@ test.group('Fontes e leitor', (group) => {
     assert.lengthOf(list, 1)
     assert.equal(list[0].title, 'Inglês')
     assert.properties(list[0], ['kind', 'coverage', 'wordCount', 'progress', 'textId'])
+    // o começo do texto, para a estante
+    assert.equal(list[0].excerpt, 'Hello world')
   })
 
   test('marcar uma palavra (clique) cria o card e a ocorrência com a frase de origem', async ({
