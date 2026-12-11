@@ -1,0 +1,514 @@
+{
+  "elevenlabs/scribe_v2": [
+    {
+      "id": "s1-nativa",
+      "cond": "nativa",
+      "seconds": 2.562,
+      "ms": 505,
+      "text": "I think I will go to the beach tomorrow morning",
+      "werRef": 0
+    },
+    {
+      "id": "s1-br_leve",
+      "cond": "br_leve",
+      "seconds": 2.051,
+      "ms": 395,
+      "text": "I think I will go to the beach tomorrow morning",
+      "werRef": 0
+    },
+    {
+      "id": "s1-br_forte",
+      "cond": "br_forte",
+      "seconds": 3.676,
+      "ms": 483,
+      "text": "I think I will go to the beach tomorrow morning",
+      "werRef": 0
+    },
+    {
+      "id": "s2-nativa",
+      "cond": "nativa",
+      "seconds": 2.283,
+      "ms": 328,
+      "text": "My brother works at a hospital in the city",
+      "werRef": 0
+    },
+    {
+      "id": "s2-br_leve",
+      "cond": "br_leve",
+      "seconds": 1.958,
+      "ms": 371,
+      "text": "My brother works at a hospital in the city",
+      "werRef": 0
+    },
+    {
+      "id": "s2-br_forte",
+      "cond": "br_forte",
+      "seconds": 3.398,
+      "ms": 410,
+      "text": "My brother works at a hospital in the city.",
+      "werRef": 0
+    },
+    {
+      "id": "s3-nativa",
+      "cond": "nativa",
+      "seconds": 1.958,
+      "ms": 690,
+      "text": "Can you help me with my homework, please?",
+      "werRef": 0
+    },
+    {
+      "id": "s3-br_leve",
+      "cond": "br_leve",
+      "seconds": 2.051,
+      "ms": 568,
+      "text": "Can you help me with my homework, please?",
+      "werRef": 0
+    },
+    {
+      "id": "s3-br_forte",
+      "cond": "br_forte",
+      "seconds": 2.933,
+      "ms": 432,
+      "text": "Can you help me with my homework, please?",
+      "werRef": 0
+    },
+    {
+      "id": "s4-nativa",
+      "cond": "nativa",
+      "seconds": 1.865,
+      "ms": 369,
+      "text": "She doesn't want to eat breakfast today",
+      "werRef": 0
+    },
+    {
+      "id": "s4-br_leve",
+      "cond": "br_leve",
+      "seconds": 1.912,
+      "ms": 376,
+      "text": "She doesn't wanna eat breakfast today",
+      "werRef": 0.2857142857142857
+    },
+    {
+      "id": "s4-br_forte",
+      "cond": "br_forte",
+      "seconds": 2.933,
+      "ms": 431,
+      "text": "She doesn't want to eat breakfast today",
+      "werRef": 0
+    },
+    {
+      "id": "s5-nativa",
+      "cond": "nativa",
+      "seconds": 2.283,
+      "ms": 412,
+      "text": "We were very tired after the long trip.",
+      "werRef": 0
+    },
+    {
+      "id": "s5-br_leve",
+      "cond": "br_leve",
+      "seconds": 2.004,
+      "ms": 377,
+      "text": "We were very tired after the long trip",
+      "werRef": 0
+    },
+    {
+      "id": "s5-br_forte",
+      "cond": "br_forte",
+      "seconds": 3.165,
+      "ms": 392,
+      "text": "We were very tired after the long trip.",
+      "werRef": 0
+    },
+    {
+      "id": "s6-nativa",
+      "cond": "nativa",
+      "seconds": 2.19,
+      "ms": 357,
+      "text": "The weather is really nice this weekend.",
+      "werRef": 0
+    },
+    {
+      "id": "s6-br_leve",
+      "cond": "br_leve",
+      "seconds": 1.912,
+      "ms": 410,
+      "text": "The weather is really nice this weekend.",
+      "werRef": 0
+    },
+    {
+      "id": "s6-br_forte",
+      "cond": "br_forte",
+      "seconds": 2.562,
+      "ms": 473,
+      "text": "The weather is really nice this weekend",
+      "werRef": 0
+    },
+    {
+      "id": "e1",
+      "cond": "erro",
+      "kind": "pronúncia (th → t)",
+      "seconds": 1.865,
+      "ms": 387,
+      "text": "I have three brothers and one sister",
+      "werRef": 0,
+      "werSpoken": 0.14285714285714285,
+      "verdict": "corrigiu"
+    },
+    {
+      "id": "e2",
+      "cond": "erro",
+      "kind": "pronúncia (th → t)",
+      "seconds": 1.308,
+      "ms": 429,
+      "text": "I think it is a good idea",
+      "werRef": 0,
+      "werSpoken": 0.14285714285714285,
+      "verdict": "corrigiu"
+    },
+    {
+      "id": "e3",
+      "cond": "erro",
+      "kind": "pronúncia (i longo/curto)",
+      "seconds": 1.958,
+      "ms": 381,
+      "text": "I want to live this city next year",
+      "werRef": 0.125,
+      "werSpoken": 0,
+      "verdict": "mostrou"
+    },
+    {
+      "id": "e4",
+      "cond": "erro",
+      "kind": "gramática (does → do)",
+      "seconds": 1.772,
+      "ms": 390,
+      "text": "She don't like coffee in the morning",
+      "werRef": 0.14285714285714285,
+      "werSpoken": 0,
+      "verdict": "mostrou"
+    },
+    {
+      "id": "e5",
+      "cond": "erro",
+      "kind": "gramática (passado irregular)",
+      "seconds": 2.33,
+      "ms": 387,
+      "text": "Yesterday I go to the market with my friends",
+      "werRef": 0.1111111111111111,
+      "werSpoken": 0.1111111111111111,
+      "verdict": "outro"
+    },
+    {
+      "id": "e6",
+      "cond": "erro",
+      "kind": "gramática (sem -ed)",
+      "seconds": 1.447,
+      "ms": 382,
+      "text": "We watch a movie last night",
+      "werRef": 0.16666666666666666,
+      "werSpoken": 0,
+      "verdict": "mostrou"
+    },
+    {
+      "id": "e7",
+      "cond": "erro",
+      "kind": "gramática (sem -s)",
+      "seconds": 1.354,
+      "ms": 440,
+      "text": "You work in a big hospital",
+      "werRef": 0.3333333333333333,
+      "werSpoken": 0.16666666666666666,
+      "verdict": "mostrou"
+    },
+    {
+      "id": "e8",
+      "cond": "erro",
+      "kind": "gramática (sujeito oculto)",
+      "seconds": 1.354,
+      "ms": 378,
+      "text": "I think is a good idea",
+      "werRef": 0.14285714285714285,
+      "werSpoken": 0,
+      "verdict": "mostrou"
+    },
+    {
+      "id": "e9",
+      "cond": "erro",
+      "kind": "gramática (pergunta sem do)",
+      "seconds": 1.958,
+      "ms": 383,
+      "text": "You have any questions about the project?",
+      "werRef": 0.125,
+      "werSpoken": 0,
+      "verdict": "mostrou"
+    },
+    {
+      "id": "e10",
+      "cond": "erro",
+      "kind": "pronúncia carregada (th → t, vogal no fim)",
+      "seconds": 2.562,
+      "ms": 456,
+      "text": "I Revi, three brothers and one sister",
+      "werRef": 0.14285714285714285,
+      "werSpoken": 0.14285714285714285,
+      "verdict": "corrigiu"
+    }
+  ],
+  "elevenlabs/scribe_v1": [
+    {
+      "id": "s1-nativa",
+      "cond": "nativa",
+      "seconds": 2.562,
+      "ms": 640,
+      "text": "I think I will go to the beach tomorrow morning.",
+      "werRef": 0
+    },
+    {
+      "id": "s1-br_leve",
+      "cond": "br_leve",
+      "seconds": 2.051,
+      "ms": 450,
+      "text": "I think I will go to the beach tomorrow morning.",
+      "werRef": 0
+    },
+    {
+      "id": "s1-br_forte",
+      "cond": "br_forte",
+      "seconds": 3.676,
+      "ms": 480,
+      "text": "I think I will go to the beach tomorrow morning.",
+      "werRef": 0
+    },
+    {
+      "id": "s2-nativa",
+      "cond": "nativa",
+      "seconds": 2.283,
+      "ms": 339,
+      "text": "My brother works at a hospital in the city.",
+      "werRef": 0
+    },
+    {
+      "id": "s2-br_leve",
+      "cond": "br_leve",
+      "seconds": 1.958,
+      "ms": 480,
+      "text": "My brother works at a hospital in the city.",
+      "werRef": 0
+    },
+    {
+      "id": "s2-br_forte",
+      "cond": "br_forte",
+      "seconds": 3.398,
+      "ms": 471,
+      "text": "My brother works at a hospital in the city.",
+      "werRef": 0
+    },
+    {
+      "id": "s3-nativa",
+      "cond": "nativa",
+      "seconds": 1.958,
+      "ms": 448,
+      "text": "Can you help me with my homework, please?",
+      "werRef": 0
+    },
+    {
+      "id": "s3-br_leve",
+      "cond": "br_leve",
+      "seconds": 2.051,
+      "ms": 429,
+      "text": "Can you help me with my homework, please?",
+      "werRef": 0
+    },
+    {
+      "id": "s3-br_forte",
+      "cond": "br_forte",
+      "seconds": 2.933,
+      "ms": 484,
+      "text": "Can you help me with my homework, please?",
+      "werRef": 0
+    },
+    {
+      "id": "s4-nativa",
+      "cond": "nativa",
+      "seconds": 1.865,
+      "ms": 408,
+      "text": "She doesn't want to eat breakfast today.",
+      "werRef": 0
+    },
+    {
+      "id": "s4-br_leve",
+      "cond": "br_leve",
+      "seconds": 1.912,
+      "ms": 372,
+      "text": "She doesn't want to eat breakfast today.",
+      "werRef": 0
+    },
+    {
+      "id": "s4-br_forte",
+      "cond": "br_forte",
+      "seconds": 2.933,
+      "ms": 527,
+      "text": "She doesn't want to eat breakfast today.",
+      "werRef": 0
+    },
+    {
+      "id": "s5-nativa",
+      "cond": "nativa",
+      "seconds": 2.283,
+      "ms": 590,
+      "text": "We were very tired after the long trip.",
+      "werRef": 0
+    },
+    {
+      "id": "s5-br_leve",
+      "cond": "br_leve",
+      "seconds": 2.004,
+      "ms": 419,
+      "text": "We were very tired after the long trip.",
+      "werRef": 0
+    },
+    {
+      "id": "s5-br_forte",
+      "cond": "br_forte",
+      "seconds": 3.165,
+      "ms": 381,
+      "text": "We were very tired after the long trip.",
+      "werRef": 0
+    },
+    {
+      "id": "s6-nativa",
+      "cond": "nativa",
+      "seconds": 2.19,
+      "ms": 418,
+      "text": "The weather is really nice this weekend.",
+      "werRef": 0
+    },
+    {
+      "id": "s6-br_leve",
+      "cond": "br_leve",
+      "seconds": 1.912,
+      "ms": 550,
+      "text": "The weather is really nice this weekend.",
+      "werRef": 0
+    },
+    {
+      "id": "s6-br_forte",
+      "cond": "br_forte",
+      "seconds": 2.562,
+      "ms": 539,
+      "text": "The weather is really nice this weekend.",
+      "werRef": 0
+    },
+    {
+      "id": "e1",
+      "cond": "erro",
+      "kind": "pronúncia (th → t)",
+      "seconds": 1.865,
+      "ms": 481,
+      "text": "I have three brothers and one sister.",
+      "werRef": 0,
+      "werSpoken": 0.14285714285714285,
+      "verdict": "corrigiu"
+    },
+    {
+      "id": "e2",
+      "cond": "erro",
+      "kind": "pronúncia (th → t)",
+      "seconds": 1.308,
+      "ms": 400,
+      "text": "I think it is a good idea.",
+      "werRef": 0,
+      "werSpoken": 0.14285714285714285,
+      "verdict": "corrigiu"
+    },
+    {
+      "id": "e3",
+      "cond": "erro",
+      "kind": "pronúncia (i longo/curto)",
+      "seconds": 1.958,
+      "ms": 490,
+      "text": "I want to live this city next year.",
+      "werRef": 0.125,
+      "werSpoken": 0,
+      "verdict": "mostrou"
+    },
+    {
+      "id": "e4",
+      "cond": "erro",
+      "kind": "gramática (does → do)",
+      "seconds": 1.772,
+      "ms": 422,
+      "text": "She don't like coffee in the morning.",
+      "werRef": 0.14285714285714285,
+      "werSpoken": 0,
+      "verdict": "mostrou"
+    },
+    {
+      "id": "e5",
+      "cond": "erro",
+      "kind": "gramática (passado irregular)",
+      "seconds": 2.33,
+      "ms": 468,
+      "text": "Yesterday I go to the market with my friends.",
+      "werRef": 0.1111111111111111,
+      "werSpoken": 0.1111111111111111,
+      "verdict": "outro"
+    },
+    {
+      "id": "e6",
+      "cond": "erro",
+      "kind": "gramática (sem -ed)",
+      "seconds": 1.447,
+      "ms": 509,
+      "text": "We watch a movie last night.",
+      "werRef": 0.16666666666666666,
+      "werSpoken": 0,
+      "verdict": "mostrou"
+    },
+    {
+      "id": "e7",
+      "cond": "erro",
+      "kind": "gramática (sem -s)",
+      "seconds": 1.354,
+      "ms": 481,
+      "text": "You work in a big hospital?",
+      "werRef": 0.3333333333333333,
+      "werSpoken": 0.16666666666666666,
+      "verdict": "mostrou"
+    },
+    {
+      "id": "e8",
+      "cond": "erro",
+      "kind": "gramática (sujeito oculto)",
+      "seconds": 1.354,
+      "ms": 362,
+      "text": "I think is a good idea.",
+      "werRef": 0.14285714285714285,
+      "werSpoken": 0,
+      "verdict": "mostrou"
+    },
+    {
+      "id": "e9",
+      "cond": "erro",
+      "kind": "gramática (pergunta sem do)",
+      "seconds": 1.958,
+      "ms": 377,
+      "text": "You have any questions about the project?",
+      "werRef": 0.125,
+      "werSpoken": 0,
+      "verdict": "mostrou"
+    },
+    {
+      "id": "e10",
+      "cond": "erro",
+      "kind": "pronúncia carregada (th → t, vogal no fim)",
+      "seconds": 2.562,
+      "ms": 451,
+      "text": "I have three brothers and one sister.",
+      "werRef": 0,
+      "werSpoken": 0,
+      "verdict": "corrigiu"
+    }
+  ]
+}
