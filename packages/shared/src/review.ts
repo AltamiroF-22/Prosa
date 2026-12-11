@@ -50,6 +50,25 @@ export interface ReviewItem {
   intervals: Record<ReviewAnswer, number>
 }
 
+/**
+ * POST /review/cards/:id/translation: o "Pedir tradução" de um card da
+ * revisão. Conta como ajuda (no card do sentido), como o reveal.
+ */
+export interface ReviewTranslationView {
+  /**
+   * A palavra (ou o trecho) como está na frase e a tradução dela no sentido
+   * da frase; `translation` é null quando a IA não deu.
+   */
+  term: { text: string; translation: string | null }
+  /**
+   * A frase de origem em português. null no traduzir (lá ela já é o
+   * enunciado) ou quando não houve tradução.
+   */
+  sentence: string | null
+  /** Quantas ajudas o card do sentido soma, já com esta. */
+  helpReveals: number
+}
+
 /** GET /review?language= */
 export interface ReviewQueueView {
   language: LanguageCode
