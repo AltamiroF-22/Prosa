@@ -37,6 +37,8 @@ export interface AnswerBody {
   elapsedMs?: number | null
   /** A resposta que a correção sugeriu (só registro, para comparar com a escolhida). */
   suggestedAnswer?: ReviewAnswer | null
+  /** A resposta foi falada: `typed` é o que o app entendeu (só registro). */
+  spoken?: boolean
 }
 
 /**

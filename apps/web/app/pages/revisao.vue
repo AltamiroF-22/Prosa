@@ -55,6 +55,19 @@ const correcting = ref(false)
 const correctionError = ref('')
 let startedAt = Date.now()
 
+/**
+ * Responder falando (VUL-38): "Falar" (ou segurar o espaço) grava, o
+ * servidor transcreve e descarta a gravação, e o que o app entendeu vai
+ * para o campo, como se a pessoa tivesse escrito. Daí em diante é igual à
+ * escrita: conferir, a correção, a resposta. Sem transcrição, o botão some.
+ */
+const speech = useSpokenAnswer()
+const { available: canSpeak, phase: speakPhase, heard, url: myTake } = speech
+/** A resposta é a fala: o campo ainda tem o que o app entendeu (editar vira escrita). */
+const spoken = computed(() => heard.value !== null && typed.value.trim() === heard.value)
+/** O espaço segurado começou esta gravação: soltar o espaço para. */
+let holdingSpace = false
+
 const item = computed(() => items.value[index.value] ?? null)
 const exercise = computed(() => item.value?.exercise ?? null)
 const done = computed(() => !loading.value && !error.value && index.value >= items.value.length)
@@ -226,8 +239,11 @@ async function load() {
 }
 
 function resetCard() {
-  // o som de um card não continua no seguinte
+  // o som de um card não continua no seguinte (nem o "você e a certa" emenda)
+  listening++
   audio.stop()
+  speech.reset()
+  holdingSpace = false
   flipped.value = false
   typed.value = ''
   helpUsed.value = false
@@ -240,7 +256,7 @@ function resetCard() {
 }
 
 function flip() {
-  if (!item.value || flipped.value) return
+  if (!item.value || flipped.value || speakPhase.value !== 'idle') return
   flipped.value = true
   void correct()
 }
@@ -277,6 +293,8 @@ async function answer(value: ReviewAnswer) {
       elapsedMs: Date.now() - startedAt,
       // a sugestão como a correção deu: fica ao lado da escolhida, para comparar
       suggestedAnswer: correction.value?.suggested ?? null,
+      // falar conta igual a escrever; fica só o registro (a gravação não)
+      spoken: spoken.value,
     })
     toast.add({ title: waitMessage(intervalOf(value)) })
     answers.value.push(value)
@@ -355,6 +373,62 @@ async function listen(text: string, options: { slow?: boolean; word?: boolean } 
   if (message) toast.add({ title: message, color: 'neutral' })
 }
 
+/**
+ * Grava a resposta e põe no campo o que o app entendeu. Se entendeu errado,
+ * a pessoa fala de novo (ou corrige escrevendo).
+ */
+async function speak() {
+  const current = item.value
+  if (!current || flipped.value || busy.value || speakPhase.value !== 'idle') return
+  listening++
+  audio.stop()
+  const text = await speech.record(adapter.value.code)
+  if (text !== null && item.value === current && !flipped.value) typed.value = text
+}
+
+/** O botão "Falar": começa; gravando, para (e transcreve). */
+function toggleSpeak() {
+  holdingSpace = false
+  if (speakPhase.value === 'recording') speech.stop()
+  else void speak()
+}
+
+/** A gravação que vai como resposta toca primeiro; a certa vem logo depois (como no shadowing). */
+const afterMine = computed(() => correctedAudio.value ?? exercise.value?.reference ?? null)
+
+function listenMineThenRight() {
+  const url = myTake.value
+  if (!url) return
+  const mine = ++listening
+  speaking.value = null
+  spokenWord.clear()
+  void audio.playLocal(url, {
+    onEnd: () => {
+      // outro som passou na frente (ou mudou de card): não emenda
+      if (mine === listening && afterMine.value) void listen(afterMine.value)
+    },
+  })
+}
+
+/**
+ * Segurar o espaço fala (soltar para). Não vale num botão (o espaço é dele)
+ * nem com algo digitado no campo (aí é um espaço mesmo).
+ */
+function holdsSpace(event: KeyboardEvent) {
+  if (event.key !== ' ' || !item.value || flipped.value || !canSpeak.value || busy.value) return false
+  const target = event.target as HTMLElement | null
+  if (target?.closest('button, a, [role="menuitem"]')) return false
+  if (target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA') return !typed.value
+  return true
+}
+
+function onKeyUp(event: KeyboardEvent) {
+  if (event.key !== ' ' || !holdingSpace) return
+  holdingSpace = false
+  event.preventDefault()
+  if (speakPhase.value === 'recording') speech.stop()
+}
+
 /** A palavra falada em `text`, se é ela que está tocando (a tela pode ter espaços nas pontas). */
 function spokenIn(text: string | null | undefined) {
   const word = spokenWord.spoken.value
@@ -365,6 +439,16 @@ function spokenIn(text: string | null | undefined) {
 
 function onKey(event: KeyboardEvent) {
   if (!item.value || busy.value) return
+  if (holdsSpace(event)) {
+    event.preventDefault()
+    if (!event.repeat && speakPhase.value === 'idle') {
+      holdingSpace = true
+      void speak()
+    }
+    return
+  }
+  // gravando ou transcrevendo: as teclas esperam
+  if (speakPhase.value !== 'idle') return
   if (event.key === 'Enter' && !flipped.value) {
     // Enter no meio de uma composição (pinyin → caractere) é do teclado, não da tela
     if (event.isComposing) return
@@ -391,9 +475,15 @@ watch([index, exercise, flipped], async () => {
   if (!flipped.value) document.querySelector<HTMLInputElement>('#rev-in')?.focus()
 })
 
-onMounted(() => window.addEventListener('keydown', onKey))
+onMounted(() => {
+  window.addEventListener('keydown', onKey)
+  window.addEventListener('keyup', onKeyUp)
+  void speech.load()
+})
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey)
+  window.removeEventListener('keyup', onKeyUp)
+  listening++
   audio.stop()
 })
 
@@ -514,8 +604,14 @@ watch(() => preferences.language, load, { immediate: true })
                 autocomplete="off"
                 spellcheck="false"
                 :lang="adapter.locale"
-                placeholder="digite aqui"
+                :placeholder="canSpeak ? 'digite aqui, ou fale' : 'digite aqui'"
               >
+              <p v-if="speakPhase === 'recording'" class="heard live" data-testid="rev-recording" aria-live="polite">
+                <span class="dot" aria-hidden="true" /> Gravando… fale a resposta e solte o espaço (ou aperte Parar).
+              </p>
+              <p v-else-if="spoken" class="heard" data-testid="rev-heard" aria-live="polite">
+                É o que o app entendeu. Se não foi isso, fale de novo (ou corrija escrevendo). Enter confere.
+              </p>
               <!-- Travou? Dicas aos poucos; depois da última, a resposta inteira (conferir) -->
               <div v-if="shownHints.length > 0" class="hints" data-testid="rev-hints" aria-live="polite">
                 <div v-for="hint in shownHints" :key="hint.kind" class="tip" :class="`hint-${hint.kind}`">
@@ -525,7 +621,7 @@ watch(() => preferences.language, load, { immediate: true })
               </div>
             </div>
             <div v-else class="tf">
-              <label>Você escreveu</label>
+              <label>{{ spoken ? 'Você falou' : 'Você escreveu' }}</label>
               <div
                 class="tf-out"
                 :class="{ right: matches === true, wrong: matches === false }"
@@ -638,6 +734,17 @@ watch(() => preferences.language, load, { immediate: true })
 
           <!-- Ouvir, numa linha só -->
           <div v-if="flipped" class="acts listen">
+            <!-- A própria gravação e logo depois a versão certa, como no shadowing -->
+            <UButton
+              v-if="spoken && myTake"
+              size="sm"
+              variant="outline"
+              icon="i-lucide-audio-lines"
+              data-testid="rev-listen-mine"
+              @click="listenMineThenRight"
+            >
+              {{ afterMine ? 'Ouvir você e a certa' : 'Ouvir você' }}
+            </UButton>
             <ListenPair
               v-if="correctedAudio"
               label="Ouvir a correção"
@@ -713,14 +820,31 @@ watch(() => preferences.language, load, { immediate: true })
           </UButton>
         </div>
         <div v-else class="rev-acts left">
-          <UButton variant="outline" @click="flip">
+          <UButton variant="outline" :disabled="speakPhase !== 'idle'" @click="flip">
             Conferir <span class="kbd">enter</span>
           </UButton>
-          <RecordAttempt
-            :key="item.card.id"
-            :reference="exercise?.reference ?? item.lexeme.term"
-            :adapter="adapter"
-          />
+          <!-- Responder falando: só com microfone e transcrição (senão, a resposta é escrita) -->
+          <UButton
+            v-if="canSpeak"
+            :variant="speakPhase === 'recording' ? 'solid' : 'outline'"
+            :color="speakPhase === 'recording' ? 'error' : undefined"
+            :icon="speakPhase === 'recording' ? 'i-lucide-square' : 'i-lucide-mic'"
+            :loading="speakPhase === 'transcribing'"
+            :aria-pressed="speakPhase === 'recording'"
+            data-testid="rev-speak"
+            @click="toggleSpeak"
+          >
+            <template v-if="speakPhase === 'recording'">
+              Parar
+            </template>
+            <template v-else-if="speakPhase === 'transcribing'">
+              Entendendo…
+            </template>
+            <template v-else>
+              {{ heard !== null ? 'Falar de novo' : 'Falar' }}
+              <span class="kbd">segure espaço</span>
+            </template>
+          </UButton>
         </div>
       </template>
     </div>
@@ -835,6 +959,11 @@ watch(() => preferences.language, load, { immediate: true })
 .listen { margin: 22px 0 20px; gap: 10px; }
 .listen-before { gap: 10px; }
 .origin { margin-top: 14px; font-size: 0.875rem; color: var(--fumaca); }
+/* a resposta falada: gravando (o ponto pulsa) e o que o app entendeu */
+.heard { margin-top: 8px; font-size: 0.8125rem; color: var(--fumaca); display: flex; align-items: center; gap: 8px; }
+.heard .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--mk-erro-forte); animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .heard .dot { animation: none; } }
 .origin .lbl { display: block; margin-bottom: 4px; }
 
 .help { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 16px; font-size: 0.75rem; }

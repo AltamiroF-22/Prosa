@@ -7,13 +7,17 @@ export interface Take {
 }
 
 /**
- * Gravar a voz da pessoa pelo microfone. A gravação fica só nesta aba (um
- * blob local, `url`): nada vai para o servidor. Uma gravação nova troca a
- * anterior; o link antigo é liberado.
+ * Gravar a voz da pessoa pelo microfone. A gravação fica nesta aba (um
+ * blob local, `url` e `blob`); só quem chama decide mandá-la a algum lugar
+ * (a resposta falada da revisão manda para transcrever). Uma gravação nova
+ * troca a anterior; o link antigo é liberado.
  */
 export function useRecorder() {
   const recording = ref(false)
   const url = ref<string | null>(null)
+  /** O arquivo da última gravação e quanto ela durou, em ms. */
+  const blob = shallowRef<Blob | null>(null)
+  const durationMs = ref(0)
   let active: { recorder: MediaRecorder; discard: boolean } | null = null
   let timer: ReturnType<typeof setTimeout> | undefined
   /** Muda a cada start()/cancel(): um microfone que chega atrasado não grava. */
@@ -22,6 +26,8 @@ export function useRecorder() {
   function clear() {
     if (url.value) URL.revokeObjectURL(url.value)
     url.value = null
+    blob.value = null
+    durationMs.value = 0
   }
 
   /**
@@ -48,9 +54,11 @@ export function useRecorder() {
     const chunks: Blob[] = []
     active = entry
     recording.value = true
+    let startedAt = Date.now()
     const done = new Promise<string | null>((resolve) => {
       recorder.ondataavailable = (event) => chunks.push(event.data)
       recorder.onstop = () => {
+        const took = Date.now() - startedAt
         for (const track of stream.getTracks()) track.stop()
         if (active === entry) {
           active = null
@@ -59,11 +67,14 @@ export function useRecorder() {
         }
         if (entry.discard) return resolve(null)
         clear()
-        url.value = URL.createObjectURL(new Blob(chunks, { type: recorder.mimeType }))
+        blob.value = new Blob(chunks, { type: recorder.mimeType })
+        durationMs.value = took
+        url.value = URL.createObjectURL(blob.value)
         resolve(url.value)
       }
     })
     recorder.start()
+    startedAt = Date.now()
     timer = setTimeout(() => {
       if (active === entry) recorder.stop()
     }, maxMs)
@@ -92,5 +103,14 @@ export function useRecorder() {
     clear()
   })
 
-  return { recording: readonly(recording), url: readonly(url), start, stop, cancel, clear }
+  return {
+    recording: readonly(recording),
+    url: readonly(url),
+    blob: readonly(blob),
+    durationMs: readonly(durationMs),
+    start,
+    stop,
+    cancel,
+    clear,
+  }
 }

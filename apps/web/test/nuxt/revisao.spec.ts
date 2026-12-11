@@ -19,6 +19,16 @@ const fake = vi.hoisted(() => {
     /** Os que tocaram devagar (a 0,75). */
     slow: [] as string[],
     corrections: [] as { cardId: number; typed: string }[],
+    /** A resposta falada: se há transcrição, o que o app "entende" e o que foi mandado. */
+    speech: {
+      available: false,
+      heard: '',
+      fail: null as null | { status: number; code: string; message: string },
+      sent: [] as { language: string; durationMs: number }[],
+      /** Solta a gravação em andamento (o "Parar" do microfone falso). */
+      endTake: null as null | (() => void),
+      local: [] as string[],
+    },
     /** O que a IA (falsa) responde à correção. */
     correction: (typed: string): ReviewCorrectionView => ({
       exact: false,
@@ -148,9 +158,66 @@ mockNuxtImport('useAudio', () => () => ({
     options.onTimed?.({ url: 'blob:fala', cached: true, provider: 'a', words }, { currentTime: 0.3, ended: false })
     return { via: 'generated', reason: null, browser: null }
   },
+  /** A gravação da pessoa: acaba na hora (o onEnd emenda a versão certa). */
+  async playLocal(src: string, options: { onEnd?: () => void } = {}) {
+    fake.state.speech.local.push(src)
+    options.onEnd?.()
+    return { via: 'recording', reason: null, browser: null }
+  },
   stop() {},
   notice: () => null,
 }))
+
+mockNuxtImport('useSpeechApi', () => () => ({
+  async settings() {
+    return { available: fake.state.speech.available, appSecondsToday: 0, appDailySeconds: 900, maxMs: 30_000 }
+  },
+  async transcribe(_audio: Blob, language: string, durationMs: number) {
+    fake.state.speech.sent.push({ language, durationMs })
+    const fail = fake.state.speech.fail
+    if (fail) {
+      const { FetchError } = await import('ofetch')
+      throw Object.assign(new FetchError(fail.message), {
+        status: fail.status,
+        data: { code: fail.code, message: fail.message, attempts: [] },
+      })
+    }
+    return { text: fake.state.speech.heard, provider: 'elevenlabs' }
+  },
+}))
+
+/** O microfone falso: grava até o stop() e dá uma gravação de 2,5 s. */
+mockNuxtImport('useRecorder', () => () => {
+  const url = ref<string | null>(null)
+  const blob = shallowRef<Blob | null>(null)
+  const durationMs = ref(0)
+  return {
+    url,
+    blob,
+    durationMs,
+    recording: ref(false),
+    async start() {
+      let resolve!: (value: string | null) => void
+      const done = new Promise<string | null>((r) => (resolve = r))
+      fake.state.speech.endTake = () => {
+        fake.state.speech.endTake = null
+        blob.value = new Blob(['fala'], { type: 'audio/webm' })
+        durationMs.value = 2500
+        url.value = 'blob:minha-fala'
+        resolve(url.value)
+      }
+      return { done }
+    },
+    stop: () => fake.state.speech.endTake?.(),
+    cancel() {
+      fake.state.speech.endTake = null
+    },
+    clear() {
+      url.value = null
+      blob.value = null
+    },
+  }
+})
 
 /** Espera um quadro (a palavra falada é lida a cada quadro) e o Vue redesenhar. */
 async function nextFrame() {
@@ -169,6 +236,7 @@ describe('Revisão', () => {
       played: [],
       slow: [],
       corrections: [],
+      speech: { available: false, heard: '', fail: null, sent: [], endTake: null, local: [] },
       correction: (typed: string): ReviewCorrectionView => ({
         exact: false,
         correct: true,
@@ -177,6 +245,12 @@ describe('Revisão', () => {
         tip: '',
         suggested: 'limpo',
       }),
+    })
+    // um navegador com microfone (a gravação mesmo é o useRecorder falso)
+    vi.stubGlobal('MediaRecorder', function MediaRecorder() {})
+    Object.defineProperty(navigator, 'mediaDevices', {
+      value: { getUserMedia: async () => ({}) },
+      configurable: true,
     })
     const session = useSessionStore()
     session.user = { id: 1, fullName: 'Ana', email: 'ana@prosa.test', role: 'member' }
@@ -437,6 +511,109 @@ describe('Revisão', () => {
     press('Enter')
     await flushPromises()
     expect(fake.state.answers[0]).toMatchObject({ cardId: 1, body: { answer: 'nao_lembrei', typed: null } })
+    page.unmount()
+  })
+
+  it('responde falando: o app entende, a pessoa confere e ouve a própria voz e a certa', async () => {
+    fake.state.speech.available = true
+    fake.state.speech.heard = 'She gave a thorough answer.'
+    const page = await mountSuspended(RevisaoPage)
+    await flushPromises()
+
+    const speakButton = () => page.find('[data-testid="rev-speak"]')
+    expect(speakButton().text()).toContain('Falar')
+    await speakButton().trigger('click')
+    await flushPromises()
+    // gravando: o botão vira "Parar", e as teclas esperam
+    expect(speakButton().text()).toContain('Parar')
+    expect(page.find('[data-testid="rev-recording"]').exists()).toBe(true)
+    press('Enter')
+    await flushPromises()
+    expect(page.find('#rev-in').exists()).toBe(true)
+
+    await speakButton().trigger('click')
+    await flushPromises()
+    // a gravação foi transcrita e o que o app entendeu foi para o campo
+    expect(fake.state.speech.sent).toEqual([{ language: 'en', durationMs: 2500 }])
+    expect((page.find('#rev-in').element as HTMLInputElement).value).toBe('She gave a thorough answer.')
+    expect(page.find('[data-testid="rev-heard"]').text()).toContain('É o que o app entendeu')
+    expect(speakButton().text()).toContain('Falar de novo')
+
+    // daí em diante é como a escrita: conferir (igual à referência, sem IA)
+    press('Enter')
+    await flushPromises()
+    expect(page.text()).toContain('Você falou')
+    expect(page.find('[data-testid="rev-correction"]').text()).toContain('Igual à referência')
+    // a própria gravação e logo depois a certa
+    const mine = page.find('[data-testid="rev-listen-mine"]')
+    expect(mine.text()).toBe('Ouvir você e a certa')
+    await mine.trigger('click')
+    await flushPromises()
+    expect(fake.state.speech.local).toEqual(['blob:minha-fala'])
+    expect(fake.state.played).toEqual(['She gave a thorough answer.'])
+
+    press('Enter')
+    await flushPromises()
+    expect(fake.state.answers[0]).toMatchObject({
+      cardId: 1,
+      body: { answer: 'limpo', typed: 'She gave a thorough answer.', spoken: true },
+    })
+    // o card seguinte começa sem a fala do anterior
+    expect(page.find('[data-testid="rev-heard"]').exists()).toBe(false)
+    expect(speakButton().text()).toContain('Falar')
+    page.unmount()
+  })
+
+  it('segurar o espaço fala; corrigir escrevendo vira resposta escrita', async () => {
+    fake.state.speech.available = true
+    fake.state.speech.heard = 'She gave a through answer'
+    // no documento: a tecla no campo sobe até a window, como no navegador
+    const page = await mountSuspended(RevisaoPage, { attachTo: document.body })
+    await flushPromises()
+
+    const input = page.find('#rev-in')
+    input.element.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }))
+    await flushPromises()
+    expect(page.find('[data-testid="rev-recording"]').exists()).toBe(true)
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: ' ' }))
+    await flushPromises()
+    expect((input.element as HTMLInputElement).value).toBe('She gave a through answer')
+
+    // o app entendeu errado: a pessoa corrige escrevendo, e a resposta passa a ser escrita
+    await input.setValue('She gave a thorough answer')
+    expect(page.find('[data-testid="rev-heard"]').exists()).toBe(false)
+    // com algo digitado, o espaço é um espaço (não grava)
+    input.element.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }))
+    await flushPromises()
+    expect(page.find('[data-testid="rev-recording"]').exists()).toBe(false)
+
+    press('Enter')
+    await flushPromises()
+    expect(page.text()).toContain('Você escreveu')
+    expect(page.find('[data-testid="rev-listen-mine"]').exists()).toBe(false)
+    press('Enter')
+    await flushPromises()
+    expect(fake.state.answers[0]?.body).toMatchObject({ spoken: false })
+    page.unmount()
+  })
+
+  it('sem transcrição o botão some; sem crédito no meio, some e avisa', async () => {
+    const off = await mountSuspended(RevisaoPage)
+    await flushPromises()
+    expect(off.find('[data-testid="rev-speak"]').exists()).toBe(false)
+    off.unmount()
+
+    fake.state.speech.available = true
+    fake.state.speech.fail = { status: 503, code: 'sem_credito', message: 'A chave da transcrição está sem crédito.' }
+    const page = await mountSuspended(RevisaoPage)
+    await flushPromises()
+    await page.find('[data-testid="rev-speak"]').trigger('click')
+    await flushPromises()
+    await page.find('[data-testid="rev-speak"]').trigger('click')
+    await flushPromises()
+
+    expect(page.find('[data-testid="rev-speak"]').exists()).toBe(false)
+    expect((page.find('#rev-in').element as HTMLInputElement).value).toBe('')
     page.unmount()
   })
 
