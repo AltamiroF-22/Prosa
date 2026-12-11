@@ -33,6 +33,7 @@ prosa/
     app/services/ai/       IA fora do core: AiProvider, Anthropic, OpenAI, a IA de cada usuário, análise de sentidos e a fila
     app/services/keys/     as chaves que cada usuário traz (BYOK), de todos os provedores
     app/services/audio/    áudio gerado (fora do core): TtsProvider, ElevenLabs, cache, BYOK e limites
+    app/services/speech/   resposta falada (fora do core): SttProvider, Scribe, BYOK e limites
     app/models/mixins/owned_by_user.ts  o filtro por usuário (ver regra 2)
     providers/language_provider.ts  liga o jieba ao LanguageAdapter do mandarim
   apps/web         Nuxt: app/pages, app/layouts, app/stores (Pinia), app/assets/css/main.css (tokens)
@@ -223,8 +224,12 @@ compile o shared antes.
   `ReviewTranslationView`): a palavra no sentido da frase (a tradução da palavra do leitor, com
   o mesmo cache) e a frase em português (`notes.translation_pt`, sem IA; fora no traduzir, em
   que ela é o enunciado). Nunca a tradução da definição do sentido. "Ouvir na vida
-  real" abre `adapter.realLifeUrl` (YouGlish); `RecordAttempt.vue` grava a tentativa só na aba,
-  sem mandar nada ao servidor.
+  real" abre `adapter.realLifeUrl` (YouGlish).
+  - **Responder falando** (VUL-38, ver "Resposta falada" abaixo): "Falar" (ou segurar o espaço,
+    fora de um botão e com o campo vazio) grava; o que o app entendeu vai para o campo, como se
+    fosse escrito, e daí em diante é igual (Enter confere, a correção, a resposta). Editar o
+    texto vira resposta escrita. Depois de conferir, "Ouvir você e a certa" toca a gravação e
+    logo depois a correção (ou a referência).
   - **A voz** (VUL-34): cada frase no idioma tem "Ouvir" e "devagar" (`ListenPair.vue`, o
     `slow` do `useAudio`). Antes de conferir, só o que não entrega a resposta: a frase a mudar
     (o enunciado do traduzir é em português, e o do criar mistura o sentido em português) e a
@@ -584,8 +589,7 @@ A unidade de estudo é a palavra NUM SENTIDO, vista num contexto, nunca a palavr
     arquivo usaria para voltar ao normal.
   - Começa pelo botão "Shadowing" (primeira frase) ou pelo menu da palavra ("Shadowing desta
     frase"). Clicar numa palavra só ouve na hora da escolha.
-  - **Nada vai ao servidor nem é guardado**: a gravação é do `useRecorder` (o mesmo do
-    `RecordAttempt.vue`), só na aba; as vezes que cada frase foi treinada valem só com o texto
+  - **Nada vai ao servidor nem é guardado**: a gravação é do `useRecorder`, só na aba; as vezes que cada frase foi treinada valem só com o texto
     aberto. Sem microfone, segue só ouvindo.
 - **Um som por vez.** Cada `play`/`playWord` para o anterior do mesmo `useAudio`, mesmo o que
   ainda espera o link do servidor (ele não toca quando o link chega). `onEnd` avisa uma vez quando
@@ -611,12 +615,38 @@ A unidade de estudo é a palavra NUM SENTIDO, vista num contexto, nunca a palavr
   - O provedor da ElevenLabs é testado com um `fetch` falso.
   - O front troca o `useAudioApi` com `mockNuxtImport`.
 
+## Resposta falada (VUL-38)
+
+- **Fora do core**, em `app/services/speech`: `SttProvider` (fala → texto), `SttProviders` (a
+  ordem; hoje só o `ElevenLabsSttProvider`, o Scribe v2, escolhido no teste da VUL-26:
+  `scripts/vul-26-stt/RESULTADOS.md`) e `TranscriptionService`. O motor só vê o texto.
+- **A gravação não fica.** `POST /speech/transcriptions` (multipart: `audio`, `language`,
+  `durationMs`) passa o arquivo direto ao provedor, sem converter (webm/opus, mp4, ogg), e o
+  controller apaga o upload temporário, dando certo ou não. O formato vem dos primeiros bytes
+  (o Adonis confere), não do nome. Até 30 s (`MAX_SPEECH_MS`) e 2 MB.
+- **Chaves e limites** como o áudio gerado: a chave do usuário da ElevenLabs (a mesma da voz)
+  antes da do app; os limites valem só para a do app e somam `speech_transcriptions.key_owner =
+  'app'`, em segundos: `STT_USER_DAILY_SECONDS` (900, dia de estudo) e `STT_MONTHLY_SECONDS`
+  (36.000). A duração vem do navegador (é o que se cobra). Cada transcrição fica em
+  `speech_transcriptions` (`created_at` do `Clock`). Sem transcrição, 429/503 com o corpo do
+  `AudioUnavailable` (`TranscriptionUnavailableException`).
+- `GET /speech/settings` (`SpeechSettingsView`): se dá para falar agora. Sem isso (ou sem
+  `MediaRecorder` no navegador), o botão "Falar" some. Se no meio vier `nao_configurado`,
+  `chave_invalida`, `sem_credito` ou um limite, ele some até a página abrir de novo.
+- **Decisões da VUL-38:** todo card aceita a fala (ainda não há card só falado); falar e escrever
+  contam igual na data. A tentativa guarda `attempts.spoken` e a transcrição em `typed`.
+- **Front:** `useSpeechApi` (as chamadas), `useSpokenAnswer` (gravar → transcrever, com o
+  `useRecorder`, que agora dá também `blob` e `durationMs`).
+- **Testes:** `FakeSttProvider` com `app.container.swap(SttProviders, …)`; o arquivo "falado" é
+  `fakeWebm(texto)` (um cabeçalho webm de verdade, para passar na validação). O Scribe é testado
+  com um `fetch` falso. Há um teste sem a troca.
+
 ## Chaves dos provedores (BYOK)
 
 Cada usuário cadastra as próprias chaves na tela Configurações (`ProviderKeyCard.vue`), um cartão
 por provedor, e escolhe a IA que o app usa:
 
-- **ElevenLabs:** voz (ver "Áudio");
+- **ElevenLabs:** voz (ver "Áudio") e a transcrição da resposta falada (ver "Resposta falada");
 - **Claude (Anthropic)** e **ChatGPT (OpenAI):** a análise do sentido, com explicação e tradução
   (ver "Leitura por contexto"). A pessoa escolhe qual usa; sem chave dela, vale a do app;
 - **Mandarim (planejado):** uma IA mais treinada em mandarim, ainda não definida, com fallback
@@ -760,8 +790,9 @@ Mais cuidados nos testes:
 - **Etapa 3 (revisão)**, feita a tela Revisão, sempre de produção escrita, gravar a tentativa e
   ouvir na vida real. Na VUL-30 o degrau saiu: cada frase marcada num sentido vira vários cards
   (traduzir, cada mudança, criar), cada um com o próprio FSRS, escritos pela IA ao nascer. A tela
-  Sessão continua vazia. Ainda não entraram o traço a traço do caractere, as mudanças do
-  mandarim (VUL-27) e a correção da produção livre.
+  Sessão continua vazia. Na VUL-38 todo card passou a aceitar a resposta falada. Ainda não
+  entraram o traço a traço do caractere, as mudanças do mandarim (VUL-27), a correção da
+  produção livre e a nota de pronúncia (VUL-40).
 - **Etapa de áudio**, concluída. Entregou:
   - o áudio gerado no servidor (ElevenLabs), com cache por usuário em disco ou bucket;
   - a chave do próprio usuário (BYOK) e a tela Configurações, com a voz de cada idioma;
