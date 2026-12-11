@@ -36,6 +36,12 @@ export interface ReviewItem {
     prompt: string
     /** A resposta de referência; null quando não há gabarito (criar). */
     reference: string | null
+    /**
+     * As dicas, na ordem em que são dadas, uma de cada vez (VUL-36). Depois
+     * da última, a próxima ajuda é a resposta inteira (conferir). Vazia no
+     * criar, que não tem gabarito.
+     */
+    hints: ReviewHint[]
   }
   lexeme: { id: number; term: string; kind: LexemeKind }
   /** O sentido do card, com a definição no idioma da palavra (ou null). */
@@ -48,6 +54,29 @@ export interface ReviewItem {
   deck: string | null
   /** Em quanto tempo o card volta, em minutos, para cada resposta. */
   intervals: Record<ReviewAnswer, number>
+}
+
+/**
+ * O tipo de cada dica, na ordem em que vêm:
+ * - `gramatica`: uma pista de gramática ("o passado de go é irregular"),
+ *   escrita pela IA ao criar o card;
+ * - `comeco`: o começo da resposta ("I w…");
+ * - `palavra`: a palavra do card como entra na resposta, quando ela estava
+ *   escondida (no traduzir, ou flexionada numa mudança: "went").
+ */
+export const REVIEW_HINT_KINDS = ['gramatica', 'comeco', 'palavra'] as const
+export type ReviewHintKind = (typeof REVIEW_HINT_KINDS)[number]
+
+/** Quantas dicas um card dá, no máximo, antes da resposta inteira. */
+export const MAX_REVIEW_HINTS = REVIEW_HINT_KINDS.length
+
+/**
+ * Uma dica do card. Pedir não chama a IA nem o servidor: elas vêm com o
+ * card. Toda dica conta como ajuda (com ela, "saiu limpo" vale "travei").
+ */
+export interface ReviewHint {
+  kind: ReviewHintKind
+  text: string
 }
 
 /**
