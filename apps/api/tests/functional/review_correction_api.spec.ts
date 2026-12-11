@@ -5,6 +5,7 @@ import type { ApiClient } from '@japa/api-client'
 import type { ReviewCorrectionView, ReviewItem } from '@prosa/shared'
 import AiCall from '#models/ai_call'
 import Attempt from '#models/attempt'
+import ReviewCard from '#models/review_card'
 import type User from '#models/user'
 import Ai from '#services/ai/ai'
 import CardGenerationService from '#services/ai/card_generation_service'
@@ -43,8 +44,14 @@ async function reviewQueue(client: ApiClient, user: User) {
   return data(response).items as ReviewItem[]
 }
 
-const cardOf = (items: ReviewItem[], kind: 'traduzir' | 'criar') =>
+const cardOf = (items: ReviewItem[], kind: 'traduzir') =>
   items.find((item) => item.card.kind === kind)!
+
+/** O criar fica preso até o resto da frase firmar: vem do banco, não da fila. */
+async function createCard() {
+  const card = await ReviewCard.query().where('kind', 'criar').preload('note').firstOrFail()
+  return { card: { id: card.id }, senseCardId: card.note.cardId }
+}
 
 async function correct(client: ApiClient, user: User, cardId: number, typed: string) {
   return client.post(`/review/cards/${cardId}/correction`).json({ typed }).loginAs(user)
@@ -144,7 +151,8 @@ test.group('Revisão: a correção do que se escreveu', (group) => {
     })
     app.container.swap(Ai, () => Ai.with(ai))
     const ana = await createUser('ana@prosa.test')
-    const criar = cardOf(await reviewQueue(client, ana), 'criar')
+    await reviewQueue(client, ana)
+    const criar = await createCard()
 
     const response = await correct(client, ana, criar.card.id, 'I was reluctant to go.')
 

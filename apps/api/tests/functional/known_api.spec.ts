@@ -7,6 +7,7 @@ import Lexeme from '#models/lexeme'
 import Sense from '#models/sense'
 import type User from '#models/user'
 import Ai from '#services/ai/ai'
+import CardGenerationService from '#services/ai/card_generation_service'
 import SenseAnalysisService from '#services/ai/sense_analysis_service'
 import Clock, { FixedClock } from '#services/clock'
 import FakeAiProvider, { type FakeMark } from '#tests/fakes/fake_ai_provider'
@@ -83,7 +84,10 @@ async function mark(
 
 async function analyze(user: User, textId: number) {
   const service = await app.container.make(SenseAnalysisService)
-  return service.analyzeText(user, textId)
+  await service.analyzeText(user, textId)
+  // a nota nasce esperando a IA; sem os cards escritos, ela não entra na fila
+  const cards = await app.container.make(CardGenerationService)
+  await cards.generatePending(user)
 }
 
 /** A IA escolhe pelo contexto: "tea" e "music" são gostar; o resto, parecido. */

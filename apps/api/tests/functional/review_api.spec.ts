@@ -313,14 +313,12 @@ test.group('Revisão: a fila dos cards da frase', (group) => {
 
     const items = await queue(client, ana)
 
+    // a frase tem quatro cards, mas os irmãos não vêm juntos: hoje, o traduzir
+    const [note] = await Note.query().where('card_id', cardId)
+    assert.lengthOf(await kinds(note.id), 4)
     assert.deepEqual(
       items.map((item) => [item.reason, item.card.kind, item.card.change]),
-      [
-        ['new', 'traduzir', null],
-        ['new', 'mudanca', 'negativa'],
-        ['new', 'mudanca', 'pergunta'],
-        ['new', 'criar', null],
-      ]
+      [['new', 'traduzir', null]]
     )
     const [translate] = items
     assert.equal(translate.senseCardId, cardId)
@@ -344,7 +342,8 @@ test.group('Revisão: a fila dos cards da frase', (group) => {
     await analyze(ana, textId)
     const items = await queue(client, ana)
     const translate = items.find((item) => item.card.kind === 'traduzir')!
-    const negative = items.find((item) => item.card.change === 'negativa')!
+    // a negativa é irmã do traduzir: não está na fila de hoje, mas responde
+    const negative = { card: await ReviewCard.findByOrFail('change', 'negativa') }
 
     const clean = await answer(client, ana, translate.card.id, {
       answer: 'limpo',

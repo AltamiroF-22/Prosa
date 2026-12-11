@@ -10,6 +10,7 @@ import {
   FSRS_STATE_NEW,
   FSRS_STATE_RELEARNING,
 } from '#services/review/review_engine'
+import { siblingQueue, type SiblingCard, type SiblingNote } from '#services/study/sibling_rules'
 
 /** Por que o card está na fila. */
 export type QueueReason = 'due' | 'new' | 'later'
@@ -41,6 +42,10 @@ export interface DailyQueue {
  * Ficam de fora os cards da nota arquivada e os do sentido arquivado ou
  * sabido ("já sei"). A revisão não tem limite. O "hoje" é o dia de estudo
  * do Clock.
+ *
+ * Por fim, as regras dos irmãos (`sibling_rules.ts`): um card de cada frase
+ * por dia (fora o que voltou por erro) e os cards da frase liberados aos
+ * poucos: traduzir e uma mudança primeiro, criar por último.
  */
 @inject()
 export default class QueueService {
@@ -87,6 +92,8 @@ export default class QueueService {
             .where('notes.language', language)
             .whereNull('notes.started_at')
             .whereNull('notes.archived_at')
+            // a frase esperando a IA ainda não tem o traduzir, que é por onde ela começa
+            .whereNot('notes.status', 'gerando')
             .whereHas('card', (card) => card.whereNull('archived_at').whereNull('known_at'))
             .whereHas('reviewCards', (card) => card.where('state', FSRS_STATE_NEW))
             .orderBy('notes.created_at', 'asc')
@@ -114,15 +121,53 @@ export default class QueueService {
       .orderBy('review_cards.due', 'asc')
       .orderBy('review_cards.id', 'asc')
 
+    const items: QueueItem[] = [
+      ...due.map((card) => ({ reason: 'due' as const, card })),
+      ...fresh.map((card) => ({ reason: 'new' as const, card })),
+      ...later.map((card) => ({ reason: 'later' as const, card })),
+    ]
+    const notes = await this.siblings(
+      user,
+      items.map((item) => item.card.noteId)
+    )
+
     return {
       language,
       newPerDay,
       newRemaining,
-      items: [
-        ...due.map((card) => ({ reason: 'due' as const, card })),
-        ...fresh.map((card) => ({ reason: 'new' as const, card })),
-        ...later.map((card) => ({ reason: 'later' as const, card })),
-      ],
+      items: siblingQueue(
+        items.map((item) => ({ item, card: siblingOf(item.card) })),
+        notes,
+        day
+      ).map(({ item }) => item),
     }
+  }
+
+  /** Todos os cards de cada frase da fila, inclusive os que não vencem hoje. */
+  private async siblings(user: Owner, noteIds: number[]) {
+    const result = new Map<number, SiblingNote>()
+    const ids = [...new Set(noteIds)]
+    if (ids.length === 0) return result
+
+    const notes = await Note.ownedBy(user).whereIn('notes.id', ids).preload('reviewCards')
+    for (const note of notes) {
+      result.set(note.id, {
+        generating: note.status === 'gerando',
+        cards: note.reviewCards.map(siblingOf),
+      })
+    }
+    return result
+  }
+}
+
+function siblingOf(card: ReviewCard): SiblingCard {
+  return {
+    id: card.id,
+    noteId: card.noteId,
+    kind: card.kind,
+    position: card.position,
+    state: card.state,
+    stability: card.stability,
+    lastReview: card.lastReview ? card.lastReview.toJSDate() : null,
   }
 }

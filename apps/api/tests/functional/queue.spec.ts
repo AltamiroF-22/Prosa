@@ -85,16 +85,18 @@ test.group('Fila do dia', (group) => {
     const zh = await queue.today(ana, 'zh')
 
     assert.equal(en.newPerDay, 20)
-    // 20 frases, com os 3 cards de cada uma
-    assert.lengthOf(en.items, 60)
+    // 20 frases, um card de cada (os irmãos não vêm juntos)
+    assert.lengthOf(en.items, 20)
     assert.lengthOf(new Set(en.items.map((item) => item.card.noteId)), 20)
     assert.isTrue(en.items.every((item) => item.card.language === 'en'))
     assert.equal(zh.newPerDay, 8)
-    assert.lengthOf(zh.items, 16)
+    assert.lengthOf(zh.items, 8)
     assert.isTrue(zh.items.every((item) => item.card.language === 'zh'))
   })
 
-  test('os cards de uma frase nova vêm na ordem da nota, frase por frase', async ({ assert }) => {
+  test('irmãos não vêm juntos: de cada frase nova, só o primeiro card da nota', async ({
+    assert,
+  }) => {
     const { queue } = setup()
     const ana = await createUser('ana@prosa.test')
     const [first, second] = await createNotes(ana, 'en', 2, { cardsPerNote: 2 })
@@ -103,7 +105,94 @@ test.group('Fila do dia', (group) => {
 
     assert.deepEqual(
       today.items.map((item) => item.card.id),
-      [...first.reviewCards, ...second.reviewCards].map((card) => card.id)
+      [first.reviewCards[0].id, second.reviewCards[0].id]
+    )
+  })
+
+  test('uma frase nova não despeja os cards no mesmo dia: um por dia, liberados aos poucos', async ({
+    assert,
+  }) => {
+    const { clock, answers, queue } = setup()
+    const ana = await createUser('ana@prosa.test')
+    // traduzir, negativa, pergunta, passado
+    const [{ reviewCards }] = await createNotes(ana, 'en', 1, { cardsPerNote: 4 })
+    const [translate, negative, question] = reviewCards
+    const ids = async () => {
+      const { items } = await queue.today(ana, 'en')
+      return items.map((item) => item.card.id)
+    }
+
+    assert.deepEqual(await ids(), [translate.id])
+    // FSRS-7: o card novo com "limpo" ainda passa por um passo de minutos, ainda hoje
+    await answers.answer(ana, translate.id, { answer: 'limpo' })
+    for (const id of await ids()) await answers.answer(ana, id, { answer: 'limpo' })
+    // respondido hoje, a negativa (irmã) espera o dia seguinte
+    assert.notInclude(await ids(), negative.id)
+
+    clock.advance(24 * HOUR)
+    assert.deepEqual(await ids(), [negative.id])
+
+    // a pergunta só se libera quando o traduzir e a negativa estão firmes
+    clock.advance(24 * HOUR)
+    for (const card of [translate, negative]) {
+      await makeDue(card, clock, -24 * 30)
+      card.stability = 3
+      await card.save()
+    }
+    assert.deepEqual(await ids(), [])
+    for (const card of [translate, negative]) {
+      card.stability = 10
+      await card.save()
+    }
+    assert.deepEqual(await ids(), [question.id])
+  })
+
+  test('o erro volta na mesma sessão; o irmão vencido fica para o dia seguinte', async ({
+    assert,
+  }) => {
+    const { clock, answers, queue } = setup()
+    const ana = await createUser('ana@prosa.test')
+    const [{ reviewCards }] = await createNotes(ana, 'en', 1, { cardsPerNote: 2 })
+    const [translate, negative] = reviewCards
+    await makeDue(translate, clock, 3)
+    await makeDue(negative, clock, 2)
+
+    const first = await queue.today(ana, 'en')
+    assert.deepEqual(
+      first.items.map((item) => [item.reason, item.card.id]),
+      [['due', translate.id]]
+    )
+
+    // o errado volta ainda hoje; a negativa, irmã dele, não
+    await answers.answer(ana, translate.id, { answer: 'nao_lembrei' })
+    const again = await queue.today(ana, 'en')
+    assert.deepEqual(
+      again.items.map((item) => item.card.id),
+      [translate.id]
+    )
+
+    clock.advance(24 * HOUR)
+    const tomorrow = await queue.today(ana, 'en')
+    assert.include(
+      tomorrow.items.map((item) => item.card.id),
+      negative.id
+    )
+    assert.lengthOf(tomorrow.items, 1)
+  })
+
+  test('a frase esperando a IA não entra como nova nem gasta o limite', async ({ assert }) => {
+    const { queue } = setup()
+    const ana = await createUser('ana@prosa.test')
+    const [waiting, ready] = await createNotes(ana, 'en', 2)
+    waiting.note.status = 'gerando'
+    await waiting.note.save()
+    await UserLanguageSetting.create({ userId: ana.id, language: 'en', newPerDay: 1 })
+
+    const today = await queue.today(ana, 'en')
+
+    assert.deepEqual(
+      today.items.map((item) => item.card.id),
+      [ready.reviewCards[0].id]
     )
   })
 
@@ -120,10 +209,10 @@ test.group('Fila do dia', (group) => {
     assert.lengthOf(zh.items, 8)
   })
 
-  test('frases começadas hoje descontam do limite, e os outros cards delas continuam', async ({
+  test('frases começadas hoje descontam do limite, e os outros cards delas vêm amanhã', async ({
     assert,
   }) => {
-    const { answers, queue } = setup()
+    const { clock, answers, queue } = setup()
     const ana = await createUser('ana@prosa.test')
     const notes = await createNotes(ana, 'en', 25, { cardsPerNote: 2 })
 
@@ -135,10 +224,15 @@ test.group('Fila do dia', (group) => {
     const today = await queue.today(ana, 'en')
     assert.equal(today.newRemaining, 17)
     const fresh = today.items.filter((item) => item.reason === 'new')
-    // o 2º card das 3 começadas, mais os 2 cards de 17 frases novas
-    assert.lengthOf(fresh, 3 + 34)
+    // só o 1º card de 17 frases novas: o 2º card das 3 começadas é irmão de um respondido hoje
+    assert.lengthOf(fresh, 17)
+    assert.isTrue(fresh.every((item) => item.card.position === 0))
+
+    clock.advance(24 * HOUR)
+    const { items: next } = await queue.today(ana, 'en')
+    const tomorrow = next.filter((item) => item.reason === 'new')
     assert.deepEqual(
-      fresh.slice(0, 3).map((item) => item.card.id),
+      tomorrow.slice(0, 3).map((item) => item.card.id),
       notes.slice(0, 3).map((note) => note.reviewCards[1].id)
     )
   })
