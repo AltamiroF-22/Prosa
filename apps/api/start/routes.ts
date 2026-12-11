@@ -52,6 +52,12 @@ router
       .where('id', router.matchers.number())
       .use(throttleCorrections)
       .as('review.correction')
+    // o "Pedir tradução" do card: a palavra na frase e a frase (conta como ajuda)
+    router
+      .post('review/cards/:id/translation', [controllers.Review, 'translate'])
+      .where('id', router.matchers.number())
+      .use(throttleTranslations)
+      .as('review.translation')
     router.post('cards', [controllers.Cards, 'store']).as('cards.store')
     router
       .post('cards/:id/reveal', [controllers.Texts, 'reveal'])

@@ -125,6 +125,19 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/review_controller').default['correct']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
+  'review.translation': {
+    methods: ["POST"]
+    pattern: '/review/cards/:id/translation'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/review_controller').default['translate']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/review_controller').default['translate']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/review_controller').default['translate']>>>
+    }
+  }
   'cards.store': {
     methods: ["POST"]
     pattern: '/cards'

@@ -18,6 +18,7 @@ export interface ApiDefinition {
     show: typeof routes['review.show']
     answer: typeof routes['review.answer']
     correction: typeof routes['review.correction']
+    translation: typeof routes['review.translation']
   }
   cards: {
     store: typeof routes['cards.store']
