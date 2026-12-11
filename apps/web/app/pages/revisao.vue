@@ -7,6 +7,7 @@ import {
   type ReviewAnswer,
   type ReviewCorrectionView,
   type ReviewItem,
+  type ReviewTranslationView,
 } from '@prosa/shared'
 import type { SpokenPart } from '~/components/SpokenLine.vue'
 
@@ -35,7 +36,8 @@ const answers = ref<ReviewAnswer[]>([])
 const flipped = ref(false)
 const typed = ref('')
 const helpUsed = ref(false)
-const help = ref<string | null>(null)
+/** O "Pedir tradução": a palavra no sentido da frase e a frase em português. */
+const translation = ref<ReviewTranslationView | null>(null)
 const busy = ref<'answer' | 'help' | null>(null)
 /**
  * A correção do que se escreveu, pedida ao conferir: igual à referência
@@ -198,7 +200,7 @@ function resetCard() {
   flipped.value = false
   typed.value = ''
   helpUsed.value = false
-  help.value = null
+  translation.value = null
   correction.value = null
   correcting.value = false
   correctionError.value = ''
@@ -255,24 +257,17 @@ async function answer(value: ReviewAnswer) {
 }
 
 /**
- * Ajuda antes de virar: pedida no card do sentido (conta lá) e marcada na
- * resposta, em que "saiu limpo" passa a valer "travei".
+ * Ajuda antes de virar: conta no card do sentido e marca a resposta, em que
+ * "saiu limpo" passa a valer "travei". A tradução é a da palavra no sentido
+ * da frase e a da frase inteira (não a da definição do sentido).
  */
-async function askHelp(what: 'translation' | 'reading') {
+async function askTranslation() {
   const current = item.value
   if (!current || busy.value) return
   busy.value = 'help'
   try {
-    const result = await reading.reveal(current.senseCardId, what)
+    translation.value = await reading.reviewTranslation(current.card.id)
     helpUsed.value = true
-    const texts =
-      what === 'reading'
-        ? result.readings.map((entry) => entry.reading)
-        : [
-            ...result.translations.map((entry) => entry.definition),
-            ...result.explanations.map((entry) => entry.text),
-          ]
-    help.value = texts.length > 0 ? texts.join(' · ') : 'Nada no dicionário para este card.'
   } catch (cause) {
     toast.add({ title: apiErrorMessage(cause), color: 'error' })
   } finally {
@@ -402,12 +397,6 @@ watch(() => preferences.language, load, { immediate: true })
 
       <template v-else-if="item">
         <article class="rev-card" :data-card="item.card.id">
-          <div class="top">
-            <span class="chip">
-              {{ lexemeKindLabel(item.lexeme.kind) }} · {{ item.sense?.gloss ?? 'sentido a definir' }}
-            </span>
-          </div>
-
           <!-- A tarefa do card: o pedido, com a palavra-chave (futuro, negativa…) no marca-texto -->
           <p v-if="taskParts" class="task" :class="`task-${item.card.kind}`">
             {{ taskParts.before }}<mark data-testid="rev-kind">{{ taskParts.key }}</mark>{{ taskParts.after }}
@@ -570,14 +559,18 @@ watch(() => preferences.language, load, { immediate: true })
 
           <!-- Ajuda sob pedido, antes de virar: conta no card -->
           <div v-if="!flipped && exercise" class="help">
-            <UButton size="xs" variant="ghost" :loading="busy === 'help'" @click="askHelp('translation')">
+            <UButton size="xs" variant="ghost" :loading="busy === 'help'" @click="askTranslation">
               Pedir tradução
             </UButton>
-            <UButton size="xs" variant="ghost" :loading="busy === 'help'" @click="askHelp('reading')">
-              {{ adapter.readingSystem === 'pinyin' ? 'Pedir pinyin' : 'Pedir IPA' }}
-            </UButton>
-            <span v-if="help" class="help-text" data-testid="rev-help">{{ help }}</span>
-            <span v-else class="faint">a ajuda fica contada: com ela, “saiu limpo” vale “travei”</span>
+            <span v-if="!translation" class="faint">a ajuda fica contada: com ela, “saiu limpo” vale “travei”</span>
+            <div v-if="translation" class="help-translation" data-testid="rev-translation">
+              <p>
+                <b :lang="adapter.locale">{{ translation.term.text }}</b>
+                →
+                {{ translation.term.translation ?? 'a tradução da palavra não veio agora' }}
+              </p>
+              <p v-if="translation.sentence" class="help-sentence">{{ translation.sentence }}</p>
+            </div>
           </div>
 
           <!-- Ouvir, numa linha só -->
@@ -663,9 +656,6 @@ watch(() => preferences.language, load, { immediate: true })
   background: var(--sup); border: 1px solid var(--nevoa); border-radius: 16px; padding: 34px;
   min-height: 290px; display: flex; flex-direction: column;
 }
-.top { display: flex; margin-bottom: 14px; }
-/* o sentido pode ser longo: quebra a linha dentro do card */
-.top .chip { min-width: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.5; }
 /*
  * a tarefa: o pedido, com a palavra-chave passada no marca-texto (pontas tortas, como a caneta);
  * a cor diz o tipo: traduzir azul, mudança lilás, criar verde-água
@@ -777,7 +767,8 @@ watch(() => preferences.language, load, { immediate: true })
 .origin .lbl { display: block; margin-bottom: 4px; }
 
 .help { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 16px; font-size: 0.75rem; }
-.help-text { color: var(--tinta); }
+.help-translation { flex-basis: 100%; display: grid; gap: 4px; padding: 0 10px; color: var(--tinta); font-size: 0.8125rem; }
+.help-sentence { color: var(--chumbo); }
 
 .prov {
   margin-top: auto; padding-top: 22px; font-family: var(--font-mono); font-size: 0.6562rem;

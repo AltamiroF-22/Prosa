@@ -8,6 +8,7 @@ import type {
   ReviewAnswer,
   ReviewCorrectionView,
   ReviewQueueView,
+  ReviewTranslationView,
   SenseChoice,
   SentenceTranslationView,
   WordTranslationView,
@@ -197,6 +198,18 @@ export function useReadingApi() {
       const response = await api<{ data: ReviewCorrectionView }>(
         `/review/cards/${reviewCardId}/correction`,
         { method: 'POST', body: { typed } }
+      )
+      return response.data
+    },
+
+    /**
+     * O "Pedir tradução" de um card da frase: a palavra no sentido da frase e
+     * a frase em português. Conta como ajuda. Sem IA: 429/503.
+     */
+    async reviewTranslation(reviewCardId: number) {
+      const response = await api<{ data: ReviewTranslationView }>(
+        `/review/cards/${reviewCardId}/translation`,
+        { method: 'POST' }
       )
       return response.data
     },

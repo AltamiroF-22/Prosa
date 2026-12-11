@@ -14,6 +14,7 @@ const fake = vi.hoisted(() => {
   const state = {
     answers: [] as { cardId: number; body: Record<string, unknown> }[],
     reveals: [] as { cardId: number; what: string }[],
+    translations: [] as number[],
     played: [] as string[],
     /** Os que tocaram devagar (a 0,75). */
     slow: [] as string[],
@@ -86,6 +87,14 @@ mockNuxtImport('useReadingApi', () => () => ({
     fake.state.corrections.push({ cardId, typed })
     return fake.state.correction(typed)
   },
+  async reviewTranslation(cardId: number) {
+    fake.state.translations.push(cardId)
+    return {
+      term: { text: 'reluctant', translation: 'relutante' },
+      sentence: 'A equipe relutava em mudar.',
+      helpReveals: 2,
+    }
+  },
   async reveal(cardId: number, what: string) {
     fake.state.reveals.push({ cardId, what })
     return {
@@ -150,6 +159,7 @@ describe('Revisão', () => {
     Object.assign(fake.state, {
       answers: [],
       reveals: [],
+      translations: [],
       played: [],
       slow: [],
       corrections: [],
@@ -238,8 +248,12 @@ describe('Revisão', () => {
     const helpButton = page.findAll('button').find((button) => button.text() === 'Pedir tradução')!
     await helpButton.trigger('click')
     await flushPromises()
-    expect(fake.state.reveals).toEqual([{ cardId: 2000, what: 'translation' }])
-    expect(page.find('[data-testid="rev-help"]').text()).toBe('relutante')
+    // a tradução é a da palavra na frase e a da frase, pedida pelo card da frase
+    expect(fake.state.translations).toEqual([2])
+    expect(fake.state.reveals).toEqual([])
+    const translated = page.find('[data-testid="rev-translation"]').text()
+    expect(translated).toContain('reluctant → relutante')
+    expect(translated).toContain('A equipe relutava em mudar.')
 
     const check = page.findAll('button').find((button) => button.text().startsWith('Conferir'))!
     await check.trigger('click')
