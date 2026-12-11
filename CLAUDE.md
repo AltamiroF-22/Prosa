@@ -317,11 +317,10 @@ compile o shared antes.
   `packages/shared/src/reading.ts`.
 - **Front.**
   - `pages/fontes.vue`: a estante do idioma ativo e o formulário de colar.
-  - `pages/leitor.vue` sem `texto` é a **estante** (VUL-24, `ReaderShelf.vue`): os textos do
-    idioma ativo como livros em prateleiras, cada capa num pastel (`--capa-1` a `--capa-7`; a cor
-    e o enfeite vêm do id da fonte, com textura de tecido) sobre prateleiras de uma linha só, na cor da tinta,
-    o último lido em destaque ("Continuar lendo") e um lugar vazio que leva a
-    Fontes. "Leitor" no menu sempre abre a estante; "← Estante" no leitor volta para ela.
+  - `pages/leitor.vue` sem `texto` é a **estante** (VUL-24, `ReaderShelf.vue`): o último lido em
+    destaque ("Continuar lendo") e um cartão por texto do idioma ativo (os começados primeiro, com o
+    começo do texto: `SourceSummary.excerpt`, cortado pelo `textExcerpt` do shared), com
+    o filtro Lendo / Para ler / Lidos e um cartão vazio que leva a Fontes. "Leitor" no menu sempre abre a estante; "← Estante" no leitor volta para ela.
   - `pages/leitor.vue?texto=ID`: o texto como **livro aberto**, sem rolar, e a barra de leitura.
     - **Páginas.** O texto corre em colunas CSS de altura fixa (`column-fill: auto`), numa caixa
       com `overflow: clip`; virar a página é um `translateX` das colunas. As contas (página de
@@ -388,9 +387,11 @@ compile o shared antes.
   - `components/MarkPanelItem.vue`: o painel da marca (sentido, "não é esse", sugestão, ajuda,
     ouvir, "Já sei"/"Voltar a estudar", desmarcar). Depois de marcar (ou do "já sei" pelo menu),
     um aviso com "Desfazer" fica 6 segundos.
-  - `pages/baralhos.vue`: um baralho por texto, cada card com o sentido e as frases. O sentido
-    sabido ganha o selo "já sei" e o "Voltar a estudar": é ali que se vê e desfaz o que se disse
-    saber.
+  - `pages/baralhos.vue`: um baralho por texto, numa lista à esquerda; à direita,
+    as fichas do baralho aberto, cada uma com o sentido e as frases (filtro Todas / Estudando /
+    Já sei / Arquivadas). O sentido sabido ganha o selo "já sei"; "Voltar a estudar", desmarcar e
+    arquivar ficam no "⋯" da ficha: é ali que se vê e desfaz o que se disse saber. Trocar o
+    sentido é só no leitor ("não é esse").
   - **Fonte chinesa:** entra por `:lang(zh)` no CSS, com o atributo `lang` igual ao locale do
     adapter.
   - **Voz:** sai do `useAudio` (ver "Áudio" abaixo). A voz do navegador é só o último recurso.
