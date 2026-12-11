@@ -122,7 +122,17 @@ compile o shared antes.
      sessão: o FSRS devolve o card em minutos.
 
   A revisão não tem limite. O limite de novas vem de `user_language_settings` ou, sem linha lá,
-  de `LanguageAdapter.defaultNewPerDay` (20 no inglês, 8 no mandarim).
+  de `LanguageAdapter.defaultNewPerDay` (20 no inglês, 8 no mandarim). A nota `gerando` não entra
+  como nova (o traduzir dela ainda não existe).
+- **Cards irmãos** (VUL-32, `app/services/study/sibling_rules.ts`, puro, aplicado no fim do
+  `QueueService.today`). Os cards da mesma nota são irmãos:
+  - **um por dia:** de cada frase entra só o primeiro card da fila; a frase que teve card
+    respondido hoje (`last_review` no dia de estudo) não mostra outro irmão. A exceção é o próprio
+    card respondido hoje que voltou (o `nao_lembrei`);
+  - **liberados aos poucos:** a frase começa com o traduzir e a primeira mudança (por `position`);
+    cada mudança seguinte se libera quando todas as de antes estão firmes (em revisão, estabilidade
+    ≥ `FIRM_STABILITY_DAYS`, a mesma do `alvo`); o criar, com todas firmes. Sozinho na nota
+    (`sem_ia`), o criar já vale. Card que já saiu de novo nunca volta a ficar preso.
 - **Card do sentido sem frase não revisa.** Marcar sem sentido (card "a definir") não põe nada na
   fila: a nota nasce quando a ocorrência ganha o sentido.
 - **Endpoints** (todos com login):
