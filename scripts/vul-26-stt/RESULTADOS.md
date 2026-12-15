@@ -74,3 +74,40 @@ que é o caso da revisão (a pessoa diz uma frase que o app conhece). O mesmo co
   um aluno de verdade.
 - Para "travar o card até a pessoa falar": dá para fazer já com o Scribe (a transcrição prova que
   houve fala na frase certa), sem nota de pronúncia.
+
+## Azure Pronunciation Assessment (rodado em 14/12/2026, para a VUL-40)
+
+Recurso `prosa-speech`, plano gratuito F0, região `eastus`. O áudio vai como WAV (PCM 16 kHz
+mono), pedido direto à ElevenLabs (`pcm_16000`), sem ffmpeg: é o que o navegador mandaria no
+app depois de converter a gravação. `language=en-US`, `Granularity=Phoneme`, `EnableMiscue`.
+
+| | nota média (0–100) |
+|---|---|
+| Voz americana | 97 |
+| Sotaque leve | 94 |
+| Sotaque forte | 88 |
+| Frases com erro | 90 |
+
+- **Não reprova o sotaque:** na voz americana nenhuma palavra fica abaixo de 80; no sotaque leve,
+  2 palavras em 6 frases; no forte, as palavras que de fato saem carregadas (weekend, homework,
+  today).
+- **Gramática e palavra faltando: aparece sempre.** "doesn't" → 4, "watched" → 47, e "went",
+  "it" e "do" saem como **omissão** (0). O Azure compara com a frase certa, então a palavra que
+  não veio fica marcada.
+- **Pronúncia: aparece no som, não na palavra.** A nota da palavra é a média dos sons e dilui o
+  erro, mas a nota do som pega:
+
+  | Disse | Palavra | Sons |
+  |---|---|---|
+  | **tree** brothers | three 76 | **th 9**, r 28, iy 89 |
+  | **tchrí** (sotaque forte) | three 94 | **th 33**, r 54, iy 96 |
+  | **live** this city | leave 94 | l 53, **iy 55**, v 98 |
+  | **tink** it is | think 100 | th 100 (a voz gerada pode ter dito "think") |
+  | think (voz americana) | think 97 | th 97 |
+
+  3 de 4 erros de pronúncia aparecem no som. Na tela, a cor da palavra precisa vir do **pior som**
+  dela, não da nota da palavra, e a dica ("o *th* de *three*…") sai do som que ficou baixo.
+- **Tempo:** ~1 s por frase de 2 s. **Custo:** 0 no F0 (5 h/mês); depois, ~US$ 1/h.
+
+**Limites do teste:** a voz "brasileira" é sintética, e o mandarim (`zh-CN`, com os tons) não foi
+testado. Falta conferir com gravações reais do grupo (`gravacoes/<id>.wav`).

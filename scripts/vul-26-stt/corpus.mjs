@@ -50,64 +50,65 @@ export const ACCENT = [
 /**
  * Frases com erro: `spoken` é o que a pessoa disse; `shows` são as palavras que
  * provam que a transcrição manteve o erro; `hides` as que provam que ela corrigiu.
+ * `target` é a palavra da referência que a avaliação da pronúncia deveria apontar.
  */
 export const ERRORS = [
   {
-    id: 'e1', kind: 'pronúncia (th → t)',
+    id: 'e1', target: "three", kind: 'pronúncia (th → t)',
     ref: 'I have three brothers and one sister.',
     spoken: 'I have tree brothers and one sister.',
     shows: ['tree'], hides: ['three'],
   },
   {
-    id: 'e2', kind: 'pronúncia (th → t)',
+    id: 'e2', target: "think", kind: 'pronúncia (th → t)',
     ref: 'I think it is a good idea.',
     spoken: 'I tink it is a good idea.',
     shows: ['tink', 'tank'], hides: ['think'],
   },
   {
-    id: 'e3', kind: 'pronúncia (i longo/curto)',
+    id: 'e3', target: "leave", kind: 'pronúncia (i longo/curto)',
     ref: 'I want to leave this city next year.',
     spoken: 'I want to live this city next year.',
     shows: ['live'], hides: ['leave'],
   },
   {
-    id: 'e4', kind: 'gramática (does → do)',
+    id: 'e4', target: "doesn't", kind: 'gramática (does → do)',
     ref: "She doesn't like coffee in the morning.",
     spoken: "She don't like coffee in the morning.",
     shows: ["don't", 'dont'], hides: ["doesn't", 'doesnt'],
   },
   {
-    id: 'e5', kind: 'gramática (passado irregular)',
+    id: 'e5', target: "went", kind: 'gramática (passado irregular)',
     ref: 'Yesterday I went to the market with my friends.',
     spoken: 'Yesterday I goed to the market with my friends.',
     shows: ['goed'], hides: ['went'],
   },
   {
-    id: 'e6', kind: 'gramática (sem -ed)',
+    id: 'e6', target: "watched", kind: 'gramática (sem -ed)',
     ref: 'We watched a movie last night.',
     spoken: 'We watch a movie last night.',
     shows: ['watch'], hides: ['watched'],
   },
   {
-    id: 'e7', kind: 'gramática (sem -s)',
+    id: 'e7', target: "works", kind: 'gramática (sem -s)',
     ref: 'He works in a big hospital.',
     spoken: 'He work in a big hospital.',
     shows: ['work'], hides: ['works'],
   },
   {
-    id: 'e8', kind: 'gramática (sujeito oculto)',
+    id: 'e8', target: "it", kind: 'gramática (sujeito oculto)',
     ref: 'I think it is a good idea.',
     spoken: 'I think is a good idea.',
     shows: [], hides: ['it'],
   },
   {
-    id: 'e9', kind: 'gramática (pergunta sem do)',
+    id: 'e9', target: "do", kind: 'gramática (pergunta sem do)',
     ref: 'Do you have any questions about the project?',
     spoken: 'You have any questions about the project?',
     shows: [], hides: ['do'],
   },
   {
-    id: 'e10', kind: 'pronúncia carregada (th → t, vogal no fim)',
+    id: 'e10', target: "three", kind: 'pronúncia carregada (th → t, vogal no fim)',
     ref: 'I have three brothers and one sister.',
     spoken: 'Ai révi tchrí bróders énd uan císter.',
     heavy: true,

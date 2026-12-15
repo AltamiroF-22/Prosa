@@ -11,14 +11,27 @@
 //
 // O áudio vem da ElevenLabs em mp3 e é passado para webm/opus mono 48 kHz (o que o
 // MediaRecorder do Chrome grava). É o webm que vai para cada provedor, sem converter;
-// o Azure não aceita webm, então ele recebe o mesmo opus num ogg (troca de embalagem, sem
-// recodificar: `ffmpeg -c:a copy`).
+// o Azure não aceita webm, então ele recebe WAV (PCM 16 kHz mono), pedido direto à ElevenLabs
+// (`pcm_16000`): é o que o navegador mandaria no app, convertido por lá. Sem ffmpeg na máquina,
+// só o Azure roda (`--only=azure`).
+//
+// Gravações de verdade: ponha `gravacoes/<id>.wav` (ex.: gravacoes/e1.wav, PCM 16 kHz mono) e
+// ela entra no lugar da voz gerada, só no Azure.
 
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ACCENT, ERRORS, VOICES } from './corpus.mjs'
+
+const hasFfmpeg = (() => {
+  try {
+    execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' })
+    return true
+  } catch {
+    return false
+  }
+})()
 
 const here = dirname(fileURLToPath(import.meta.url))
 const audioDir = join(here, 'audio')
@@ -40,31 +53,52 @@ for (const e of ERRORS) {
   samples.push({
     id: e.id, cond: 'erro', kind: e.kind, ref: e.ref,
     spoken: e.heavy ? e.ref : e.spoken, tts: e.spoken,
-    voice: e.heavy ? VOICES.br_forte : VOICES.erro, shows: e.shows, hides: e.hides,
+    voice: e.heavy ? VOICES.br_forte : VOICES.erro, shows: e.shows, hides: e.hides, target: e.target,
   })
 }
 
 // ---------- gerar o áudio ----------
 
+async function tts(s, format) {
+  const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${s.voice}?output_format=${format}`, {
+    method: 'POST',
+    headers: { 'xi-api-key': need('ELEVENLABS_API_KEY'), 'content-type': 'application/json' },
+    body: JSON.stringify({ text: s.tts, model_id: 'eleven_multilingual_v2' }),
+  })
+  if (!r.ok) throw new Error(`TTS ${s.id}: ${r.status} ${await r.text()}`)
+  return Buffer.from(await r.arrayBuffer())
+}
+
+/** PCM 16 bits mono → WAV (só o cabeçalho de 44 bytes). */
+function wavOf(pcm, rate = 16000) {
+  const h = Buffer.alloc(44)
+  h.write('RIFF', 0); h.writeUInt32LE(36 + pcm.length, 4); h.write('WAVE', 8)
+  h.write('fmt ', 12); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22)
+  h.writeUInt32LE(rate, 24); h.writeUInt32LE(rate * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34)
+  h.write('data', 36); h.writeUInt32LE(pcm.length, 40)
+  return Buffer.concat([h, pcm])
+}
+
+const recDir = join(here, 'gravacoes')
 for (const s of samples) {
+  const rec = join(recDir, `${s.id}.wav`)
+  s.real = existsSync(rec)
+  s.wav = s.real ? rec : join(audioDir, `${s.id}.wav`)
+  if (!existsSync(s.wav)) {
+    writeFileSync(s.wav, wavOf(await tts(s, 'pcm_16000')))
+    console.log('gerado', s.id, '(wav)')
+  }
+  s.seconds = (readFileSync(s.wav).length - 44) / 32000
+  if (!hasFfmpeg) continue
   const mp3 = join(audioDir, `${s.id}.mp3`)
   if (!existsSync(mp3)) {
-    const body = { text: s.tts, model_id: 'eleven_multilingual_v2' }
-    const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${s.voice}?output_format=mp3_44100_128`, {
-      method: 'POST',
-      headers: { 'xi-api-key': need('ELEVENLABS_API_KEY'), 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-    })
-    if (!r.ok) throw new Error(`TTS ${s.id}: ${r.status} ${await r.text()}`)
-    writeFileSync(mp3, Buffer.from(await r.arrayBuffer()))
+    writeFileSync(mp3, await tts(s, 'mp3_44100_128'))
     console.log('gerado', s.id)
   }
   s.webm = join(audioDir, `${s.id}.webm`)
-  s.ogg = join(audioDir, `${s.id}.ogg`)
   if (!existsSync(s.webm)) {
     ffmpeg(['-i', mp3, '-ac', '1', '-ar', '48000', '-c:a', 'libopus', '-b:a', '48k', s.webm])
   }
-  if (!existsSync(s.ogg)) ffmpeg(['-i', s.webm, '-c:a', 'copy', s.ogg])
   s.seconds = Number(
     execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', s.webm]).toString(),
   )
@@ -76,26 +110,31 @@ const providers = [
   {
     name: 'elevenlabs/scribe_v2',
     key: 'ELEVENLABS_API_KEY',
+    webm: true,
     run: (s) => scribe(s, 'scribe_v2'),
   },
   {
     name: 'elevenlabs/scribe_v1',
     key: 'ELEVENLABS_API_KEY',
+    webm: true,
     run: (s) => scribe(s, 'scribe_v1'),
   },
   {
     name: 'openai/gpt-4o-transcribe',
     key: 'OPENAI_API_KEY',
+    webm: true,
     run: (s) => openai(s, 'gpt-4o-transcribe'),
   },
   {
     name: 'openai/gpt-4o-mini-transcribe',
     key: 'OPENAI_API_KEY',
+    webm: true,
     run: (s) => openai(s, 'gpt-4o-mini-transcribe'),
   },
   {
     name: 'openai/whisper-1',
     key: 'OPENAI_API_KEY',
+    webm: true,
     run: (s) => openai(s, 'whisper-1'),
   },
   {
@@ -150,11 +189,11 @@ async function azure(s) {
     method: 'POST',
     headers: {
       'Ocp-Apim-Subscription-Key': env.AZURE_SPEECH_KEY,
-      'Content-Type': 'audio/ogg; codecs=opus',
+      'Content-Type': 'audio/wav; codecs=audio/pcm; samplerate=16000',
       'Pronunciation-Assessment': Buffer.from(JSON.stringify(config)).toString('base64'),
       Accept: 'application/json',
     },
-    body: readFileSync(s.ogg),
+    body: readFileSync(s.wav),
   })
   if (!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0, 300)}`)
   const j = await r.json()
@@ -185,6 +224,10 @@ for (const p of providers) {
     console.log(`pulado ${p.name}: sem ${p.key}`)
     continue
   }
+  if (p.webm && !hasFfmpeg) {
+    console.log(`pulado ${p.name}: sem ffmpeg para o webm`)
+    continue
+  }
   const rows = []
   for (const s of samples) {
     for (let round = 0; round < ROUNDS; round++) {
@@ -192,7 +235,7 @@ for (const p of providers) {
       try {
         const out = await p.run(s)
         const ms = Math.round(performance.now() - t0)
-        rows.push({ id: s.id, cond: s.cond, kind: s.kind, seconds: s.seconds, ms, ...out, ...score(s, out.text) })
+        rows.push({ id: s.id, cond: s.cond, kind: s.kind, target: s.target, real: s.real, seconds: s.seconds, ms, ...out, ...score(s, out.text) })
         console.log(p.name, s.id, `${ms} ms`, JSON.stringify(out.text))
       } catch (err) {
         rows.push({ id: s.id, cond: s.cond, error: String(err.message ?? err) })
@@ -204,6 +247,7 @@ for (const p of providers) {
 }
 writeFileSync(join(here, 'results.json'), JSON.stringify(results, null, 2))
 summary(results)
+if (results['azure/pronunciation']) pronunciation(results['azure/pronunciation'])
 
 // ---------- notas ----------
 
@@ -238,6 +282,39 @@ function summary(all) {
         ` · falhas ${rows.length - ok.length}`,
     )
   }
+}
+
+/**
+ * A nota por palavra serve? Para cada frase: a nota geral e as palavras abaixo de 80 (ou com
+ * omissão/inserção). Nas frases com erro, a palavra `target` deveria ser a mais baixa.
+ */
+function pronunciation(rows) {
+  console.log('\n=== azure: pronúncia por palavra ===')
+  const avg = (xs) => (xs.length ? (xs.reduce((a, b) => a + b, 0) / xs.length).toFixed(0) : '-')
+  for (const c of ['nativa', 'br_leve', 'br_forte', 'erro']) {
+    const rs = rows.filter((r) => !r.error && r.cond === c)
+    console.log(`${c}: nota média ${avg(rs.map((r) => r.scores?.pron ?? 0))}, precisão ${avg(rs.map((r) => r.scores?.accuracy ?? 0))}`)
+  }
+  let hit = 0
+  let total = 0
+  for (const r of rows) {
+    if (r.error) continue
+    const low = (r.words ?? []).filter((w) => w.accuracy < 80 || (w.error && w.error !== 'None'))
+    const fmt = (w) => `${w.word} ${w.accuracy ?? '-'}${w.error && w.error !== 'None' ? ` (${w.error})` : ''}`
+    let mark = ''
+    if (r.target) {
+      total++
+      const norm = (x) => x.toLowerCase().replace(/[’]/g, "'").replace(/[^a-z']/g, '')
+      const ws = r.words ?? []
+      const t = ws.find((w) => norm(w.word) === norm(r.target))
+      const min = Math.min(...ws.map((w) => w.accuracy ?? 100))
+      const flagged = t && (t.accuracy < 80 || (t.error && t.error !== 'None') || t.accuracy === min)
+      if (flagged) hit++
+      mark = ` → alvo "${r.target}": ${t ? fmt(t) : 'não veio'} ${flagged ? 'APONTOU' : 'passou'}`
+    }
+    console.log(`  ${r.id}${r.real ? ' (gravação)' : ''} [${r.scores?.pron ?? '-'}] ${low.map(fmt).join(', ') || 'tudo ≥ 80'}${mark}`)
+  }
+  console.log(`erros apontados na palavra certa: ${hit}/${total}`)
 }
 
 function words(t) {

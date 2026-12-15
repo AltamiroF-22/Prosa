@@ -510,5 +510,1873 @@
       "werSpoken": 0,
       "verdict": "corrigiu"
     }
+  ],
+  "azure/pronunciation": [
+    {
+      "id": "s1-nativa",
+      "cond": "nativa",
+      "real": false,
+      "seconds": 2.2755625,
+      "ms": 1229,
+      "text": "I think I will go to the beach tomorrow morning.",
+      "scores": {
+        "accuracy": 95,
+        "fluency": 100,
+        "completeness": 100,
+        "pron": 97
+      },
+      "words": [
+        {
+          "word": "i",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "ay:97"
+        },
+        {
+          "word": "think",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "th:97 ih:97 ng:97 k:97"
+        },
+        {
+          "word": "i",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "ay:97"
+        },
+        {
+          "word": "will",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "w:100 ih:100 l:50"
+        },
+        {
+          "word": "go",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "g:100 ow:100"
+        },
+        {
+          "word": "to",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "t:100 ax:80"
+        },
+        {
+          "word": "the",
+          "accuracy": 80,
+          "error": "None",
+          "phonemes": "dh:67 ah:100"
+        },
+        {
+          "word": "beach",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "b:100 iy:100 ch:100"
+        },
+        {
+          "word": "tomorrow",
+          "accuracy": 91,
+          "error": "None",
+          "phonemes": "t:91 ax:91 m:91 aa:91 r:91 ow:91"
+        },
+        {
+          "word": "morning",
+          "accuracy": 94,
+          "error": "None",
+          "phonemes": "m:100 ao:100 r:100 n:100 ih:100 ng:78"
+        }
+      ],
+      "werRef": 0
+    },
+    {
+      "id": "s1-br_leve",
+      "cond": "br_leve",
+      "real": false,
+      "seconds": 2.13625,
+      "ms": 676,
+      "text": "I think I will go to the beach tomorrow morning.",
+      "scores": {
+        "accuracy": 95,
+        "fluency": 100,
+        "completeness": 100,
+        "pron": 97
+      },
+      "words": [
+        {
+          "word": "i",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "ay:97"
+        },
+        {
+          "word": "think",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "th:97 ih:97 ng:97 k:97"
+        },
+        {
+          "word": "i",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "ay:97"
+        },
+        {
+          "word": "will",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "w:100 ih:100 l:100"
+        },
+        {
+          "word": "go",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "g:100 ow:100"
+        },
+        {
+          "word": "to",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "t:100 ax:80"
+        },
+        {
+          "word": "the",
+          "accuracy": 80,
+          "error": "None",
+          "phonemes": "dh:67 ah:100"
+        },
+        {
+          "word": "beach",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "b:100 iy:100 ch:100"
+        },
+        {
+          "word": "tomorrow",
+          "accuracy": 88,
+          "error": "None",
+          "phonemes": "t:88 ax:88 m:88 aa:88 r:88 ow:88"
+        },
+        {
+          "word": "morning",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "m:100 ao:100 r:100 n:100 ih:100 ng:81"
+        }
+      ],
+      "werRef": 0
+    },
+    {
+      "id": "s1-br_forte",
+      "cond": "br_forte",
+      "real": false,
+      "seconds": 3.29725,
+      "ms": 896,
+      "text": "I think I will go to the beach tomorrow morning.",
+      "scores": {
+        "accuracy": 93,
+        "fluency": 100,
+        "completeness": 100,
+        "pron": 95.8
+      },
+      "words": [
+        {
+          "word": "i",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "ay:97"
+        },
+        {
+          "word": "think",
+          "accuracy": 94,
+          "error": "None",
+          "phonemes": "th:82 ih:72 ng:100 k:50"
+        },
+        {
+          "word": "i",
+          "accuracy": 94,
+          "error": "None",
+          "phonemes": "ay:94"
+        },
+        {
+          "word": "will",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "w:97 ih:89 l:90"
+        },
+        {
+          "word": "go",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "g:100 ow:100"
+        },
+        {
+          "word": "to",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "t:100 ow:93"
+        },
+        {
+          "word": "the",
+          "accuracy": 80,
+          "error": "None",
+          "phonemes": "dh:80 iy:80"
+        },
+        {
+          "word": "beach",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "b:100 iy:100 ch:66"
+        },
+        {
+          "word": "tomorrow",
+          "accuracy": 82,
+          "error": "None",
+          "phonemes": "t:68 ax:100 m:100 aa:100 r:100 ow:100"
+        },
+        {
+          "word": "morning",
+          "accuracy": 94,
+          "error": "None",
+          "phonemes": "m:100 ao:100 r:100 n:100 ih:100 ng:78"
+        }
+      ],
+      "werRef": 0
+    },
+    {
+      "id": "s2-nativa",
+      "cond": "nativa",
+      "real": false,
+      "seconds": 2.414875,
+      "ms": 772,
+      "text": "My brother works at a hospital in the city.",
+      "scores": {
+        "accuracy": 95,
+        "fluency": 100,
+        "completeness": 100,
+        "pron": 97
+      },
+      "words": [
+        {
+          "word": "my",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "m:97 ay:97"
+        },
+        {
+          "word": "brother",
+          "accuracy": 91,
+          "error": "None",
+          "phonemes": "b:91 r:91 ah:91 dh:91 ax:91 r:91"
+        },
+        {
+          "word": "works",
+          "accuracy": 91,
+          "error": "None",
+          "phonemes": "w:100 er:100 r:100 k:100 s:76"
+        },
+        {
+          "word": "at",
+          "accuracy": 88,
+          "error": "None",
+          "phonemes": "ae:100 t:73"
+        },
+        {
+          "word": "a",
+          "accuracy": 94,
+          "error": "None",
+          "phonemes": "ax:94"
+        },
+        {
+          "word": "hospital",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "h:100 aa:100 s:100 p:100 ih:100 t:100 ax:100 l:100"
+        },
+        {
+          "word": "in",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "ih:97 n:97"
+        },
+        {
+          "word": "the",
+          "accuracy": 94,
+          "error": "None",
+          "phonemes": "dh:94 ax:94"
+        },
+        {
+          "word": "city",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "s:100 ih:100 t:100 iy:100"
+        }
+      ],
+      "werRef": 0
+    },
+    {
+      "id": "s2-br_leve",
+      "cond": "br_leve",
+      "real": false,
+      "seconds": 1.9969375,
+      "ms": 686,
+      "text": "My brother works at a hospital in the city.",
+      "scores": {
+        "accuracy": 93,
+        "fluency": 100,
+        "completeness": 100,
+        "pron": 95.8
+      },
+      "words": [
+        {
+          "word": "my",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "m:100 ay:85"
+        },
+        {
+          "word": "brother",
+          "accuracy": 94,
+          "error": "None",
+          "phonemes": "b:100 r:100 ah:100 dh:100 ax:100 r:78"
+        },
+        {
+          "word": "works",
+          "accuracy": 85,
+          "error": "None",
+          "phonemes": "w:100 er:100 r:100 k:100 s:71"
+        },
+        {
+          "word": "at",
+          "accuracy": 88,
+          "error": "None",
+          "phonemes": "ae:100 t:73"
+        },
+        {
+          "word": "a",
+          "accuracy": 85,
+          "error": "None",
+          "phonemes": "ax:85"
+        },
+        {
+          "word": "hospital",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "h:100 aa:100 s:100 p:100 ih:100 t:100 ax:100 l:100"
+        },
+        {
+          "word": "in",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "ih:97 n:97"
+        },
+        {
+          "word": "the",
+          "accuracy": 94,
+          "error": "None",
+          "phonemes": "dh:94 ax:94"
+        },
+        {
+          "word": "city",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "s:100 ih:100 t:100 iy:100"
+        }
+      ],
+      "werRef": 0
+    },
+    {
+      "id": "s2-br_forte",
+      "cond": "br_forte",
+      "real": false,
+      "seconds": 3.1115,
+      "ms": 888,
+      "text": "My brother works city a hospital in the city.",
+      "scores": {
+        "accuracy": 83,
+        "fluency": 89,
+        "completeness": 89,
+        "pron": 85.4
+      },
+      "words": [
+        {
+          "word": "my",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "m:100 ay:100"
+        },
+        {
+          "word": "brother",
+          "accuracy": 91,
+          "error": "None",
+          "phonemes": "b:91 r:91 ah:91 dh:91 ax:91 r:91"
+        },
+        {
+          "word": "works",
+          "accuracy": 85,
+          "error": "None",
+          "phonemes": "w:100 er:100 r:100 k:42 s:0"
+        },
+        {
+          "word": "city",
+          "accuracy": 97,
+          "error": "Insertion",
+          "phonemes": "s:62 ih:80 t:95 iy:93"
+        },
+        {
+          "word": "at",
+          "accuracy": 0,
+          "error": "Omission",
+          "phonemes": ""
+        },
+        {
+          "word": "a",
+          "accuracy": 94,
+          "error": "None",
+          "phonemes": "ax:94"
+        },
+        {
+          "word": "hospital",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "h:62 aa:72 s:100 p:100 ih:100 t:100 ax:69 l:43"
+        },
+        {
+          "word": "in",
+          "accuracy": 94,
+          "error": "None",
+          "phonemes": "ih:80 n:100"
+        },
+        {
+          "word": "the",
+          "accuracy": 88,
+          "error": "None",
+          "phonemes": "dh:90 iy:80"
+        },
+        {
+          "word": "city",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "s:80 ih:78 t:78 iy:71"
+        }
+      ],
+      "werRef": 0.1111111111111111
+    },
+    {
+      "id": "s3-nativa",
+      "cond": "nativa",
+      "real": false,
+      "seconds": 1.9505,
+      "ms": 675,
+      "text": "Can you help me with my homework please?",
+      "scores": {
+        "accuracy": 97,
+        "fluency": 100,
+        "completeness": 100,
+        "pron": 98.2
+      },
+      "words": [
+        {
+          "word": "can",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "k:100 ax:100 n:100"
+        },
+        {
+          "word": "you",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "y:97 uh:97"
+        },
+        {
+          "word": "help",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "h:100 eh:100 l:100 p:86"
+        },
+        {
+          "word": "me",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "m:100 iy:100"
+        },
+        {
+          "word": "with",
+          "accuracy": 94,
+          "error": "None",
+          "phonemes": "w:94 ih:94 dh:94"
+        },
+        {
+          "word": "my",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "m:100 ay:100"
+        },
+        {
+          "word": "homework",
+          "accuracy": 88,
+          "error": "None",
+          "phonemes": "h:88 ow:88 m:88 w:88 er:88 r:88 k:88"
+        },
+        {
+          "word": "please",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "p:97 l:97 iy:97 z:97"
+        }
+      ],
+      "werRef": 0
+    },
+    {
+      "id": "s3-br_leve",
+      "cond": "br_leve",
+      "real": false,
+      "seconds": 1.8111875,
+      "ms": 595,
+      "text": "Can you help me with my homework please?",
+      "scores": {
+        "accuracy": 89,
+        "fluency": 100,
+        "completeness": 88,
+        "pron": 90.6
+      },
+      "words": [
+        {
+          "word": "can",
+          "accuracy": 58,
+          "error": "Mispronunciation",
+          "phonemes": "k:47 ae:100 n:50"
+        },
+        {
+          "word": "you",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "y:97 uh:97"
+        },
+        {
+          "word": "help",
+          "accuracy": 94,
+          "error": "None",
+          "phonemes": "h:100 eh:100 l:100 p:76"
+        },
+        {
+          "word": "me",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "m:100 iy:100"
+        },
+        {
+          "word": "with",
+          "accuracy": 94,
+          "error": "None",
+          "phonemes": "w:94 ih:94 dh:94"
+        },
+        {
+          "word": "my",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "m:100 ay:100"
+        },
+        {
+          "word": "homework",
+          "accuracy": 73,
+          "error": "None",
+          "phonemes": "h:73 ow:73 m:73 w:73 er:73 r:73 k:73"
+        },
+        {
+          "word": "please",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "p:97 l:97 iy:97 z:97"
+        }
+      ],
+      "werRef": 0
+    },
+    {
+      "id": "s3-br_forte",
+      "cond": "br_forte",
+      "real": false,
+      "seconds": 3.1115,
+      "ms": 869,
+      "text": "Can you help me with my homework please?",
+      "scores": {
+        "accuracy": 69,
+        "fluency": 94,
+        "completeness": 75,
+        "pron": 75.2
+      },
+      "words": [
+        {
+          "word": "can",
+          "accuracy": 65,
+          "error": "None",
+          "phonemes": "k:63 ae:45 n:61"
+        },
+        {
+          "word": "you",
+          "accuracy": 80,
+          "error": "None",
+          "phonemes": "y:100 uw:67"
+        },
+        {
+          "word": "help",
+          "accuracy": 68,
+          "error": "None",
+          "phonemes": "h:48 eh:63 l:91 p:70"
+        },
+        {
+          "word": "me",
+          "accuracy": 91,
+          "error": "None",
+          "phonemes": "eh:74 m:94 iy:80"
+        },
+        {
+          "word": "with",
+          "accuracy": 46,
+          "error": "Mispronunciation",
+          "phonemes": "w:53 ih:56 dh:29"
+        },
+        {
+          "word": "my",
+          "accuracy": 80,
+          "error": "None",
+          "phonemes": "m:80 ay:80"
+        },
+        {
+          "word": "homework",
+          "accuracy": 31,
+          "error": "Mispronunciation",
+          "phonemes": "h:0 ow:33 m:93 w:94 er:80 r:90 k:41"
+        },
+        {
+          "word": "please",
+          "accuracy": 94,
+          "error": "None",
+          "phonemes": "p:100 l:100 iy:100 z:70"
+        }
+      ],
+      "werRef": 0
+    },
+    {
+      "id": "s4-nativa",
+      "cond": "nativa",
+      "real": false,
+      "seconds": 1.9969375,
+      "ms": 667,
+      "text": "She doesn't want to eat breakfast today.",
+      "scores": {
+        "accuracy": 92,
+        "fluency": 100,
+        "completeness": 100,
+        "pron": 95.2
+      },
+      "words": [
+        {
+          "word": "she",
+          "accuracy": 80,
+          "error": "None",
+          "phonemes": "sh:100 iy:67"
+        },
+        {
+          "word": "doesn't",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "d:100 ah:100 z:100 ax:100 n:100 t:54"
+        },
+        {
+          "word": "want",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "w:100 aa:100 n:100 t:37"
+        },
+        {
+          "word": "to",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "t:100 ax:92"
+        },
+        {
+          "word": "eat",
+          "accuracy": 94,
+          "error": "None",
+          "phonemes": "iy:94 t:94"
+        },
+        {
+          "word": "breakfast",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "b:97 r:97 eh:97 k:97 f:97 ax:97 s:97 t:97"
+        },
+        {
+          "word": "today",
+          "accuracy": 85,
+          "error": "None",
+          "phonemes": "t:100 ax:100 d:100 ey:71"
+        }
+      ],
+      "werRef": 0
+    },
+    {
+      "id": "s4-br_leve",
+      "cond": "br_leve",
+      "real": false,
+      "seconds": 1.9040625,
+      "ms": 620,
+      "text": "She doesn't want to eat breakfast today.",
+      "scores": {
+        "accuracy": 93,
+        "fluency": 100,
+        "completeness": 100,
+        "pron": 95.8
+      },
+      "words": [
+        {
+          "word": "she",
+          "accuracy": 80,
+          "error": "None",
+          "phonemes": "sh:100 iy:67"
+        },
+        {
+          "word": "doesn't",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "d:100 ah:100 z:100 ax:100 n:100 t:63"
+        },
+        {
+          "word": "want",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "w:100 aa:100 n:100 t:100"
+        },
+        {
+          "word": "to",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "t:92 ax:100"
+        },
+        {
+          "word": "eat",
+          "accuracy": 94,
+          "error": "None",
+          "phonemes": "iy:94 t:94"
+        },
+        {
+          "word": "breakfast",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "b:97 r:97 eh:97 k:97 f:97 ax:97 s:97 t:97"
+        },
+        {
+          "word": "today",
+          "accuracy": 85,
+          "error": "None",
+          "phonemes": "t:85 ax:85 d:85 ey:85"
+        }
+      ],
+      "werRef": 0
+    },
+    {
+      "id": "s4-br_forte",
+      "cond": "br_forte",
+      "real": false,
+      "seconds": 3.204375,
+      "ms": 870,
+      "text": "She doesn't she want eat to eat, eat breakfast, eat today.",
+      "scores": {
+        "accuracy": 86,
+        "fluency": 87,
+        "completeness": 86,
+        "pron": 86.2
+      },
+      "words": [
+        {
+          "word": "she",
+          "accuracy": 80,
+          "error": "None",
+          "phonemes": "sh:100 iy:67"
+        },
+        {
+          "word": "doesn't",
+          "accuracy": 88,
+          "error": "None",
+          "phonemes": "d:68 ah:33 z:63 ax:71 n:100 t:35"
+        },
+        {
+          "word": "she",
+          "accuracy": 85,
+          "error": "Insertion",
+          "phonemes": "sh:0 iy:100"
+        },
+        {
+          "word": "want",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "w:100 aa:100 n:100 t:100"
+        },
+        {
+          "word": "eat",
+          "accuracy": 82,
+          "error": "Insertion",
+          "phonemes": "iy:51 t:0"
+        },
+        {
+          "word": "to",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "t:97 uw:97"
+        },
+        {
+          "word": "eat",
+          "accuracy": 91,
+          "error": "None",
+          "phonemes": "iy:91 t:91"
+        },
+        {
+          "word": "eat",
+          "accuracy": 94,
+          "error": "Insertion",
+          "phonemes": "iy:58 t:74"
+        },
+        {
+          "word": "breakfast",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "b:97 r:97 eh:97 k:97 f:97 ax:97 s:97 t:97"
+        },
+        {
+          "word": "eat",
+          "accuracy": 94,
+          "error": "Insertion",
+          "phonemes": "iy:100 t:24"
+        },
+        {
+          "word": "today",
+          "accuracy": 51,
+          "error": "Mispronunciation",
+          "phonemes": "t:39 ax:46 d:100 ey:100"
+        }
+      ],
+      "werRef": 0.5714285714285714
+    },
+    {
+      "id": "s5-nativa",
+      "cond": "nativa",
+      "real": false,
+      "seconds": 2.229125,
+      "ms": 687,
+      "text": "We were very tired after the long trip.",
+      "scores": {
+        "accuracy": 99,
+        "fluency": 100,
+        "completeness": 100,
+        "pron": 99.4
+      },
+      "words": [
+        {
+          "word": "we",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "w:100 iy:80"
+        },
+        {
+          "word": "were",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "w:100 ax:100 r:100"
+        },
+        {
+          "word": "very",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "v:97 eh:97 r:97 iy:97"
+        },
+        {
+          "word": "tired",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "t:100 ay:100 ax:100 r:100 d:100"
+        },
+        {
+          "word": "after",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "ae:100 f:100 t:100 ax:92 r:50"
+        },
+        {
+          "word": "the",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "dh:100 ax:100"
+        },
+        {
+          "word": "long",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "l:100 ao:100 ng:100"
+        },
+        {
+          "word": "trip",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "t:100 r:100 ih:100 p:100"
+        }
+      ],
+      "werRef": 0
+    },
+    {
+      "id": "s5-br_leve",
+      "cond": "br_leve",
+      "real": false,
+      "seconds": 2.13625,
+      "ms": 723,
+      "text": "We were very tired after the long trip.",
+      "scores": {
+        "accuracy": 88,
+        "fluency": 100,
+        "completeness": 88,
+        "pron": 90.4
+      },
+      "words": [
+        {
+          "word": "we",
+          "accuracy": 85,
+          "error": "None",
+          "phonemes": "w:100 iy:71"
+        },
+        {
+          "word": "were",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "w:100 ax:100 r:100"
+        },
+        {
+          "word": "very",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "v:97 eh:97 r:97 iy:97"
+        },
+        {
+          "word": "tired",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "t:97 ay:97 ax:97 r:97 d:97"
+        },
+        {
+          "word": "after",
+          "accuracy": 44,
+          "error": "Mispronunciation",
+          "phonemes": "ae:100 f:100 t:100 ax:100 r:34"
+        },
+        {
+          "word": "the",
+          "accuracy": 82,
+          "error": "None",
+          "phonemes": "dh:68 ax:100"
+        },
+        {
+          "word": "long",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "l:100 ao:100 ng:100"
+        },
+        {
+          "word": "trip",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "t:100 r:100 ih:100 p:100"
+        }
+      ],
+      "werRef": 0
+    },
+    {
+      "id": "s5-br_forte",
+      "cond": "br_forte",
+      "real": false,
+      "seconds": 3.0650625,
+      "ms": 812,
+      "text": "We were very tired after the long trip.",
+      "scores": {
+        "accuracy": 96,
+        "fluency": 100,
+        "completeness": 100,
+        "pron": 97.6
+      },
+      "words": [
+        {
+          "word": "we",
+          "accuracy": 94,
+          "error": "None",
+          "phonemes": "w:94 iy:94"
+        },
+        {
+          "word": "were",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "w:100 ax:100 r:100"
+        },
+        {
+          "word": "very",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "v:97 eh:97 r:97 iy:97"
+        },
+        {
+          "word": "tired",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "t:100 ay:100 ax:100 r:100 d:73"
+        },
+        {
+          "word": "after",
+          "accuracy": 94,
+          "error": "None",
+          "phonemes": "ae:100 f:100 t:100 ax:100 r:78"
+        },
+        {
+          "word": "the",
+          "accuracy": 91,
+          "error": "None",
+          "phonemes": "dh:80 iy:80"
+        },
+        {
+          "word": "long",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "l:80 ao:100 ng:100"
+        },
+        {
+          "word": "trip",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "t:100 r:100 ih:100 p:35"
+        }
+      ],
+      "werRef": 0
+    },
+    {
+      "id": "s6-nativa",
+      "cond": "nativa",
+      "real": false,
+      "seconds": 2.13625,
+      "ms": 648,
+      "text": "The weather is really nice this weekend.",
+      "scores": {
+        "accuracy": 95,
+        "fluency": 100,
+        "completeness": 100,
+        "pron": 97
+      },
+      "words": [
+        {
+          "word": "the",
+          "accuracy": 80,
+          "error": "None",
+          "phonemes": "dh:81 ah:79"
+        },
+        {
+          "word": "weather",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "w:100 eh:100 dh:100 ax:100 r:84"
+        },
+        {
+          "word": "is",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "ih:97 z:97"
+        },
+        {
+          "word": "really",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "r:97 iy:97 l:97 iy:97"
+        },
+        {
+          "word": "nice",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "n:97 ay:97 s:97"
+        },
+        {
+          "word": "this",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "dh:97 ih:97 s:97"
+        },
+        {
+          "word": "weekend",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "w:97 iy:97 k:97 eh:97 n:97 d:97"
+        }
+      ],
+      "werRef": 0
+    },
+    {
+      "id": "s6-br_leve",
+      "cond": "br_leve",
+      "real": false,
+      "seconds": 1.9505,
+      "ms": 613,
+      "text": "The weather is really nice this weekend.",
+      "scores": {
+        "accuracy": 95,
+        "fluency": 100,
+        "completeness": 100,
+        "pron": 97
+      },
+      "words": [
+        {
+          "word": "the",
+          "accuracy": 80,
+          "error": "None",
+          "phonemes": "dh:67 ah:100"
+        },
+        {
+          "word": "weather",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "w:100 eh:100 dh:100 ax:100 r:74"
+        },
+        {
+          "word": "is",
+          "accuracy": 94,
+          "error": "None",
+          "phonemes": "ih:100 z:78"
+        },
+        {
+          "word": "really",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "r:97 iy:97 l:97 iy:97"
+        },
+        {
+          "word": "nice",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "n:100 ay:100 s:100"
+        },
+        {
+          "word": "this",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "dh:97 ih:97 s:97"
+        },
+        {
+          "word": "weekend",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "w:97 iy:97 k:97 eh:97 n:97 d:97"
+        }
+      ],
+      "werRef": 0
+    },
+    {
+      "id": "s6-br_forte",
+      "cond": "br_forte",
+      "real": false,
+      "seconds": 2.600625,
+      "ms": 738,
+      "text": "The weather is really nice this weekend.",
+      "scores": {
+        "accuracy": 86,
+        "fluency": 100,
+        "completeness": 86,
+        "pron": 88.8
+      },
+      "words": [
+        {
+          "word": "the",
+          "accuracy": 88,
+          "error": "None",
+          "phonemes": "dh:83 ax:80"
+        },
+        {
+          "word": "weather",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "w:97 eh:97 dh:97 ax:97 r:97"
+        },
+        {
+          "word": "is",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "ih:97 z:97"
+        },
+        {
+          "word": "really",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "r:97 iy:97 l:97 iy:97"
+        },
+        {
+          "word": "nice",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "n:100 ay:100 s:57"
+        },
+        {
+          "word": "this",
+          "accuracy": 91,
+          "error": "None",
+          "phonemes": "dh:46 ih:82 s:91"
+        },
+        {
+          "word": "weekend",
+          "accuracy": 33,
+          "error": "Mispronunciation",
+          "phonemes": "w:100 iy:100 k:17 eh:41 n:40 d:11"
+        }
+      ],
+      "werRef": 0
+    },
+    {
+      "id": "e1",
+      "cond": "erro",
+      "kind": "pronúncia (th → t)",
+      "target": "three",
+      "real": false,
+      "seconds": 1.857625,
+      "ms": 593,
+      "text": "I have three brothers and one sister.",
+      "scores": {
+        "accuracy": 94,
+        "fluency": 100,
+        "completeness": 100,
+        "pron": 96.4
+      },
+      "words": [
+        {
+          "word": "i",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "ay:97"
+        },
+        {
+          "word": "have",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "h:97 ae:97 v:97"
+        },
+        {
+          "word": "three",
+          "accuracy": 76,
+          "error": "None",
+          "phonemes": "th:9 r:28 iy:89"
+        },
+        {
+          "word": "brothers",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "b:97 r:97 ah:97 dh:97 ax:97 r:97 z:97"
+        },
+        {
+          "word": "and",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "ax:97 n:97"
+        },
+        {
+          "word": "one",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "w:100 ah:100 n:100"
+        },
+        {
+          "word": "sister",
+          "accuracy": 94,
+          "error": "None",
+          "phonemes": "s:100 ih:100 s:100 t:100 ax:100 r:78"
+        }
+      ],
+      "werRef": 0,
+      "werSpoken": 0.14285714285714285,
+      "verdict": "corrigiu"
+    },
+    {
+      "id": "e2",
+      "cond": "erro",
+      "kind": "pronúncia (th → t)",
+      "target": "think",
+      "real": false,
+      "seconds": 1.3003125,
+      "ms": 488,
+      "text": "I think it is a good idea.",
+      "scores": {
+        "accuracy": 99,
+        "fluency": 100,
+        "completeness": 100,
+        "pron": 99.4
+      },
+      "words": [
+        {
+          "word": "i",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "ay:97"
+        },
+        {
+          "word": "think",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "th:100 ih:100 ng:100 k:100"
+        },
+        {
+          "word": "it",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "ih:100 t:100"
+        },
+        {
+          "word": "is",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "ih:100 z:88"
+        },
+        {
+          "word": "a",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "ax:97"
+        },
+        {
+          "word": "good",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "g:100 uh:100 d:100"
+        },
+        {
+          "word": "idea",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "ay:100 d:100 iy:100 ax:100"
+        }
+      ],
+      "werRef": 0,
+      "werSpoken": 0.14285714285714285,
+      "verdict": "corrigiu"
+    },
+    {
+      "id": "e3",
+      "cond": "erro",
+      "kind": "pronúncia (i longo/curto)",
+      "target": "leave",
+      "real": false,
+      "seconds": 1.9040625,
+      "ms": 587,
+      "text": "I want to leave this city next year.",
+      "scores": {
+        "accuracy": 97,
+        "fluency": 100,
+        "completeness": 100,
+        "pron": 98.2
+      },
+      "words": [
+        {
+          "word": "i",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "ay:97"
+        },
+        {
+          "word": "want",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "w:100 aa:100 n:100 t:100"
+        },
+        {
+          "word": "to",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "t:81 ax:100"
+        },
+        {
+          "word": "leave",
+          "accuracy": 94,
+          "error": "None",
+          "phonemes": "l:53 iy:55 v:98"
+        },
+        {
+          "word": "this",
+          "accuracy": 94,
+          "error": "None",
+          "phonemes": "dh:78 ih:100 s:100"
+        },
+        {
+          "word": "city",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "s:100 ih:100 t:100 iy:100"
+        },
+        {
+          "word": "next",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "n:100 eh:100 k:100 s:100 t:100"
+        },
+        {
+          "word": "year",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "y:97 iy:97 r:97"
+        }
+      ],
+      "werRef": 0,
+      "werSpoken": 0.125,
+      "verdict": "corrigiu"
+    },
+    {
+      "id": "e4",
+      "cond": "erro",
+      "kind": "gramática (does → do)",
+      "target": "doesn't",
+      "real": false,
+      "seconds": 1.5325,
+      "ms": 568,
+      "text": "She doesn't like coffee in the morning.",
+      "scores": {
+        "accuracy": 77,
+        "fluency": 86,
+        "completeness": 86,
+        "pron": 80.6
+      },
+      "words": [
+        {
+          "word": "she",
+          "accuracy": 68,
+          "error": "None",
+          "phonemes": "sh:88 iy:40"
+        },
+        {
+          "word": "doesn't",
+          "accuracy": 4,
+          "error": "Mispronunciation",
+          "phonemes": "d:0 ah:0 z:0 ax:0 n:0 t:88"
+        },
+        {
+          "word": "like",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "l:100 ay:100 k:88"
+        },
+        {
+          "word": "coffee",
+          "accuracy": 91,
+          "error": "None",
+          "phonemes": "k:91 aa:91 f:91 iy:91"
+        },
+        {
+          "word": "in",
+          "accuracy": 91,
+          "error": "None",
+          "phonemes": "ih:100 n:76"
+        },
+        {
+          "word": "the",
+          "accuracy": 94,
+          "error": "None",
+          "phonemes": "dh:94 ah:94"
+        },
+        {
+          "word": "morning",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "m:100 ao:100 r:100 n:100 ih:100 ng:81"
+        }
+      ],
+      "werRef": 0,
+      "werSpoken": 0.14285714285714285,
+      "verdict": "outro"
+    },
+    {
+      "id": "e5",
+      "cond": "erro",
+      "kind": "gramática (passado irregular)",
+      "target": "went",
+      "real": false,
+      "seconds": 2.1826875,
+      "ms": 653,
+      "text": "Yesterday I to to the market with my friends.",
+      "scores": {
+        "accuracy": 80,
+        "fluency": 92,
+        "completeness": 89,
+        "pron": 84.2
+      },
+      "words": [
+        {
+          "word": "yesterday",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "y:77 eh:100 s:100 t:100 ax:100 r:100 d:100 ey:85"
+        },
+        {
+          "word": "i",
+          "accuracy": 80,
+          "error": "None",
+          "phonemes": "ay:80"
+        },
+        {
+          "word": "to",
+          "accuracy": 55,
+          "error": "Insertion",
+          "phonemes": "t:0 ow:100"
+        },
+        {
+          "word": "went",
+          "accuracy": 0,
+          "error": "Omission",
+          "phonemes": ""
+        },
+        {
+          "word": "to",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "t:100 ax:90"
+        },
+        {
+          "word": "the",
+          "accuracy": 94,
+          "error": "None",
+          "phonemes": "dh:78 ah:100"
+        },
+        {
+          "word": "market",
+          "accuracy": 94,
+          "error": "None",
+          "phonemes": "m:100 aa:100 r:100 k:100 ih:100 t:78"
+        },
+        {
+          "word": "with",
+          "accuracy": 94,
+          "error": "None",
+          "phonemes": "w:94 ih:94 dh:94"
+        },
+        {
+          "word": "my",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "m:100 ay:100"
+        },
+        {
+          "word": "friends",
+          "accuracy": 66,
+          "error": "None",
+          "phonemes": "f:66 r:66 eh:66 n:66 d:66 z:66"
+        }
+      ],
+      "werRef": 0.1111111111111111,
+      "werSpoken": 0.1111111111111111,
+      "verdict": "outro"
+    },
+    {
+      "id": "e6",
+      "cond": "erro",
+      "kind": "gramática (sem -ed)",
+      "target": "watched",
+      "real": false,
+      "seconds": 1.3003125,
+      "ms": 569,
+      "text": "We watched a movie last night.",
+      "scores": {
+        "accuracy": 81,
+        "fluency": 100,
+        "completeness": 83,
+        "pron": 85.2
+      },
+      "words": [
+        {
+          "word": "we",
+          "accuracy": 85,
+          "error": "None",
+          "phonemes": "w:100 iy:71"
+        },
+        {
+          "word": "watched",
+          "accuracy": 47,
+          "error": "Mispronunciation",
+          "phonemes": "w:100 aa:100 ch:100 t:0"
+        },
+        {
+          "word": "a",
+          "accuracy": 80,
+          "error": "None",
+          "phonemes": "ax:80"
+        },
+        {
+          "word": "movie",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "m:100 uw:100 v:100 iy:100"
+        },
+        {
+          "word": "last",
+          "accuracy": 88,
+          "error": "None",
+          "phonemes": "l:88 ae:88 s:88 t:88"
+        },
+        {
+          "word": "night",
+          "accuracy": 85,
+          "error": "None",
+          "phonemes": "n:85 ay:85 t:85"
+        }
+      ],
+      "werRef": 0,
+      "werSpoken": 0.16666666666666666,
+      "verdict": "corrigiu"
+    },
+    {
+      "id": "e7",
+      "cond": "erro",
+      "kind": "gramática (sem -s)",
+      "target": "works",
+      "real": false,
+      "seconds": 1.439625,
+      "ms": 598,
+      "text": "He works in a big hospital.",
+      "scores": {
+        "accuracy": 91,
+        "fluency": 100,
+        "completeness": 100,
+        "pron": 94.6
+      },
+      "words": [
+        {
+          "word": "he",
+          "accuracy": 91,
+          "error": "None",
+          "phonemes": "h:100 iy:80"
+        },
+        {
+          "word": "works",
+          "accuracy": 82,
+          "error": "None",
+          "phonemes": "w:100 er:100 r:100 k:24 s:0"
+        },
+        {
+          "word": "in",
+          "accuracy": 82,
+          "error": "None",
+          "phonemes": "ih:58 n:98"
+        },
+        {
+          "word": "a",
+          "accuracy": 91,
+          "error": "None",
+          "phonemes": "ax:91"
+        },
+        {
+          "word": "big",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "b:100 ih:100 g:100"
+        },
+        {
+          "word": "hospital",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "h:100 aa:100 s:100 p:100 ih:100 t:100 ax:100 l:100"
+        }
+      ],
+      "werRef": 0,
+      "werSpoken": 0.16666666666666666,
+      "verdict": "corrigiu"
+    },
+    {
+      "id": "e8",
+      "cond": "erro",
+      "kind": "gramática (sujeito oculto)",
+      "target": "it",
+      "real": false,
+      "seconds": 1.3003125,
+      "ms": 524,
+      "text": "I think is a good idea.",
+      "scores": {
+        "accuracy": 86,
+        "fluency": 100,
+        "completeness": 86,
+        "pron": 88.8
+      },
+      "words": [
+        {
+          "word": "i",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "ay:100"
+        },
+        {
+          "word": "think",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "th:100 ih:100 ng:100 k:100"
+        },
+        {
+          "word": "it",
+          "accuracy": 0,
+          "error": "Omission",
+          "phonemes": ""
+        },
+        {
+          "word": "is",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "ih:100 z:100"
+        },
+        {
+          "word": "a",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "ax:100"
+        },
+        {
+          "word": "good",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "g:100 uh:100 d:100"
+        },
+        {
+          "word": "idea",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "ay:100 d:100 iy:100 ax:100"
+        }
+      ],
+      "werRef": 0.14285714285714285,
+      "werSpoken": 0,
+      "verdict": "mostrou"
+    },
+    {
+      "id": "e9",
+      "cond": "erro",
+      "kind": "gramática (pergunta sem do)",
+      "target": "do",
+      "real": false,
+      "seconds": 2.13625,
+      "ms": 983,
+      "text": "You have any questions about the project?",
+      "scores": {
+        "accuracy": 82,
+        "fluency": 100,
+        "completeness": 88,
+        "pron": 86.8
+      },
+      "words": [
+        {
+          "word": "Do",
+          "accuracy": 0,
+          "error": "Omission",
+          "phonemes": ""
+        },
+        {
+          "word": "you",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "y:81 uh:100"
+        },
+        {
+          "word": "have",
+          "accuracy": 94,
+          "error": "None",
+          "phonemes": "h:94 ae:94 v:94"
+        },
+        {
+          "word": "any",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "eh:97 n:97 iy:97"
+        },
+        {
+          "word": "questions",
+          "accuracy": 100,
+          "error": "None",
+          "phonemes": "k:100 w:100 eh:100 sh:100 ch:100 ax:100 n:100 z:100"
+        },
+        {
+          "word": "about",
+          "accuracy": 94,
+          "error": "None",
+          "phonemes": "ax:100 b:100 aw:100 t:78"
+        },
+        {
+          "word": "the",
+          "accuracy": 80,
+          "error": "None",
+          "phonemes": "dh:67 ah:100"
+        },
+        {
+          "word": "project",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "p:97 r:97 aa:97 jh:97 eh:97 k:97 t:97"
+        }
+      ],
+      "werRef": 0.125,
+      "werSpoken": 0,
+      "verdict": "mostrou"
+    },
+    {
+      "id": "e10",
+      "cond": "erro",
+      "kind": "pronúncia carregada (th → t, vogal no fim)",
+      "target": "three",
+      "real": false,
+      "seconds": 2.6470625,
+      "ms": 776,
+      "text": "I have three brothers and one sister.",
+      "scores": {
+        "accuracy": 89,
+        "fluency": 100,
+        "completeness": 86,
+        "pron": 89.4
+      },
+      "words": [
+        {
+          "word": "i",
+          "accuracy": 91,
+          "error": "None",
+          "phonemes": "ay:91"
+        },
+        {
+          "word": "have",
+          "accuracy": 49,
+          "error": "Mispronunciation",
+          "phonemes": "h:4 ax:7 v:0"
+        },
+        {
+          "word": "three",
+          "accuracy": 94,
+          "error": "None",
+          "phonemes": "th:33 r:54 iy:96"
+        },
+        {
+          "word": "brothers",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "b:100 r:100 ah:100 dh:100 ax:100 r:100 z:81"
+        },
+        {
+          "word": "and",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "ae:81 n:100 d:100"
+        },
+        {
+          "word": "one",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "w:92 ah:93 n:100"
+        },
+        {
+          "word": "sister",
+          "accuracy": 97,
+          "error": "None",
+          "phonemes": "s:87 ih:100 s:100 t:100 ax:100 r:74"
+        }
+      ],
+      "werRef": 0,
+      "werSpoken": 0,
+      "verdict": "corrigiu"
+    }
   ]
 }
