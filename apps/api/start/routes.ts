@@ -13,6 +13,7 @@ import {
   throttleCorrections,
   throttleLogin,
   throttleSignup,
+  throttlePronunciations,
   throttleTranscriptions,
   throttleTranslations,
 } from '#start/limiter'
@@ -188,7 +189,8 @@ router
 
 /**
  * Responder falando (fora do core): a gravação vira texto e é descartada.
- * Usa a mesma chave da voz (ElevenLabs).
+ * Usa a mesma chave da voz (ElevenLabs). A nota de pronúncia (VUL-40) vai
+ * ao Azure, e a gravação também é descartada.
  */
 router
   .group(() => {
@@ -197,6 +199,10 @@ router
       .post('speech/transcriptions', [controllers.Speech, 'transcribe'])
       .as('speech.transcriptions')
       .use(throttleTranscriptions)
+    router
+      .post('speech/pronunciations', [controllers.Speech, 'pronounce'])
+      .as('speech.pronunciations')
+      .use(throttlePronunciations)
   })
   .use(middleware.auth())
 

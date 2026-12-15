@@ -1,5 +1,10 @@
 import vine from '@vinejs/vine'
-import { LANGUAGE_CODES, MAX_SPEECH_BYTES, MAX_SPEECH_MS } from '@prosa/shared'
+import {
+  LANGUAGE_CODES,
+  MAX_PRONUNCIATION_TEXT,
+  MAX_SPEECH_BYTES,
+  MAX_SPEECH_MS,
+} from '@prosa/shared'
 
 /**
  * Os formatos que o MediaRecorder grava: webm/opus (Chrome, Firefox), mp4
@@ -30,4 +35,19 @@ export const transcriptionValidator = vine.create({
     .min(1)
     .max(MAX_SPEECH_MS + 5_000),
   audio: vine.file({ size: MAX_SPEECH_BYTES, extnames: SPEECH_EXTNAMES }),
+})
+
+/**
+ * POST /speech/pronunciations (multipart): a gravação em WAV (o navegador
+ * converte; 30 s de PCM 16 kHz mono são ~1 MB) e o que a pessoa disse.
+ */
+export const pronunciationValidator = vine.create({
+  language: vine.enum(LANGUAGE_CODES),
+  text: vine.string().trim().minLength(1).maxLength(MAX_PRONUNCIATION_TEXT),
+  durationMs: vine
+    .number()
+    .withoutDecimals()
+    .min(1)
+    .max(MAX_SPEECH_MS + 5_000),
+  audio: vine.file({ size: MAX_SPEECH_BYTES, extnames: ['wav'] }),
 })

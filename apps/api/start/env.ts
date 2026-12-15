@@ -95,6 +95,19 @@ export default await Env.create(new URL('../', import.meta.url), {
 
   /*
   |----------------------------------------------------------
+  | Nota de pronúncia (Azure Pronunciation Assessment, VUL-40).
+  | Sem chave ou região, a nota não aparece. Limites da chave do
+  | app, em segundos de áudio (o F0 grátis dá 5 h por mês).
+  |----------------------------------------------------------
+  */
+  AZURE_SPEECH_KEY: Env.schema.secret.optional(),
+  AZURE_SPEECH_REGION: Env.schema.string.optional(),
+  AZURE_PRONUNCIATION_USD_PER_MINUTE: Env.schema.number.optional(),
+  PRONUNCIATION_USER_DAILY_SECONDS: Env.schema.number.optional(),
+  PRONUNCIATION_MONTHLY_SECONDS: Env.schema.number.optional(),
+
+  /*
+  |----------------------------------------------------------
   | Arquivos (Drive): "fs" em desenvolvimento, "s3" em produção
   | (R2 ou o bucket do Railway)
   |----------------------------------------------------------

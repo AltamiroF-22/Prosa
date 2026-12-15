@@ -91,7 +91,7 @@ export default class TranscriptionService {
   }
 
   /** Se dá para responder falando agora: o botão "Falar" só aparece com isto. */
-  async settings(user: Owner): Promise<SpeechSettingsView> {
+  async settings(user: Owner): Promise<Omit<SpeechSettingsView, 'pronunciation'>> {
     let available = false
     for (const provider of this.providers.list) {
       if (await this.keys.keyFor(user, provider.name)) available = true

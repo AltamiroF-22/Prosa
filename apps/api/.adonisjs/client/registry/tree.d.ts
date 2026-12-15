@@ -71,6 +71,7 @@ export interface ApiDefinition {
   speech: {
     settings: typeof routes['speech.settings']
     transcriptions: typeof routes['speech.transcriptions']
+    pronunciations: typeof routes['speech.pronunciations']
   }
   ai: {
     settings: typeof routes['ai.settings']

@@ -567,6 +567,19 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/speech_controller').default['transcribe']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
+  'speech.pronunciations': {
+    methods: ["POST"]
+    pattern: '/speech/pronunciations'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/speech').pronunciationValidator)>>
+      paramsTuple: []
+      params: {}
+      query: ExtractQuery<InferInput<(typeof import('#validators/speech').pronunciationValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/speech_controller').default['pronounce']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/speech_controller').default['pronounce']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/speech_controller').default['pronounce']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
   'ai.settings': {
     methods: ["GET","HEAD"]
     pattern: '/ai/settings'

@@ -266,6 +266,12 @@ const routes = {
     tokens: [[0,"speech"],[0,"transcriptions"]],
     types: placeholder as Registry['speech.transcriptions']['types'],
   },
+  'speech.pronunciations': {
+    methods: ["POST"],
+    pattern: '/speech/pronunciations',
+    tokens: [[0,"speech"],[0,"pronunciations"]],
+    types: placeholder as Registry['speech.pronunciations']['types'],
+  },
   'ai.settings': {
     methods: ["GET","HEAD"],
     pattern: '/ai/settings',

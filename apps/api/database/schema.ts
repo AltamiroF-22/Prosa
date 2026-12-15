@@ -519,6 +519,39 @@ export class OccurrenceSchema extends BaseModel {
   declare userId: number
 }
 
+export class PronunciationAssessmentSchema extends BaseModel {
+  static $columns = [
+    'costUsd',
+    'createdAt',
+    'durationMs',
+    'id',
+    'keyOwner',
+    'language',
+    'model',
+    'provider',
+    'userId',
+  ] as const
+  $columns = PronunciationAssessmentSchema.$columns
+  @column()
+  declare costUsd: string
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare durationMs: number
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare keyOwner: string
+  @column()
+  declare language: string
+  @column()
+  declare model: string
+  @column()
+  declare provider: string
+  @column()
+  declare userId: number
+}
+
 export class RateLimitSchema extends BaseModel {
   static $columns = ['expire', 'key', 'points'] as const
   $columns = RateLimitSchema.$columns

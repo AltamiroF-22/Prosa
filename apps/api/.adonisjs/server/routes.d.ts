@@ -47,6 +47,7 @@ export type ScannedRoutes = {
     'texts.audio.sentence': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'n': ParamValue} }
     'speech.settings': { paramsTuple?: []; params?: {} }
     'speech.transcriptions': { paramsTuple?: []; params?: {} }
+    'speech.pronunciations': { paramsTuple?: []; params?: {} }
     'ai.settings': { paramsTuple?: []; params?: {} }
     'ai.provider': { paramsTuple?: []; params?: {} }
     'ai.keys.save': { paramsTuple: [ParamValue]; params: {'provider': ParamValue} }
@@ -112,6 +113,7 @@ export type ScannedRoutes = {
     'occurrences.suggestion': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'cards.archive': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'speech.transcriptions': { paramsTuple?: []; params?: {} }
+    'speech.pronunciations': { paramsTuple?: []; params?: {} }
   }
   PATCH: {
     'texts.progress': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
