@@ -19,6 +19,15 @@ export function setChineseSegmenter(value: WordSegmenter | null) {
   segmenter = value
 }
 
+/** Os tons do mandarim, para a dica da nota de pronúncia. */
+const TONES: Record<number, { name: string; tip: string }> = {
+  1: { name: '1º tom', tip: 'o 1º tom é alto e reto, como uma nota cantada e sustentada.' },
+  2: { name: '2º tom', tip: 'o 2º tom sobe, como numa pergunta: “é?”.' },
+  3: { name: '3º tom', tip: 'o 3º tom desce e volta a subir; no meio da frase, fica só baixo.' },
+  4: { name: '4º tom', tip: 'o 4º tom cai rápido e firme, como uma ordem: “já!”.' },
+  5: { name: 'tom neutro', tip: 'o tom neutro é curto e leve, sem força.' },
+}
+
 export const zhAdapter: LanguageAdapter = {
   code: 'zh',
   label: '中文',
@@ -34,6 +43,8 @@ export const zhAdapter: LanguageAdapter = {
   // por enquanto o mandarim só traduz e cria (o resto fica na VUL-27)
   sentenceChanges: [],
   changeGuides: {},
+  // cada som é uma sílaba inteira, com o tom: a última conta como as outras
+  skipLastSound: false,
 
   tokenize(text) {
     if (!segmenter) {
@@ -62,6 +73,13 @@ export const zhAdapter: LanguageAdapter = {
   realLifeUrl(term) {
     const word = term.trim()
     return word ? `https://youglish.com/pronounce/${encodeURIComponent(word)}/chinese` : null
+  },
+  soundGuide(sound) {
+    // o provedor dá a sílaba com o número do tom: "ming 2"
+    const match = /^(\S+)\s*([1-5])$/.exec(sound.trim())
+    if (!match) return null
+    const tone = TONES[Number(match[2])]!
+    return { label: `${match[1]} (${tone.name})`, tip: `Ouça a certa e confira o tom: ${tone.tip}` }
   },
   level() {
     throw new NotImplementedError('zh', 'level')

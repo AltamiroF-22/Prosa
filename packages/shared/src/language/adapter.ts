@@ -1,3 +1,4 @@
+import type { SoundGuide } from '../pronunciation.js'
 import type { SentenceChange } from '../study.js'
 
 /**
@@ -74,6 +75,11 @@ export interface LanguageAdapter {
    * quem não conhece o nome nem em português. Mudança sem guia não mostra o "?".
    */
   readonly changeGuides: Partial<Record<SentenceChange, ChangeGuide>>
+  /**
+   * Na nota de pronúncia (VUL-40), o último som da palavra não conta (ver
+   * SoundRules, em pronunciation.ts).
+   */
+  readonly skipLastSound: boolean
 
   /** Como separar o texto em palavras, com a posição de cada uma. */
   tokenize(text: string): Token[]
@@ -95,6 +101,11 @@ export interface LanguageAdapter {
   matchesAnswer(expected: string, typed: string): boolean
   /** Um link para ouvir a palavra em vídeos reais (abre em outra aba), ou null. */
   realLifeUrl(term: string): string | null
+  /**
+   * O nome e a dica em português de um som que saiu mal na nota de pronúncia
+   * (IPA no inglês, sílaba com tom no mandarim), ou null se não há dica.
+   */
+  soundGuide(sound: string): SoundGuide | null
   /** Qual é o nível da palavra (ex.: CEFR ou HSK); null se desconhecido. */
   level(word: string): string | null
 }

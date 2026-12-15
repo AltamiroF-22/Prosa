@@ -27,4 +27,9 @@ export interface SpeechSettingsView {
   appSecondsToday: number
   appDailySeconds: number
   maxMs: number
+  /**
+   * Há nota de pronúncia (VUL-40): depois de responder falando, a gravação
+   * vai também para a nota de cada palavra. Sem isso, o front nem manda.
+   */
+  pronunciation: boolean
 }

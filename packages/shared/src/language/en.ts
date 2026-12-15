@@ -6,6 +6,7 @@ import {
   type LanguageAdapter,
 } from './adapter.js'
 import { EN_CHANGE_GUIDES } from './en_change_guides.js'
+import { EN_SOUND_GUIDES } from './en_sound_guides.js'
 
 /**
  * Palavra em inglês: letras, com contrações (don't, I'm, it’s) e hífen
@@ -26,6 +27,7 @@ export const enAdapter: LanguageAdapter = {
   mergesWithDictionary: false,
   sentenceChanges: SENTENCE_CHANGES,
   changeGuides: EN_CHANGE_GUIDES,
+  skipLastSound: true,
 
   tokenize(text) {
     const words = text.match(WORD) ?? []
@@ -47,6 +49,9 @@ export const enAdapter: LanguageAdapter = {
   realLifeUrl(term) {
     const word = term.trim()
     return word ? `https://youglish.com/pronounce/${encodeURIComponent(word)}/english` : null
+  },
+  soundGuide(sound) {
+    return EN_SOUND_GUIDES[sound] ?? null
   },
   level() {
     throw new NotImplementedError('en', 'level')
