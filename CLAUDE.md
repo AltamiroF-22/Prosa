@@ -33,14 +33,15 @@ prosa/
     app/services/ai/       IA fora do core: AiProvider, Anthropic, OpenAI, a IA de cada usuário, análise de sentidos e a fila
     app/services/keys/     as chaves que cada usuário traz (BYOK), de todos os provedores
     app/services/audio/    áudio gerado (fora do core): TtsProvider, ElevenLabs, cache, BYOK e limites
-    app/services/speech/   resposta falada (fora do core): SttProvider, Scribe, BYOK e limites
+    app/services/speech/   resposta falada e nota de pronúncia (fora do core): SttProvider, Scribe,
+                           PronunciationProvider, Azure, BYOK e limites
     app/models/mixins/owned_by_user.ts  o filtro por usuário (ver regra 2)
     providers/language_provider.ts  liga o jieba ao LanguageAdapter do mandarim
   apps/web         Nuxt: app/pages, app/layouts, app/stores (Pinia), app/assets/css/main.css (tokens)
     app/composables/useReadingApi.ts  todas as chamadas de fontes, leitor e fila
     app/composables/useAudio.ts       todo áudio do app (gravação → servidor → navegador)
-  packages/shared  tipos compartilhados (usuário, sessão, dicionário, estudo, respostas do leitor)
-                   e a interface LanguageAdapter
+  packages/shared  tipos compartilhados (usuário, sessão, dicionário, estudo, respostas do leitor,
+                   nota de pronúncia) e a interface LanguageAdapter
   data/            fontes do dicionário, byte a byte como vieram, cada uma com licença e SOURCE.md
   docs/            mock e plano (não apagar)
   docker/          script de init do Postgres (cria o banco prosa_test)
@@ -641,6 +642,47 @@ A unidade de estudo é a palavra NUM SENTIDO, vista num contexto, nunca a palavr
   `fakeWebm(texto)` (um cabeçalho webm de verdade, para passar na validação). O Scribe é testado
   com um `fetch` falso. Há um teste sem a troca.
 
+## Nota de pronúncia (VUL-40)
+
+- **Fora do core**, em `app/services/speech`: `PronunciationProvider`, `PronunciationProviders` (hoje
+  só o `AzurePronunciationProvider`, o Pronunciation Assessment, escolhido no teste da VUL-26:
+  `scripts/vul-26-stt/RESULTADOS.md`) e `PronunciationService`. **É só retorno:** não grava
+  tentativa, não conta como ajuda e não muda a data.
+- **Contra o que a pessoa disse**, não contra a resposta certa: o texto de referência é a
+  transcrição (o Scribe "corrige" tree → three, e a nota do som mostra o th errado). A gramática
+  fica com a correção. Sem `EnableMiscue`.
+- **WAV.** A REST de áudio curto do Azure não aceita webm: o navegador converte a gravação para
+  WAV PCM 16 bits, mono, 16 kHz (`utils/wav.ts`, `toWav16k`, Web Audio). O servidor confere o
+  cabeçalho (`wavSampleRate`) e recusa outro formato com 422.
+- **`POST /speech/pronunciations`** (multipart: `audio` WAV, `language`, `text`, `durationMs`),
+  `PronunciationView`: cada palavra no lugar dela no texto (`locateWords`), a nota, o nível e o
+  som que pesou, com o nome e a dica do adapter, e onde ela está na gravação (`offsetMs`,
+  `durationMs`). A gravação e a nota não ficam; só o registro em `pronunciation_assessments`
+  (`created_at` do `Clock`). Sem nota, 429/503 com o corpo do `AudioUnavailable`
+  (`PronunciationUnavailableException`). `GET /speech/settings` diz se há nota
+  (`pronunciation`).
+- **O nível** (`pronunciationLevel`, no shared, calibrado no teste): a nota da palavra é a média dos
+  sons e dilui um som errado ("three" 76, th 9), então o pior som também decide. Treinar: palavra
+  < 60 ou som < 30; mais ou menos: palavra < 80 ou som < 60; o resto, bem. No inglês o último som
+  não conta (`adapter.skipLastSound`: o t de "want" sai baixo até na voz nativa).
+- **Por idioma**, no adapter: o inglês pede os fonemas em IPA e tem a dica de cada som em
+  `language/en_sound_guides.ts` (escrita à mão, para quem fala português); o mandarim recebe a
+  sílaba com o tom ("ming 2") e a dica é a do tom (`adapter.soundGuide`). O mandarim ainda não foi
+  testado com erros.
+- **Chave e limites:** só a do app por enquanto (`AZURE_SPEECH_KEY` + `AZURE_SPEECH_REGION`; o
+  Azure pede as duas, e ainda não há BYOK para ele). Os limites somam `key_owner = 'app'`, em
+  segundos: `PRONUNCIATION_USER_DAILY_SECONDS` (600) e `PRONUNCIATION_MONTHLY_SECONDS` (16.000,
+  abaixo das 5 h do plano grátis F0).
+- **Front:** depois de transcrever, o `useSpokenAnswer` manda a mesma gravação (em WAV) à nota,
+  sem esperar. Depois de conferir uma resposta falada, "Como você disse" (`PronunciationLine.vue`)
+  pinta cada palavra: verde (bem), amarelo (mais ou menos), vermelho pastel (precisa treinar).
+  Abrir uma palavra fraca toca a certa (`playWord`, gerada sozinha) e mostra a dica do som; "Ouvir
+  você" toca só o trecho dela no WAV (`playLocal` com `fromMs`/`toMs`); "Treinar"
+  (`useWordPractice`) toca a certa, grava a pessoa dizendo só a palavra e dá a nota dela.
+- **Testes:** `FakePronunciationProvider` com `app.container.swap(PronunciationProviders, …)`;
+  `fakeWav()` é um WAV de verdade. O Azure é testado com um `fetch` falso. Há um teste sem a
+  troca. No front, `vi.mock('~/utils/wav')` (o teste não tem Web Audio).
+
 ## Chaves dos provedores (BYOK)
 
 Cada usuário cadastra as próprias chaves na tela Configurações (`ProviderKeyCard.vue`), um cartão
@@ -721,6 +763,9 @@ npm run db:dictionary   # uma vez (e quando data/ mudar): HSK, inglês e defini�
 Áudio gerado: preencha `ELEVENLABS_API_KEY` no `apps/api/.env` (opcional). A voz de cada idioma
 se escolhe na tela Configurações.
 
+Nota de pronúncia: preencha `AZURE_SPEECH_KEY` e `AZURE_SPEECH_REGION` no `apps/api/.env`
+(opcional; recurso "Speech" no portal do Azure, plano F0 grátis).
+
 IA: preencha `ANTHROPIC_API_KEY` e/ou `OPENAI_API_KEY` no `apps/api/.env` (opcionais; são a reserva de
 quem não cadastrou a própria chave). Cada pessoa escolhe a IA e cola as chaves dela em Configurações.
 
@@ -791,8 +836,8 @@ Mais cuidados nos testes:
   ouvir na vida real. Na VUL-30 o degrau saiu: cada frase marcada num sentido vira vários cards
   (traduzir, cada mudança, criar), cada um com o próprio FSRS, escritos pela IA ao nascer. A tela
   Sessão continua vazia. Na VUL-38 todo card passou a aceitar a resposta falada. Ainda não
-  entraram o traço a traço do caractere, as mudanças do mandarim (VUL-27), a correção da
-  produção livre e a nota de pronúncia (VUL-40).
+  entraram o traço a traço do caractere, as mudanças do mandarim (VUL-27) e a correção da
+  produção livre. Na VUL-40 a resposta falada ganhou a nota de pronúncia por palavra (Azure).
 - **Etapa de áudio**, concluída. Entregou:
   - o áudio gerado no servidor (ElevenLabs), com cache por usuário em disco ou bucket;
   - a chave do próprio usuário (BYOK) e a tela Configurações, com a voz de cada idioma;
