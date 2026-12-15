@@ -1,5 +1,11 @@
 import { FetchError } from 'ofetch'
-import { MAX_SPEECH_MS, type AudioErrorCode, type AudioUnavailable, type LanguageCode } from '@prosa/shared'
+import {
+  MAX_SPEECH_MS,
+  type AudioErrorCode,
+  type AudioUnavailable,
+  type LanguageCode,
+  type PronunciationView,
+} from '@prosa/shared'
 
 /**
  * Sem estes, falar não vai dar certo tão cedo: o botão some até a página
@@ -22,6 +28,12 @@ export type SpokenPhase = 'idle' | 'recording' | 'transcribing'
  *
  * Só aparece (`available`) com microfone no navegador e transcrição no
  * servidor (a chave do usuário ou a do app, dentro do limite).
+ *
+ * Com nota de pronúncia no servidor (VUL-40), a mesma gravação vai depois,
+ * em WAV, para a nota de cada palavra do que o app entendeu
+ * (`pronunciation`). Ela chega sem pressa (a pessoa ainda vai conferir) e
+ * é só retorno: não muda a data. O WAV fica na aba (`wavUrl`) para ouvir
+ * só a palavra da pessoa.
  */
 export function useSpokenAnswer() {
   const api = useSpeechApi()
@@ -29,7 +41,16 @@ export function useSpokenAnswer() {
   const toast = useToast()
 
   const available = ref(false)
+  /** Há nota de pronúncia no servidor (e ela não desistiu nesta página). */
+  const canGrade = ref(false)
   const phase = ref<SpokenPhase>('idle')
+  /** A nota de pronúncia da última gravação, enquanto ela vale (até o próximo card). */
+  const pronunciation = shallowRef<PronunciationView | null>(null)
+  const grading = ref(false)
+  /** Por que a nota não veio (só um aviso: a revisão segue sem ela). */
+  const gradeError = ref<string | null>(null)
+  /** A gravação em WAV 16 kHz (toca a palavra da pessoa: o WAV deixa pular para ela). */
+  const wavUrl = ref<string | null>(null)
   /** O que o app entendeu da última gravação; null: nada falado neste card. */
   const heard = ref<string | null>(null)
   /** Muda a cada reset(): uma transcrição que chega atrasada não vale. */
@@ -45,9 +66,12 @@ export function useSpokenAnswer() {
   async function load() {
     if (!supported()) return
     try {
-      available.value = (await api.settings()).available
+      const settings = await api.settings()
+      available.value = settings.available
+      canGrade.value = settings.pronunciation ?? false
     } catch {
       available.value = false
+      canGrade.value = false
     }
   }
 
@@ -85,6 +109,7 @@ export function useSpokenAnswer() {
         return null
       }
       heard.value = text.trim()
+      if (canGrade.value) void grade(mine, blob, language, recorder.durationMs.value, heard.value)
       return heard.value
     } catch (error) {
       if (mine !== turn) return null
@@ -95,6 +120,37 @@ export function useSpokenAnswer() {
     } finally {
       if (mine === turn) phase.value = 'idle'
     }
+  }
+
+  /** A nota de cada palavra de `text`, a partir da mesma gravação. */
+  async function grade(
+    mine: number,
+    recording: Blob,
+    language: LanguageCode,
+    durationMs: number,
+    text: string
+  ) {
+    grading.value = true
+    gradeError.value = null
+    try {
+      const wav = await toWav16k(recording)
+      if (mine !== turn) return
+      setWav(wav)
+      const view = await api.pronounce(wav, language, durationMs, text)
+      if (mine === turn) pronunciation.value = view
+    } catch (error) {
+      if (mine !== turn) return
+      const body = error instanceof FetchError ? (error.data as Partial<AudioUnavailable> | undefined) : undefined
+      if (body?.code && GIVE_UP.includes(body.code)) canGrade.value = false
+      gradeError.value = body?.message ?? 'Não deu para dar a nota de pronúncia agora.'
+    } finally {
+      if (mine === turn) grading.value = false
+    }
+  }
+
+  function setWav(wav: Blob | null) {
+    if (wavUrl.value) URL.revokeObjectURL(wavUrl.value)
+    wavUrl.value = wav ? URL.createObjectURL(wav) : null
   }
 
   /** Para de gravar e transcreve o que foi dito. */
@@ -112,7 +168,13 @@ export function useSpokenAnswer() {
     recorder.clear()
     heard.value = null
     phase.value = 'idle'
+    pronunciation.value = null
+    grading.value = false
+    gradeError.value = null
+    setWav(null)
   }
+
+  onScopeDispose(() => setWav(null))
 
   return {
     available: readonly(available),
@@ -120,6 +182,11 @@ export function useSpokenAnswer() {
     heard: readonly(heard),
     /** A gravação, só nesta aba, para ouvir depois de conferir. */
     url: recorder.url,
+    canGrade: readonly(canGrade),
+    pronunciation: computed(() => pronunciation.value),
+    grading: readonly(grading),
+    gradeError: readonly(gradeError),
+    wavUrl: readonly(wavUrl),
     load,
     record,
     stop,

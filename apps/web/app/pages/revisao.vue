@@ -2,6 +2,7 @@
 import {
   exactAnswer,
   getLanguageAdapter,
+  type PronouncedWord,
   reviewCardLabel,
   suggestionWithHelp,
   type ReviewAnswer,
@@ -62,7 +63,23 @@ let startedAt = Date.now()
  * escrita: conferir, a correção, a resposta. Sem transcrição, o botão some.
  */
 const speech = useSpokenAnswer()
-const { available: canSpeak, phase: speakPhase, heard, url: myTake } = speech
+const {
+  available: canSpeak,
+  phase: speakPhase,
+  heard,
+  url: myTake,
+  canGrade,
+  pronunciation,
+  grading,
+  gradeError,
+  wavUrl,
+} = speech
+/**
+ * A nota de pronúncia (VUL-40): depois de conferir uma resposta falada, o
+ * que a pessoa disse aparece com cada palavra pintada. Clicar numa palavra
+ * toca a certa e a da pessoa, e dá para treinar só ela. Não muda a data.
+ */
+const practice = useWordPractice()
 /** A resposta é a fala: o campo ainda tem o que o app entendeu (editar vira escrita). */
 const spoken = computed(() => heard.value !== null && typed.value.trim() === heard.value)
 /** O espaço segurado começou esta gravação: soltar o espaço para. */
@@ -243,6 +260,7 @@ function resetCard() {
   listening++
   audio.stop()
   speech.reset()
+  practice.reset()
   holdingSpace = false
   flipped.value = false
   typed.value = ''
@@ -410,6 +428,37 @@ function listenMineThenRight() {
   })
 }
 
+/** A palavra certa, gerada sozinha (nunca recortada de uma frase). */
+function hearRightWord(word: PronouncedWord) {
+  void listen(word.word, { word: true })
+}
+
+/** Só a palavra da pessoa, recortada da gravação dela (o WAV, na aba), com uma folga. */
+function hearMyWord(word: PronouncedWord) {
+  const url = wavUrl.value
+  if (!url) return
+  listening++
+  speaking.value = null
+  spokenWord.clear()
+  void audio.playLocal(url, {
+    fromMs: Math.max(0, word.offsetMs - 80),
+    toMs: word.offsetMs + word.durationMs + 120,
+  })
+}
+
+/** Um shadowing curto: a palavra certa toca, e logo depois a pessoa diz e ganha a nota. */
+async function trainWord(word: PronouncedWord, key: string) {
+  const current = item.value
+  listening++
+  speaking.value = null
+  spokenWord.clear()
+  await new Promise<void>((resolve) => {
+    void audio.playWord(word.word, adapter.value, { onEnd: resolve })
+  })
+  if (item.value !== current) return
+  await practice.practice(key, word.word, adapter.value.code)
+}
+
 /**
  * Segurar o espaço fala (soltar para). Não vale num botão (o espaço é dele)
  * nem com algo digitado no campo (aí é um espaço mesmo).
@@ -449,6 +498,10 @@ function onKey(event: KeyboardEvent) {
   }
   // gravando ou transcrevendo: as teclas esperam
   if (speakPhase.value !== 'idle') return
+  // Enter e espaço num botão da nota de pronúncia são do botão
+  if ((event.key === 'Enter' || event.key === ' ') && (event.target as HTMLElement | null)?.closest?.('.pron')) {
+    return
+  }
   if (event.key === 'Enter' && !flipped.value) {
     // Enter no meio de uma composição (pinyin → caractere) é do teclado, não da tela
     if (event.isComposing) return
@@ -684,6 +737,29 @@ watch(() => preferences.language, load, { immediate: true })
                   </div>
                 </template>
               </div>
+              <!-- A nota de pronúncia (VUL-40): só da resposta falada, e só retorno -->
+              <template v-if="spoken && canGrade">
+                <label class="ref">Como você disse</label>
+                <PronunciationLine
+                  v-if="pronunciation"
+                  :view="pronunciation"
+                  :lang="adapter.locale"
+                  :practice-phase="practice.phase.value"
+                  :practiced="practice.result.value"
+                  :can-hear-mine="Boolean(wavUrl)"
+                  @hear-right="hearRightWord"
+                  @hear-mine="hearMyWord"
+                  @train="trainWord"
+                  @stop-train="practice.stop"
+                  @select="practice.reset"
+                />
+                <p v-else-if="grading" class="mute pron-wait" data-testid="rev-pron-wait">
+                  Avaliando a pronúncia…
+                </p>
+                <p v-else-if="gradeError" class="mute pron-wait">
+                  {{ gradeError }}
+                </p>
+              </template>
               <template v-if="showReference">
                 <label class="ref">Referência</label>
                 <div class="tf-out" :lang="adapter.locale" data-testid="rev-reference">
@@ -965,6 +1041,7 @@ watch(() => preferences.language, load, { immediate: true })
 @keyframes pulse { 50% { opacity: .3; } }
 @media (prefers-reduced-motion: reduce) { .heard .dot { animation: none; } }
 .origin .lbl { display: block; margin-bottom: 4px; }
+.pron-wait { font-size: 0.8125rem; }
 
 .help { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 16px; font-size: 0.75rem; }
 .help-translation { flex-basis: 100%; display: grid; gap: 4px; padding: 0 10px; color: var(--tinta); font-size: 0.8125rem; }

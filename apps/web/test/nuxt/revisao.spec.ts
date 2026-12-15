@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime'
-import type { ReviewCorrectionView, ReviewItem } from '@prosa/shared'
+import type { PronunciationView, ReviewCorrectionView, ReviewItem } from '@prosa/shared'
 import RevisaoPage from '~/pages/revisao.vue'
 import { shortInterval, waitMessage } from '~/utils/review'
 
@@ -28,6 +28,12 @@ const fake = vi.hoisted(() => {
       /** Solta a gravação em andamento (o "Parar" do microfone falso). */
       endTake: null as null | (() => void),
       local: [] as string[],
+      /** Os trechos da gravação tocados (a palavra da pessoa). */
+      segments: [] as { src: string; fromMs?: number; toMs?: number }[],
+      /** Há nota de pronúncia, o que ela recebeu e o que ela dá. */
+      pronunciation: false,
+      graded: [] as { text: string; durationMs: number; type: string }[],
+      grade: (text: string): PronunciationView => ({ text, score: 95, words: [], provider: 'azure' }),
     },
     /** O que a IA (falsa) responde à correção. */
     correction: (typed: string): ReviewCorrectionView => ({
@@ -130,9 +136,10 @@ mockNuxtImport('useAudio', () => () => ({
     if (options.slow) fake.state.slow.push(text)
     return { via: 'generated', reason: null, browser: null }
   },
-  async playWord(text: string, _adapter: unknown, options: { slow?: boolean } = {}) {
+  async playWord(text: string, _adapter: unknown, options: { slow?: boolean; onEnd?: () => void } = {}) {
     fake.state.played.push(text)
     if (options.slow) fake.state.slow.push(text)
+    options.onEnd?.()
     return { via: 'generated', reason: null, browser: null }
   },
   /**
@@ -159,8 +166,9 @@ mockNuxtImport('useAudio', () => () => ({
     return { via: 'generated', reason: null, browser: null }
   },
   /** A gravação da pessoa: acaba na hora (o onEnd emenda a versão certa). */
-  async playLocal(src: string, options: { onEnd?: () => void } = {}) {
-    fake.state.speech.local.push(src)
+  async playLocal(src: string, options: { onEnd?: () => void; fromMs?: number; toMs?: number } = {}) {
+    if (options.fromMs !== undefined) fake.state.speech.segments.push({ src, fromMs: options.fromMs, toMs: options.toMs })
+    else fake.state.speech.local.push(src)
     options.onEnd?.()
     return { via: 'recording', reason: null, browser: null }
   },
@@ -170,7 +178,17 @@ mockNuxtImport('useAudio', () => () => ({
 
 mockNuxtImport('useSpeechApi', () => () => ({
   async settings() {
-    return { available: fake.state.speech.available, appSecondsToday: 0, appDailySeconds: 900, maxMs: 30_000 }
+    return {
+      available: fake.state.speech.available,
+      appSecondsToday: 0,
+      appDailySeconds: 900,
+      maxMs: 30_000,
+      pronunciation: fake.state.speech.pronunciation,
+    }
+  },
+  async pronounce(wav: Blob, _language: string, durationMs: number, text: string) {
+    fake.state.speech.graded.push({ text, durationMs, type: wav.type })
+    return fake.state.speech.grade(text)
   },
   async transcribe(_audio: Blob, language: string, durationMs: number) {
     fake.state.speech.sent.push({ language, durationMs })
@@ -184,6 +202,13 @@ mockNuxtImport('useSpeechApi', () => () => ({
     }
     return { text: fake.state.speech.heard, provider: 'elevenlabs' }
   },
+}))
+
+/** A conversão para WAV (Web Audio, que o teste não tem). */
+vi.mock('~/utils/wav', () => ({
+  PRONUNCIATION_SAMPLE_RATE: 16_000,
+  toWav16k: async () => new Blob(['wav'], { type: 'audio/wav' }),
+  encodeWav: () => new Blob(),
 }))
 
 /** O microfone falso: grava até o stop() e dá uma gravação de 2,5 s. */
@@ -236,7 +261,18 @@ describe('Revisão', () => {
       played: [],
       slow: [],
       corrections: [],
-      speech: { available: false, heard: '', fail: null, sent: [], endTake: null, local: [] },
+      speech: {
+        available: false,
+        heard: '',
+        fail: null,
+        sent: [],
+        endTake: null,
+        local: [],
+        segments: [],
+        pronunciation: false,
+        graded: [],
+        grade: (text: string): PronunciationView => ({ text, score: 95, words: [], provider: 'azure' }),
+      },
       correction: (typed: string): ReviewCorrectionView => ({
         exact: false,
         correct: true,
@@ -246,6 +282,9 @@ describe('Revisão', () => {
         suggested: 'limpo',
       }),
     })
+    // o Blob do ambiente de teste não é o do Node: o link do WAV é falso
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:fala-wav')
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
     // um navegador com microfone (a gravação mesmo é o useRecorder falso)
     vi.stubGlobal('MediaRecorder', function MediaRecorder() {})
     Object.defineProperty(navigator, 'mediaDevices', {
@@ -561,6 +600,120 @@ describe('Revisão', () => {
     // o card seguinte começa sem a fala do anterior
     expect(page.find('[data-testid="rev-heard"]').exists()).toBe(false)
     expect(speakButton().text()).toContain('Falar')
+    page.unmount()
+  })
+
+  it('a nota de pronúncia: cada palavra pintada, ouvir a certa e a sua, treinar só ela', async () => {
+    fake.state.speech.available = true
+    fake.state.speech.pronunciation = true
+    fake.state.speech.heard = 'She gave a thorough answer.'
+    const word = (text: string, at: number, level: 'bem' | 'mais_ou_menos' | 'treinar', score: number) => {
+      // a posição no texto: "a" não é o de "gave"
+      const start = { She: 0, gave: 4, a: 9, thorough: 11, answer: 20 }[text]!
+      return {
+        word: text,
+        start,
+        end: start + text.length,
+        score,
+        level,
+        sound: level === 'bem' ? null : { sound: 'θ', score: 9, label: 'th', tip: 'Ponha a língua entre os dentes.' },
+        offsetMs: at * 300,
+        durationMs: 300,
+      }
+    }
+    fake.state.speech.grade = (text) =>
+      text === 'thorough'
+        ? { text, score: 92, words: [word('thorough', 0, 'bem', 92)], provider: 'azure' }
+        : {
+            text,
+            score: 84,
+            provider: 'azure',
+            words: [
+              word('She', 0, 'bem', 97),
+              word('gave', 1, 'bem', 95),
+              word('a', 2, 'bem', 96),
+              word('thorough', 3, 'treinar', 40),
+              word('answer', 4, 'mais_ou_menos', 75),
+            ],
+          }
+    const page = await mountSuspended(RevisaoPage)
+    await flushPromises()
+
+    await page.find('[data-testid="rev-speak"]').trigger('click')
+    await flushPromises()
+    await page.find('[data-testid="rev-speak"]').trigger('click')
+    await flushPromises()
+    // a mesma gravação, em WAV, vai para a nota do que o app entendeu
+    expect(fake.state.speech.graded).toEqual([
+      { text: 'She gave a thorough answer.', durationMs: 2500, type: 'audio/wav' },
+    ])
+    // só aparece depois de conferir
+    expect(page.find('[data-testid="rev-pronunciation"]').exists()).toBe(false)
+
+    press('Enter')
+    await flushPromises()
+    const line = page.find('[data-testid="rev-pronunciation"]')
+    expect(page.text()).toContain('Como você disse')
+    expect(line.text()).toContain('nota 84')
+    const levels = line.findAll('button.pw').map((button) => [button.text(), button.attributes('data-level')])
+    expect(levels).toEqual([
+      ['She', 'bem'],
+      ['gave', 'bem'],
+      ['a', 'bem'],
+      ['thorough', 'treinar'],
+      ['answer', 'mais_ou_menos'],
+    ])
+
+    // abrir a palavra fraca já toca a certa (gerada sozinha) e mostra a dica do som
+    await line.findAll('button.pw')[3]!.trigger('click')
+    await flushPromises()
+    expect(fake.state.played).toEqual(['thorough'])
+    expect(page.find('[data-testid="rev-pron-tip"]').text()).toContain('O som th de thorough')
+
+    // a palavra da pessoa: só o trecho dela na gravação
+    await page.find('[data-testid="rev-pron-mine"]').trigger('click')
+    await flushPromises()
+    expect(fake.state.speech.segments).toEqual([{ src: 'blob:fala-wav', fromMs: 820, toMs: 1320 }])
+
+    // treinar: a certa toca, a pessoa diz e ganha a nota só dela
+    await page.find('[data-testid="rev-pron-train"]').trigger('click')
+    await flushPromises()
+    expect(fake.state.played).toEqual(['thorough', 'thorough'])
+    expect(page.find('[data-testid="rev-pron-stop"]').exists()).toBe(true)
+    await page.find('[data-testid="rev-pron-stop"]').trigger('click')
+    await flushPromises()
+    expect(fake.state.speech.graded.at(-1)).toMatchObject({ text: 'thorough' })
+    expect(page.find('[data-testid="rev-pron-result"]').text()).toContain('bem')
+
+    // é só retorno: a resposta não leva nada da nota
+    press('Enter')
+    await flushPromises()
+    expect(fake.state.answers[0]!.body).toEqual({
+      answer: 'limpo',
+      typed: 'She gave a thorough answer.',
+      helpUsed: false,
+      hintsUsed: 0,
+      elapsedMs: expect.any(Number),
+      suggestedAnswer: 'limpo',
+      spoken: true,
+    })
+    expect(page.find('[data-testid="rev-pronunciation"]').exists()).toBe(false)
+    page.unmount()
+  })
+
+  it('sem nota de pronúncia no servidor, a gravação não vai para ela', async () => {
+    fake.state.speech.available = true
+    fake.state.speech.heard = 'She gave a thorough answer.'
+    const page = await mountSuspended(RevisaoPage)
+    await flushPromises()
+    await page.find('[data-testid="rev-speak"]').trigger('click')
+    await flushPromises()
+    await page.find('[data-testid="rev-speak"]').trigger('click')
+    await flushPromises()
+    press('Enter')
+    await flushPromises()
+    expect(fake.state.speech.graded).toEqual([])
+    expect(page.text()).not.toContain('Como você disse')
     page.unmount()
   })
 

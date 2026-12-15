@@ -35,6 +35,12 @@ export interface PlayOptions {
   onEnd?: () => void
 }
 
+export interface PlayLocalOptions extends PlayOptions {
+  /** Tocar só um trecho do arquivo, em ms (a palavra da pessoa na nota de pronúncia). */
+  fromMs?: number
+  toMs?: number
+}
+
 export interface PlayTextOptions extends PlayOptions {
   /** Cada pedaço quando começa a tocar: as palavras dele com o tempo, e o áudio. */
   onPiece?: (piece: TextAudioPieceView, audio: HTMLAudioElement) => void
@@ -184,8 +190,10 @@ export function useAudio() {
     })
   }
 
-  async function playFile(src: string, slow: boolean) {
+  async function playFile(src: string, slow: boolean, fromMs = 0) {
     const audio = new Audio(src)
+    // antes de carregar, vale como o ponto de partida
+    if (fromMs > 0) audio.currentTime = fromMs / 1000
     // o navegador mantém o tom ao desacelerar (preservesPitch)
     setRate(audio, slow)
     player = audio
@@ -365,14 +373,30 @@ export function useAudio() {
     }
   }
 
+  /** Para o arquivo quando ele passa de `seconds` (o fim do trecho). */
+  function stopAt(audio: HTMLAudioElement, seconds: number, mine: number) {
+    const timer = setInterval(() => {
+      if (run !== mine || player !== audio || audio.ended) {
+        clearInterval(timer)
+        return
+      }
+      if (audio.currentTime < seconds) return
+      clearInterval(timer)
+      audio.pause()
+      player = null
+      settle()
+    }, 20)
+  }
+
   /**
    * Um arquivo local, como a gravação da própria pessoa (um blob da aba).
    * Também passa pelo "um som por vez".
    */
-  async function playLocal(src: string, options: PlayOptions = {}): Promise<PlayResult> {
+  async function playLocal(src: string, options: PlayLocalOptions = {}): Promise<PlayResult> {
     const mine = begin(options)
     try {
-      await playFile(src, options.slow ?? false)
+      const audio = await playFile(src, options.slow ?? false, options.fromMs)
+      if (options.toMs !== undefined) stopAt(audio, options.toMs / 1000, mine)
       return { via: 'recording', reason: null, browser: null }
     } catch {
       if (run !== mine) return OVERTAKEN
