@@ -1,3 +1,4 @@
+import { SCAFFOLDS } from '../level.js'
 import {
   NotImplementedError,
   looseAnswer,
@@ -39,6 +40,8 @@ export const zhAdapter: LanguageAdapter = {
   voiceSample: '你好！今天我们一起读一点中文吧。',
   readingSystem: 'pinyin',
   defaultNewPerDay: 8,
+  beginnerNewPerDay: 5,
+  scaffolds: SCAFFOLDS,
   mergesWithDictionary: true,
   // por enquanto o mandarim só traduz e cria (o resto fica na VUL-27)
   sentenceChanges: [],

@@ -24,6 +24,15 @@ export const enAdapter: LanguageAdapter = {
   voiceSample: "Hi! Let's read something together today.",
   readingSystem: 'ipa',
   defaultNewPerDay: 20,
+  beginnerNewPerDay: 10,
+  // o IPA não vai sobre o texto nem serve de resposta
+  scaffolds: [
+    'significado_ao_tocar',
+    'traducao_da_frase',
+    'primeiro_contato',
+    'frase_curta',
+    'pecas',
+  ],
   mergesWithDictionary: false,
   sentenceChanges: SENTENCE_CHANGES,
   changeGuides: EN_CHANGE_GUIDES,

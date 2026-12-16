@@ -1,3 +1,4 @@
+import type { Scaffold } from '../level.js'
 import type { SoundGuide } from '../pronunciation.js'
 import type { SentenceChange } from '../study.js'
 
@@ -59,6 +60,14 @@ export interface LanguageAdapter {
   readonly readingSystem: ReadingSystem
   /** Limite padrão de frases novas por dia, quando o usuário não escolheu outro. */
   readonly defaultNewPerDay: number
+  /** O limite padrão de frases novas por dia no nível iniciante (menor). */
+  readonly beginnerNewPerDay: number
+  /**
+   * Os andaimes do modo iniciante que fazem sentido neste idioma (VUL-44).
+   * Ex.: a leitura sobre o texto e a resposta na leitura valem no mandarim
+   * (pinyin), não no inglês (IPA). Fora da lista, o andaime fica desligado.
+   */
+  readonly scaffolds: readonly Scaffold[]
   /**
    * Se tokens vizinhos que juntos formam uma palavra do dicionário devem
    * virar um token só (mandarim: o dicionário ganha da segmentação).
