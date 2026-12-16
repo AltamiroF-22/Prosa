@@ -259,9 +259,15 @@ conforme a pessoa avança.
   "Depois" só adia até a página abrir de novo.
 - **Andaimes** (`SCAFFOLDS`): `leitura_no_texto` (VUL-46), `significado_ao_tocar` (VUL-47),
   `traducao_da_frase` (VUL-48), `primeiro_contato` (VUL-52), `resposta_na_leitura` (VUL-53),
-  `frase_curta` (VUL-54) e `pecas` (VUL-55). Quais valem no idioma diz `adapter.scaffolds` (o
-  inglês não tem os dois da leitura). O padrão: o iniciante tem todos; o intermediário, a leitura
-  sobre o texto e o significado ao tocar; o avançado, nenhum.
+  `frase_curta` (VUL-54), `pecas` (VUL-55) e `palavras_em_cores` (VUL-58). Quais valem no idioma
+  diz `adapter.scaffolds` (o inglês não tem os dois da leitura nem as palavras em cores). O padrão:
+  o iniciante tem todos; o intermediário, a leitura sobre o texto e o significado ao tocar; o
+  avançado, nenhum.
+- **Palavras em cores** (VUL-58, `useWordColors`): no mandarim, a cor do texto do leitor alterna
+  palavra sim, palavra não (a classe `alt` do `ReaderProse`, contando através da pontuação), entre
+  a `--tinta` e a `--tinta-alt` (azul acinzentado, claro e escuro). O pinyin acompanha a cor. A
+  regra fica num `:where(.book.cores)`, fraca: as marcas e a fala ganham dela. Só cor: a página não
+  muda. Liga no "Aa" (`ReaderSettings.vue`) e em Configurações.
 - **À mão.** Cada andaime se liga e desliga em Configurações (`LanguageLevel.vue`), e o limite de
   novas também. `user_language_settings.scaffolds` (jsonb) guarda só o que difere do padrão do
   nível (`normalizeScaffoldChoices`); `new_per_day` nulo é o padrão do nível. **Trocar o nível
