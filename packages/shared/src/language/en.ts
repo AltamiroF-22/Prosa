@@ -37,6 +37,7 @@ export const enAdapter: LanguageAdapter = {
   sentenceChanges: SENTENCE_CHANGES,
   changeGuides: EN_CHANGE_GUIDES,
   skipLastSound: true,
+  readingByCharacter: false,
 
   tokenize(text) {
     const words = text.match(WORD) ?? []
@@ -47,6 +48,9 @@ export const enAdapter: LanguageAdapter = {
   },
   normalize(term) {
     return term.trim().replace(/’/g, "'").replace(/\s+/g, ' ').toLowerCase()
+  },
+  splitReading() {
+    return null
   },
   reading() {
     throw new NotImplementedError('en', 'reading')

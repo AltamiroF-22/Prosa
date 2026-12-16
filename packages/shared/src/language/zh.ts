@@ -6,6 +6,7 @@ import {
   type LanguageAdapter,
   type WordSegmenter,
 } from './adapter.js'
+import { splitPinyin } from './pinyin.js'
 
 const HAN = /\p{Script=Han}/u
 
@@ -48,6 +49,8 @@ export const zhAdapter: LanguageAdapter = {
   changeGuides: {},
   // cada som é uma sílaba inteira, com o tom: a última conta como as outras
   skipLastSound: false,
+  // o pinyin vai sobre cada caractere (VUL-46)
+  readingByCharacter: true,
 
   tokenize(text) {
     if (!segmenter) {
@@ -64,6 +67,9 @@ export const zhAdapter: LanguageAdapter = {
   },
   normalize(term) {
     return term.replace(/\s+/g, '')
+  },
+  splitReading(term, reading) {
+    return splitPinyin(term, reading)
   },
   reading() {
     throw new NotImplementedError('zh', 'reading')

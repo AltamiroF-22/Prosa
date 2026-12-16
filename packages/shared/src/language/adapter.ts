@@ -89,6 +89,11 @@ export interface LanguageAdapter {
    * SoundRules, em pronunciation.ts).
    */
   readonly skipLastSound: boolean
+  /**
+   * Se a leitura pode ir sobre cada caractere do texto (VUL-46): o pinyin
+   * sobre o 喜 e o 欢. O IPA do inglês não vai sobre o texto.
+   */
+  readonly readingByCharacter: boolean
 
   /** Como separar o texto em palavras, com a posição de cada uma. */
   tokenize(text: string): Token[]
@@ -100,6 +105,12 @@ export interface LanguageAdapter {
   wordAudioPath(term: string): string | null
   /** Chave para achar o termo no dicionário (ex.: "The" e "the" são o mesmo). */
   normalize(term: string): string
+  /**
+   * A leitura do dicionário dividida por caractere, na ordem
+   * (喜欢 + "xǐ huan" → ["xǐ", "huan"]); null quando não se divide (o
+   * idioma não tem leitura por caractere, ou as sílabas não batem).
+   */
+  splitReading(term: string, reading: string): string[] | null
   /** Qual é a leitura da palavra (IPA ou pinyin); null se desconhecida. */
   reading(word: string): string | null
   /**

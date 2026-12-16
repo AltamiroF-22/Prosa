@@ -1,3 +1,4 @@
+import type { CharReading } from './character_reading.js'
 import type { GlossLang, LexemeKind } from './dictionary.js'
 import type { LanguageCode, Token } from './language/adapter.js'
 import type { OccurrenceStatus, SourceKind, TokenState, WordState } from './study.js'
@@ -56,6 +57,11 @@ export interface AnalyzedToken extends Token {
   /** A marca (ocorrência) deste texto que é exatamente este token. */
   markId: number | null
   state: TokenState | null
+  /**
+   * A leitura de cada caractere da palavra e se ela está escondida para esta
+   * pessoa (VUL-46). Só no idioma com leitura sobre o texto (mandarim).
+   */
+  chars?: CharReading[] | null
 }
 
 /** Uma marca já feita neste texto (para pintar trechos). */

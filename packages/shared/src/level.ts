@@ -78,6 +78,11 @@ export const SCAFFOLD_PLACES: Record<Scaffold, 'leitor' | 'revisao'> = {
 
 const READING_NAMES: Record<ReadingSystem, string> = { ipa: 'IPA', pinyin: 'pinyin' }
 
+/** O nome da leitura do idioma, em minúscula no meio da frase ("pinyin", "IPA"). */
+export function readingName(adapter: LanguageAdapter) {
+  return READING_NAMES[adapter.readingSystem]
+}
+
 /** O nome do andaime na tela, com a leitura do idioma ("Pinyin sobre o texto"). */
 export function scaffoldLabel(scaffold: Scaffold, adapter: LanguageAdapter): string {
   const reading = READING_NAMES[adapter.readingSystem]
