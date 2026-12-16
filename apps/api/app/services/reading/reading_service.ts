@@ -19,6 +19,7 @@ import Occurrence from '#models/occurrence'
 import Sense from '#models/sense'
 import Text from '#models/text'
 import type { Owner } from '#models/mixins/owned_by_user'
+import SenseGlossService from '#services/ai/sense_gloss_service'
 import OccurrenceService from '#services/reading/occurrence_service'
 import {
   explanationTexts,
@@ -50,7 +51,8 @@ function invalid(field: string, rule: string, message: string) {
 export default class ReadingService {
   constructor(
     private analyzer: TextAnalyzer,
-    private occurrences: OccurrenceService
+    private occurrences: OccurrenceService,
+    private glosses: SenseGlossService
   ) {}
 
   private findText(user: Owner, textId: number) {
@@ -302,9 +304,9 @@ export default class ReadingService {
           .filter((gloss) => gloss.lang === (lexeme.language as string))
           .map((gloss) => gloss.definition),
         hasReading: Boolean(occurrence.reading || sense?.reading) || lexeme.readings.length > 0,
+        // com sentido, sempre: o português que falta é gerado no reveal
         hasTranslation: sense
-          ? notInLanguage(senseTexts(sense), lexeme.language).length > 0 ||
-            notInLanguage(explanations, lexeme.language).length > 0
+          ? true
           : lexeme.glosses.some((gloss) => gloss.lang !== (lexeme.language as string)),
       },
     }
@@ -328,6 +330,8 @@ export default class ReadingService {
       .orderByRaw('senses.owner_user_id is null desc')
       .orderBy('position')
       .orderBy('id')
+    // o português de cada sentido: gerado na primeira vez e guardado para todos
+    await this.glosses.ensure(user, card.lexeme, senses)
 
     const choices = senses.map((sense) => ({
       ...senseView(sense, language),
@@ -388,6 +392,8 @@ export default class ReadingService {
       : null
     const senseId = occurrence?.senseId ?? card.senseId
     const sense = senseId ? await Sense.visibleTo(user).where('senses.id', senseId).first() : null
+    // o significado em português do sentido: gerado na primeira vez e guardado para todos
+    if (sense && what === 'translation') await this.glosses.ensure(user, card.lexeme, [sense])
 
     await db.from('cards').where('id', card.id).increment('help_reveals', 1)
     const lexeme = card.lexeme

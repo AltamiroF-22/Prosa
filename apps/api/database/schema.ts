@@ -691,6 +691,7 @@ export class SenseSchema extends BaseModel {
     'createdAt',
     'glossEn',
     'glossPt',
+    'glossPtSource',
     'id',
     'language',
     'lexemeId',
@@ -709,6 +710,8 @@ export class SenseSchema extends BaseModel {
   declare glossEn: string | null
   @column()
   declare glossPt: string | null
+  @column()
+  declare glossPtSource: string | null
   @column({ isPrimary: true })
   declare id: number
   @column()

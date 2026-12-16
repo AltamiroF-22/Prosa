@@ -9,8 +9,9 @@ import type Sense from '#models/sense'
  */
 export function senseTexts(sense: Sense): { lang: GlossLang; text: string }[] {
   const texts: { lang: GlossLang; text: string }[] = []
-  if (sense.glossEn) texts.push({ lang: 'en', text: sense.glossEn })
+  // o português primeiro: é o que o brasileiro lê (VUL-45); o inglês fica como "ver em inglês"
   if (sense.glossPt) texts.push({ lang: 'pt', text: sense.glossPt })
+  if (sense.glossEn) texts.push({ lang: 'en', text: sense.glossEn })
   return texts
 }
 

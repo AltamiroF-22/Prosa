@@ -428,7 +428,11 @@ test.group('Sentidos: marcar, analisar e montar o baralho', (group) => {
         .json({ what: 'translation', occurrenceId: marked.occurrence.id })
         .loginAs(ana)
     )
-    assert.deepEqual(translation.translations, [{ lang: 'en', definition: 'to walk' }])
+    // o português do sentido (gerado e guardado) vem antes do inglês do dicionário
+    assert.deepEqual(translation.translations, [
+      { lang: 'pt', definition: 'pt(to walk)' },
+      { lang: 'en', definition: 'to walk' },
+    ])
     assert.deepInclude(translation.explanations, { lang: 'pt', text: 'explicação de 行' })
     assert.equal(translation.helpReveals, 2)
   })
@@ -468,7 +472,10 @@ test.group('Sentidos: marcar, analisar e montar o baralho', (group) => {
     // bug visto nas capturas: ficava a leitura xíng e a explicação do outro sentido
     assert.deepEqual(data(await reveal('reading')).readings, [{ reading: 'háng', isPrimary: true }])
     const translation = data(await reveal('translation'))
-    assert.deepEqual(translation.translations, [{ lang: 'en', definition: 'row' }])
+    assert.deepEqual(translation.translations, [
+      { lang: 'pt', definition: 'pt(row)' },
+      { lang: 'en', definition: 'row' },
+    ])
     assert.deepEqual(translation.explanations, [])
   })
 

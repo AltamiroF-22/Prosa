@@ -259,6 +259,7 @@ export default class SenseAnalysisService {
       partOfSpeech: null,
       glossEn: gloss.glossEn,
       glossPt: gloss.glossPt,
+      glossPtSource: 'ia',
       source: 'ia',
       sourceRef: null,
       position: 10_000,

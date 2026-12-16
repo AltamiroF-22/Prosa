@@ -36,6 +36,17 @@ export interface FakeTranslationItem {
   term?: string
 }
 
+/** Um pedido do significado em português dos sentidos (VUL-45), como a IA recebe. */
+export interface FakeGlossItem {
+  term: string
+  senses: {
+    sense_id: number
+    part_of_speech: string | null
+    reading: string | null
+    gloss_en: string | null
+  }[]
+}
+
 /** Um pedido de correção da revisão, como a IA recebe. */
 export interface FakeCorrectionItem {
   kind: string
@@ -101,6 +112,15 @@ export default class FakeAiProvider implements AiProvider {
   translation: (item: FakeTranslationItem, attempt: number) => unknown = (item) => ({
     translation_pt: item.term ? `pt(${item.term})` : `tradução de: ${item.sentence}`,
   })
+  /** Os pedidos do significado em português dos sentidos. */
+  readonly glossCalls: { item: FakeGlossItem; system: string; apiKey: string }[] = []
+  /** A resposta de cada pedido de significado (attempt conta os pedidos, a partir de 1). */
+  gloss: (item: FakeGlossItem, attempt: number) => unknown = (item) => ({
+    senses: item.senses.map((sense) => ({
+      sense_id: sense.sense_id,
+      gloss_pt: `pt(${sense.gloss_en})`,
+    })),
+  })
   /** Os pedidos de correção da revisão. */
   readonly correctionCalls: { item: FakeCorrectionItem; system: string; apiKey: string }[] = []
   /** A resposta de cada correção (attempt conta os pedidos, a partir de 1). */
@@ -141,11 +161,13 @@ export default class FakeAiProvider implements AiProvider {
       translate?: FakeTranslationItem
       translate_term?: FakeTranslationItem
       correct_answer?: FakeCorrectionItem
+      gloss_senses?: FakeGlossItem
     }
     if (body.items) return this.noteCards(body.items, request.apiKey)
     if (body.translate) return this.translate(body.translate, request)
     if (body.translate_term) return this.translate(body.translate_term, request)
     if (body.correct_answer) return this.correct(body.correct_answer, request)
+    if (body.gloss_senses) return this.glossSenses(body.gloss_senses, request)
     const marks = body.marks ?? []
     this.calls.push({ marks, system: request.system, apiKey: request.apiKey })
     const code = typeof this.fail === 'function' ? this.fail(request.apiKey) : this.fail
@@ -182,6 +204,13 @@ export default class FakeAiProvider implements AiProvider {
       usage: this.usage,
       model: this.model,
     }
+  }
+
+  private glossSenses(item: FakeGlossItem, request: JsonRequest) {
+    this.glossCalls.push({ item, system: request.system, apiKey: request.apiKey })
+    const code = typeof this.fail === 'function' ? this.fail(request.apiKey) : this.fail
+    if (code) throw new AiError(code, `falha simulada: ${code}`, this.usage)
+    return { json: this.gloss(item, this.glossCalls.length), usage: this.usage, model: this.model }
   }
 
   private correct(item: FakeCorrectionItem, request: JsonRequest) {
