@@ -519,7 +519,8 @@ A unidade de estudo é a palavra NUM SENTIDO, vista num contexto, nunca a palavr
   marca custou ~US$ 0,006.
 - **Ajuda.** O painel mostra direto só o que está no idioma do texto (definição e explicação em
   inglês num texto em inglês). Tradução, explicação em português e a leitura escolhida vêm pelo
-  reveal (com `occurrenceId`), contado. No mandarim, abrir "não é esse" também conta.
+  reveal (com `occurrenceId`), contado. Abrir "não é esse" também conta quando a lista traz tradução
+  (o mandarim, e o inglês depois que os sentidos ganham o português da VUL-45).
 - **Endpoints** (todos com login):
   - `GET` e `DELETE /occurrences/:id` (painel; desmarcar e "Desfazer");
   - `GET /occurrences/:id/senses` e `PUT /occurrences/:id/sense` (`senseId`);
@@ -761,7 +762,27 @@ Todas ficam em `user_api_keys` (uma por usuário e provedor), lidas e gravadas s
   - São até 3 por palavra do dicionário compartilhado, na ordem do WordNet, com `source = 'oewn'`.
   - O comando não cria lexemas nem dá definição a lexemas de usuário. Cobre 8.355 das 8.652
     palavras.
-- **Português.** Os significados em português ainda estão vazios.
+- **Português** (VUL-45, opção B). O significado em português de cada sentido (`senses.gloss_pt`) é
+  gerado pela IA na primeira vez que alguém precisa e guardado no sentido, para todos: quem pede
+  depois recebe do banco, sem IA (`SenseGlossService`, `app/services/ai/sense_gloss*.ts`).
+  - Gera no reveal da tradução (só o sentido da marca) e no "não é esse" (todos os sentidos da
+    palavra que ainda não têm, num pedido só, até 40). Um pedido por palavra; pedidos iguais ao
+    mesmo tempo esperam o mesmo.
+  - A IA devolve um significado curto, como num dicionário bilíngue ("gostar", "como, parecido
+    com"). O servidor confere (`parseGlosses`): só os sentidos pedidos, um por sentido, não vazio,
+    até 120 letras, uma linha. O que não serve fica sem português; a resposta inteira inválida tenta
+    mais uma vez.
+  - **Nunca sobrescreve:** grava só onde `gloss_pt` é nulo. A origem fica em
+    `senses.gloss_pt_source`: `ia` ou `admin`.
+  - **O admin corrige** com `node ace senses:gloss-pt <id> "texto"` (fica `admin`); sem texto, mostra;
+    `--clear` apaga (a IA gera de novo na próxima vez).
+  - Mesmas chaves e limites da análise (a chave de quem pediu, depois a do app),
+    `ai_calls.purpose = 'significado'`. Sem IA, nada trava: o painel mostra o que já havia (o
+    inglês) e avisa que o português não veio.
+  - Os significados ficam no banco, nunca em `data/` (nada ali é gerado por IA).
+  - Na tela, o português vem primeiro (`senseTexts`) e em destaque; o inglês fica como "em inglês". O
+    "não é esse" mostra o português ao lado de cada sentido. Com sentido, `hasTranslation` é sempre
+    verdadeiro (o português que falta é gerado no reveal).
 - **Regras para `data/`.** As licenças e as citações exigidas ficam no `SOURCE.md` de cada pasta.
   Nada ali é gerado por IA. O `.gitattributes` marca `data/**` como `-text`, para o git não mexer
   no fim de linha dos arquivos.
