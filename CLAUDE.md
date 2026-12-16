@@ -419,11 +419,22 @@ cada vez, conforme a pessoa aprende (喜 sem, 欢 com).
       o que se revelou num card não se perde. A legenda das cores fica nela.
   - `components/ReaderProse.vue`: clique e arraste com pointer events, então funciona com mouse e
     com toque. Esc cancela um arrastar no meio.
-    - **Clique (ou toque) numa palavra só ouve** (VUL-10), marcada ou não: nunca marca, não cria
+    - **Clique (ou toque) numa palavra ouve** (VUL-10), marcada ou não: nunca marca, não cria
       nada e não conta como ajuda. A palavra é gerada sozinha pelo `useAudio().playWord` (nunca
       recortada do áudio da frase), na voz de Configurações e pelo cache. Enquanto toca, ela
       fica roxo pastel (`hearing`, o fim vem do `onEnd`). Clicar de novo recomeça; outra palavra
       para a anterior; o "Ouvir tudo" pausa.
+    - **Tocar mostra a leitura e o significado** (VUL-47, andaime `significado_ao_tocar`; sem ele
+      o clique só ouve). O clique (ou Enter) também abre o balão `toque` (`ReaderBubble.vue`):
+      a leitura e o significado curto em português do sentido mais comum (o primeiro do
+      dicionário), com "Marcar para estudar" (ou "Abrir o painel"), "Traduzir a frase" e "Mais"
+      (o menu de sempre). Com outros sentidos (ou leituras), só avisa: "Traduzir a palavra"
+      acha o da frase. Vem do `GET /texts/:id/definition?glance=true` (`DefinitionView.glance`,
+      `GlanceView`), que confere o andaime no servidor (`LanguageSettingsService.isOn`; desligado,
+      `glance: null`). Só lê: não cria lexema, card nem ocorrência e não conta como ajuda. O
+      português que falta é gerado pelo `SenseGlossService` (só o do sentido mais comum) e
+      guardado no sentido; sem IA, vem o significado do dicionário em inglês. No shadowing, o
+      clique só ouve. Esc fecha e devolve o foco à palavra, se veio do teclado.
     - **Menu de ações** (VUL-11, `UDropdownMenu` sem gatilho, apoiado na palavra pela
       `reference`). Abre pelo clique direito, por segurar o dedo (450 ms, cancelado se o dedo se
       mexe), pela tecla de menu ou Shift+F10 na palavra com foco e ao soltar um **arrastar**
