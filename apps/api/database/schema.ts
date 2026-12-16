@@ -876,7 +876,16 @@ export class UserApiKeySchema extends BaseModel {
 }
 
 export class UserLanguageSettingSchema extends BaseModel {
-  static $columns = ['createdAt', 'id', 'language', 'newPerDay', 'updatedAt', 'userId'] as const
+  static $columns = [
+    'createdAt',
+    'id',
+    'language',
+    'level',
+    'newPerDay',
+    'scaffolds',
+    'updatedAt',
+    'userId',
+  ] as const
   $columns = UserLanguageSettingSchema.$columns
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
@@ -885,7 +894,11 @@ export class UserLanguageSettingSchema extends BaseModel {
   @column()
   declare language: string
   @column()
-  declare newPerDay: number
+  declare level: string | null
+  @column()
+  declare newPerDay: number | null
+  @column()
+  declare scaffolds: any
   @column.dateTime({ autoCreate: true, autoUpdate: true })
   declare updatedAt: DateTime | null
   @column()

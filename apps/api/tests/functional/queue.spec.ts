@@ -196,6 +196,17 @@ test.group('Fila do dia', (group) => {
     )
   })
 
+  test('o iniciante tem um limite menor de frases novas', async ({ assert }) => {
+    const { queue } = setup()
+    const ana = await createUser('ana@prosa.test')
+    await createNotes(ana, 'zh', 10)
+    await UserLanguageSetting.create({ userId: ana.id, language: 'zh', level: 'iniciante' })
+
+    const zh = await queue.today(ana, 'zh')
+    assert.equal(zh.newPerDay, 5)
+    assert.lengthOf(zh.items, 5)
+  })
+
   test('o limite escolhido pelo usuário vale só para aquele idioma', async ({ assert }) => {
     const { queue } = setup()
     const ana = await createUser('ana@prosa.test')

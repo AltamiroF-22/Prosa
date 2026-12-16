@@ -81,4 +81,8 @@ export interface ApiDefinition {
       delete: typeof routes['ai.keys.delete']
     }
   }
+  languageSettings: {
+    show: typeof routes['languageSettings.show']
+    update: typeof routes['languageSettings.update']
+  }
 }

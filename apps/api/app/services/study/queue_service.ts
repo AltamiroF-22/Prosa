@@ -1,8 +1,8 @@
 import { inject } from '@adonisjs/core'
-import { getLanguageAdapter, type LanguageCode } from '@prosa/shared'
+import type { LanguageCode } from '@prosa/shared'
 import Note from '#models/note'
 import ReviewCard from '#models/review_card'
-import UserLanguageSetting from '#models/user_language_setting'
+import LanguageSettingsService from '#services/study/language_settings_service'
 import type { Owner } from '#models/mixins/owned_by_user'
 import Clock from '#services/clock'
 import {
@@ -52,8 +52,7 @@ export default class QueueService {
   constructor(private clock: Clock) {}
 
   async newPerDay(user: Owner, language: LanguageCode): Promise<number> {
-    const setting = await UserLanguageSetting.ownedBy(user).where('language', language).first()
-    return setting?.newPerDay ?? getLanguageAdapter(language).defaultNewPerDay
+    return new LanguageSettingsService().newPerDay(user, language)
   }
 
   async today(user: Owner, language: LanguageCode): Promise<DailyQueue> {

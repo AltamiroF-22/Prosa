@@ -52,6 +52,8 @@ export type ScannedRoutes = {
     'ai.provider': { paramsTuple?: []; params?: {} }
     'ai.keys.save': { paramsTuple: [ParamValue]; params: {'provider': ParamValue} }
     'ai.keys.delete': { paramsTuple: [ParamValue]; params: {'provider': ParamValue} }
+    'languageSettings.show': { paramsTuple?: []; params?: {} }
+    'languageSettings.update': { paramsTuple: [ParamValue]; params: {'language': ParamValue} }
   }
   GET: {
     'drive.fs.serve': { paramsTuple: [...ParamValue[]]; params: {'*': ParamValue[]} }
@@ -74,6 +76,7 @@ export type ScannedRoutes = {
     'texts.audio.sentence': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'n': ParamValue} }
     'speech.settings': { paramsTuple?: []; params?: {} }
     'ai.settings': { paramsTuple?: []; params?: {} }
+    'languageSettings.show': { paramsTuple?: []; params?: {} }
   }
   HEAD: {
     'drive.fs.serve': { paramsTuple: [...ParamValue[]]; params: {'*': ParamValue[]} }
@@ -96,6 +99,7 @@ export type ScannedRoutes = {
     'texts.audio.sentence': { paramsTuple: [ParamValue,ParamValue]; params: {'id': ParamValue,'n': ParamValue} }
     'speech.settings': { paramsTuple?: []; params?: {} }
     'ai.settings': { paramsTuple?: []; params?: {} }
+    'languageSettings.show': { paramsTuple?: []; params?: {} }
   }
   POST: {
     'auth.signup': { paramsTuple?: []; params?: {} }
@@ -117,6 +121,7 @@ export type ScannedRoutes = {
   }
   PATCH: {
     'texts.progress': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'languageSettings.update': { paramsTuple: [ParamValue]; params: {'language': ParamValue} }
   }
   DELETE: {
     'occurrences.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }

@@ -10,6 +10,7 @@ export const controllers = {
   Cards: () => import('#controllers/cards_controller'),
   Decks: () => import('#controllers/decks_controller'),
   Health: () => import('#controllers/health_controller'),
+  LanguageSettings: () => import('#controllers/language_settings_controller'),
   NewAccount: () => import('#controllers/new_account_controller'),
   Occurrences: () => import('#controllers/occurrences_controller'),
   Profile: () => import('#controllers/profile_controller'),

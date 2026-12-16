@@ -632,6 +632,32 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/ai_controller').default['deleteKey']>>>
     }
   }
+  'languageSettings.show': {
+    methods: ["GET","HEAD"]
+    pattern: '/language-settings'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: ExtractQueryForGet<InferInput<(typeof import('#validators/language_settings').languageSettingsQueryValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/language_settings_controller').default['show']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/language_settings_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/language_settings_controller').default['show']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
+  'languageSettings.update': {
+    methods: ["PATCH"]
+    pattern: '/language-settings/:language'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/language_settings').languageSettingsValidator)>>
+      paramsTuple: [ParamValue]
+      params: { language: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/language_settings').languageSettingsValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/language_settings_controller').default['update']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/language_settings_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/language_settings_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
 }
 
 export namespace Route {

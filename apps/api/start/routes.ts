@@ -221,3 +221,17 @@ router
     router.delete('ai/keys/:provider', [controllers.Ai, 'deleteKey']).as('ai.keys.delete')
   })
   .use(middleware.auth())
+
+/**
+ * O nível de cada idioma do usuário e os andaimes do modo iniciante (VUL-44).
+ */
+router
+  .group(() => {
+    router
+      .get('language-settings', [controllers.LanguageSettings, 'show'])
+      .as('languageSettings.show')
+    router
+      .patch('language-settings/:language', [controllers.LanguageSettings, 'update'])
+      .as('languageSettings.update')
+  })
+  .use(middleware.auth())
