@@ -7,6 +7,7 @@ import Note from '#models/note'
 import ReviewCard from '#models/review_card'
 import type { Owner } from '#models/mixins/owned_by_user'
 import Clock from '#services/clock'
+import ReadingDoubtService from '#services/reading/reading_doubt_service'
 import { review } from '#services/review/review_engine'
 import { applyCardState, toCardState } from '#services/study/card_state'
 
@@ -32,7 +33,10 @@ export interface AnswerData {
  */
 @inject()
 export default class ReviewCardService {
-  constructor(private clock: Clock) {}
+  constructor(
+    private clock: Clock,
+    private doubts: ReadingDoubtService = new ReadingDoubtService(clock)
+  ) {}
 
   /**
    * Registra a resposta: o motor calcula a nova data, e a tentativa guarda
@@ -46,7 +50,7 @@ export default class ReviewCardService {
     const hintsUsed = data.hintsUsed ?? 0
     const helpUsed = (data.helpUsed ?? false) || hintsUsed > 0
 
-    return db.transaction(async (trx) => {
+    const result = await db.transaction(async (trx) => {
       const card = await ReviewCard.ownedBy(user, { client: trx })
         .where('review_cards.id', cardId)
         .forUpdate()
@@ -84,5 +88,12 @@ export default class ReviewCardService {
 
       return { card, attempt }
     })
+
+    // Uma revisão boa tira o sinal de dúvida do pinyin dos caracteres da palavra (VUL-46)
+    if (data.answer === 'limpo' && !helpUsed) {
+      const note = await Note.ownedBy(user).where('notes.id', result.card.noteId).first()
+      if (note) await this.doubts.clearForCard(user, note.cardId)
+    }
+    return result
   }
 }

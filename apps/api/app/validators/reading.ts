@@ -65,3 +65,21 @@ export const chooseSenseValidator = vine.create({
 export const listDecksValidator = vine.create({
   language: vine.enum(LANGUAGE_CODES),
 })
+
+/**
+ * POST /reading-doubts: os caracteres sabidos cuja leitura a pessoa pediu
+ * (tocou na palavra), cada um na leitura que estava escondida (VUL-46).
+ */
+export const readingDoubtValidator = vine.create({
+  language: vine.enum(LANGUAGE_CODES),
+  characters: vine
+    .array(
+      vine.object({
+        // um caractere só (um code point)
+        character: vine.string().regex(/^.$/u),
+        reading: vine.string().trim().minLength(1).maxLength(16),
+      })
+    )
+    .minLength(1)
+    .maxLength(40),
+})

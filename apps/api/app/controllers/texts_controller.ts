@@ -1,11 +1,13 @@
 import { inject } from '@adonisjs/core'
 import type { HttpContext } from '@adonisjs/core/http'
 import ReaderTranslationService from '#services/ai/reader_translation_service'
+import ReadingDoubtService from '#services/reading/reading_doubt_service'
 import ReadingService from '#services/reading/reading_service'
 import {
   definitionValidator,
   markValidator,
   progressValidator,
+  readingDoubtValidator,
   revealValidator,
   translationValidator,
 } from '#validators/reading'
@@ -14,7 +16,8 @@ import {
 export default class TextsController {
   constructor(
     private reading: ReadingService,
-    private translations: ReaderTranslationService
+    private translations: ReaderTranslationService,
+    private doubts: ReadingDoubtService
   ) {}
 
   /**
@@ -100,5 +103,16 @@ export default class TextsController {
     return serialize(
       await this.reading.reveal(auth.getUserOrFail(), Number(params.id), what, occurrenceId)
     )
+  }
+
+  /**
+   * POST /reading-doubts: a pessoa pediu a leitura de caracteres que o app
+   * já escondia (o sinal de dúvida). Ela volta a aparecer por alguns dias.
+   * Não conta como ajuda nem muda a data.
+   */
+  async doubt({ auth, request, response }: HttpContext) {
+    const { language, characters } = await request.validateUsing(readingDoubtValidator)
+    await this.doubts.doubt(auth.getUserOrFail(), language, characters)
+    return response.noContent()
   }
 }

@@ -44,6 +44,9 @@ export interface ApiDefinition {
       sentence: typeof routes['texts.audio.sentence']
     }
   }
+  readingDoubts: {
+    store: typeof routes['reading_doubts.store']
+  }
   occurrences: {
     show: typeof routes['occurrences.show']
     destroy: typeof routes['occurrences.destroy']

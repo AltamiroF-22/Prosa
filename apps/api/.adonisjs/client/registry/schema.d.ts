@@ -268,6 +268,19 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/texts_controller').default['translate']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
+  'reading_doubts.store': {
+    methods: ["POST"]
+    pattern: '/reading-doubts'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/reading').readingDoubtValidator)>>
+      paramsTuple: []
+      params: {}
+      query: ExtractQuery<InferInput<(typeof import('#validators/reading').readingDoubtValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/texts_controller').default['doubt']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/texts_controller').default['doubt']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/texts_controller').default['doubt']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
   'occurrences.show': {
     methods: ["GET","HEAD"]
     pattern: '/occurrences/:id'

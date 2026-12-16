@@ -97,6 +97,8 @@ router
       .where('id', router.matchers.number())
       .use(throttleTranslations)
       .as('texts.translation')
+    // Pinyin sobre o texto: pedir a leitura de um caractere sabido (o sinal de dúvida)
+    router.post('reading-doubts', [controllers.Texts, 'doubt']).as('reading_doubts.store')
 
     // Marcas: o painel, desmarcar, o sentido e a sugestão da IA
     router

@@ -24,6 +24,7 @@ export type ScannedRoutes = {
     'texts.definition': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'texts.word_translation': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'texts.translation': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'reading_doubts.store': { paramsTuple?: []; params?: {} }
     'occurrences.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'occurrences.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'occurrences.senses': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -114,6 +115,7 @@ export type ScannedRoutes = {
     'texts.mark': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'texts.word_translation': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'texts.translation': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'reading_doubts.store': { paramsTuple?: []; params?: {} }
     'occurrences.suggestion': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'cards.archive': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'speech.transcriptions': { paramsTuple?: []; params?: {} }

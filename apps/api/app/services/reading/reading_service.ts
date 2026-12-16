@@ -28,6 +28,7 @@ import {
   senseTexts,
   senseView,
 } from '#services/reading/sense_view'
+import CharacterReadingService from '#services/reading/character_reading_service'
 import TextAnalyzer from '#services/reading/text_analyzer'
 import { progressOf, wordState } from '#services/study/card_progress'
 
@@ -52,7 +53,8 @@ export default class ReadingService {
   constructor(
     private analyzer: TextAnalyzer,
     private occurrences: OccurrenceService,
-    private glosses: SenseGlossService
+    private glosses: SenseGlossService,
+    private characters: CharacterReadingService
   ) {}
 
   private findText(user: Owner, textId: number) {
@@ -63,7 +65,7 @@ export default class ReadingService {
     const text = await this.findText(user, textId)
     const occurrences = await Occurrence.ownedBy(user)
       .where('occurrences.text_id', text.id)
-      .preload('card', (card) => card.preload('lexeme'))
+      .preload('card', (card) => card.preload('lexeme').preload('sense'))
       .orderBy('char_start')
 
     // as marcas com o sentido sabido contam na cobertura: ali o sentido é o certo
@@ -89,12 +91,20 @@ export default class ReadingService {
         .filter((occurrence) => occurrence.card.lexeme.kind !== 'phrase')
         .map((occurrence) => [`${occurrence.charStart}:${occurrence.charEnd}`, occurrence])
     )
-    const tokens = analysis.tokens.map((token) => {
+    const colored = analysis.tokens.map((token) => {
       const mark = wordMarks.get(`${token.start}:${token.end}`)
       return mark
         ? { ...token, markId: mark.id, state: wordState(mark.card, progress.get(mark.cardId)) }
         : token
     })
+
+    // O pinyin sobre o texto (VUL-46): na palavra marcada, a leitura do sentido dela aqui
+    const markedReadings = new Map<string, string>()
+    for (const [position, occurrence] of wordMarks) {
+      const reading = occurrence.card.sense?.reading
+      if (reading) markedReadings.set(position, reading)
+    }
+    const tokens = await this.characters.annotate(user, text.language, colored, markedReadings)
 
     return {
       text: {

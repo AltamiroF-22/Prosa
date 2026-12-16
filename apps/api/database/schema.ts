@@ -602,6 +602,36 @@ export class ReaderTranslationSchema extends BaseModel {
   declare userId: number
 }
 
+export class ReadingDoubtSchema extends BaseModel {
+  static $columns = [
+    'character',
+    'createdAt',
+    'id',
+    'language',
+    'reading',
+    'until',
+    'updatedAt',
+    'userId',
+  ] as const
+  $columns = ReadingDoubtSchema.$columns
+  @column()
+  declare character: string
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column()
+  declare language: string
+  @column()
+  declare reading: string
+  @column.dateTime()
+  declare until: DateTime
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+  @column()
+  declare userId: number
+}
+
 export class ReviewCardSchema extends BaseModel {
   static $columns = [
     'change',

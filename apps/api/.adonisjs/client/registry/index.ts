@@ -128,6 +128,12 @@ const routes = {
     tokens: [[0,"texts"],[1,"id"],[0,"translation"]],
     types: placeholder as Registry['texts.translation']['types'],
   },
+  'reading_doubts.store': {
+    methods: ["POST"],
+    pattern: '/reading-doubts',
+    tokens: [[0,"reading-doubts"]],
+    types: placeholder as Registry['reading_doubts.store']['types'],
+  },
   'occurrences.show': {
     methods: ["GET","HEAD"],
     pattern: '/occurrences/:id',
