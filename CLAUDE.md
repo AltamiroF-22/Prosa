@@ -123,9 +123,10 @@ compile o shared antes.
   3. os cards em aprendizagem que vencem ainda hoje. É assim que o `nao_lembrei` volta na mesma
      sessão: o FSRS devolve o card em minutos.
 
-  A revisão não tem limite. O limite de novas vem de `user_language_settings` ou, sem linha lá,
-  de `LanguageAdapter.defaultNewPerDay` (20 no inglês, 8 no mandarim). A nota `gerando` não entra
-  como nova (o traduzir dela ainda não existe).
+  A revisão não tem limite. O limite de novas vem de `user_language_settings.new_per_day` ou, nulo
+  (ou sem linha), do padrão do nível (`defaultNewPerDay`, no shared: `beginnerNewPerDay` do adapter
+  no iniciante, 10 no inglês e 5 no mandarim; senão `defaultNewPerDay`, 20 e 8). Ver "Nível por
+  idioma" abaixo. A nota `gerando` não entra como nova (o traduzir dela ainda não existe).
 - **Cards irmãos** (VUL-32, `app/services/study/sibling_rules.ts`, puro, aplicado no fim do
   `QueueService.today`). Os cards da mesma nota são irmãos:
   - **um por dia:** de cada frase entra só o primeiro card da fila; a frase que teve card
@@ -244,6 +245,36 @@ compile o shared antes.
     dela: o que é em português, como se faz no idioma e um exemplo
     (`adapter.changeGuides`, escrito à mão; no inglês, `language/en_change_guides.ts`). Toda
     mudança de `adapter.sentenceChanges` precisa do guia (teste no shared).
+
+## Nível por idioma e andaimes (VUL-44)
+
+Projeto "Modo iniciante": o app dá apoio (andaimes) a quem está começando, e o apoio cai
+conforme a pessoa avança.
+
+- **Nível.** Cada idioma do usuário tem o seu (`user_language_settings.level`): `iniciante`,
+  `intermediario` ou `avancado` (`LANGUAGE_LEVELS`, em `packages/shared/src/level.ts`). Nulo: a
+  pessoa ainda não respondeu, e valem os padrões de `UNSET_LEVEL` (intermediário).
+- **A pergunta da primeira vez** (`LevelQuestion.vue`, no layout): com o idioma ativo sem nível,
+  "Quanto você já sabe de …?" (nada / um pouco / leio textos simples / leio bem, `LEVEL_OF_ANSWER`).
+  "Depois" só adia até a página abrir de novo.
+- **Andaimes** (`SCAFFOLDS`): `leitura_no_texto` (VUL-46), `significado_ao_tocar` (VUL-47),
+  `traducao_da_frase` (VUL-48), `primeiro_contato` (VUL-52), `resposta_na_leitura` (VUL-53),
+  `frase_curta` (VUL-54) e `pecas` (VUL-55). Quais valem no idioma diz `adapter.scaffolds` (o
+  inglês não tem os dois da leitura). O padrão: o iniciante tem todos; o intermediário, a leitura
+  sobre o texto e o significado ao tocar; o avançado, nenhum.
+- **À mão.** Cada andaime se liga e desliga em Configurações (`LanguageLevel.vue`), e o limite de
+  novas também. `user_language_settings.scaffolds` (jsonb) guarda só o que difere do padrão do
+  nível (`normalizeScaffoldChoices`); `new_per_day` nulo é o padrão do nível. **Trocar o nível
+  volta os andaimes ao padrão dele**; o limite escolhido fica.
+- **Um lugar só.** A regra de "está ligado?" é `activeScaffolds` (shared). No front, toda tela
+  pergunta pelo `useScaffolds(language?)` (`isOn('pecas')`, `level`), que lê o store
+  `languageSettings` (um pedido por idioma, esquecido quando o usuário muda). Enquanto não carregou,
+  todo andaime fica desligado. No back, `LanguageSettingsService` (`app/services/study`).
+- **Endpoints** (com login): `GET /language-settings?language=` (`LanguageSettingsView`) e
+  `PATCH /language-settings/:language` (`level?`, `newPerDay?` (nulo: o padrão),
+  `scaffolds?` (por andaime: `true`, `false` ou nulo, que volta ao padrão)).
+- **Testes:** `tests/functional/language_settings_api.spec.ts`; no front, `test/fakes/languageSettings.ts`
+  é a API em memória (com as regras do shared) para trocar o `useLanguageSettingsApi`.
 
 ## Fontes e leitor (etapa 2)
 
