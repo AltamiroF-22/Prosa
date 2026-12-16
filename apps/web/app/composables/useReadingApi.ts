@@ -183,6 +183,15 @@ export function useReadingApi() {
       await api(`/texts/${textId}/progress`, { method: 'PATCH', body: { progress } })
     },
 
+    /**
+     * O sinal de dúvida (VUL-46): a pessoa pediu a leitura de caracteres que
+     * o leitor escondia. Ela volta a aparecer por alguns dias. Não conta como
+     * ajuda.
+     */
+    async doubtReadings(language: LanguageCode, characters: { character: string; reading: string }[]) {
+      await api('/reading-doubts', { method: 'POST', body: { language, characters } })
+    },
+
     /** A fila do dia pronta para a tela Revisão. */
     async review(language: LanguageCode) {
       const response = await api<{ data: ReviewQueueView }>('/review', { query: { language } })

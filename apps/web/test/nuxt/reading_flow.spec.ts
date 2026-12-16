@@ -860,6 +860,7 @@ describe('Menu de ações do leitor', () => {
       font: 'serif',
       align: 'justificado',
       pages: 'uma',
+      readingAlways: false,
     })
 
     button('Voltar ao padrão').click()

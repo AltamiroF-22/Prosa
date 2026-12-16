@@ -1,9 +1,31 @@
 <script setup lang="ts">
+import type { LanguageCode, ReadingOverTextMode } from '@prosa/shared'
+
 /**
  * O "Aa" do leitor: tamanho da letra, entrelinha, fonte, alinhamento e
- * páginas por vez. Muda na hora, e o livro guarda a página em que se estava.
+ * páginas por vez; no mandarim, também o pinyin sobre o texto (VUL-46).
+ * Muda na hora, e o livro guarda a página em que se estava.
  */
+const props = defineProps<{ language?: LanguageCode }>()
+
 const { settings, bigger, smaller, reset } = useReaderSettings()
+const reading = useReadingOverText(() => props.language)
+const toast = useToast()
+
+const readingModes = computed(() => [
+  { value: 'novos' as const, label: 'Só o novo' },
+  { value: 'sempre' as const, label: 'Sempre' },
+  { value: 'nunca' as const, label: 'Nunca' },
+])
+
+const readingMode = computed<ReadingOverTextMode>({
+  get: () => reading.mode.value,
+  set: (mode) => {
+    reading.setMode(mode).catch((cause: unknown) => {
+      toast.add({ title: apiErrorMessage(cause), color: 'error' })
+    })
+  },
+})
 const limits = READER_FONT_SCALE
 
 const lineHeights = [
@@ -75,6 +97,14 @@ const pages = [
       <SegmentedSwitch v-model="settings.pages" :options="pages" label="Páginas por vez" />
     </div>
 
+    <div v-if="reading.available.value" class="row" data-testid="reading-over-text">
+      <span class="lbl">{{ reading.name.value.charAt(0).toUpperCase() + reading.name.value.slice(1) }} sobre o texto</span>
+      <SegmentedSwitch v-model="readingMode" :options="readingModes" :label="`${reading.name.value} sobre o texto`" />
+      <p class="hint">
+        Só o novo: o {{ reading.name.value }} some dos caracteres que você já sabe. Tocar na palavra mostra o dela.
+      </p>
+    </div>
+
     <div class="foot">
       <UButton size="xs" variant="ghost" color="neutral" @click="reset">
         Voltar ao padrão
@@ -89,6 +119,7 @@ const pages = [
 .row .lbl { display: block; margin-bottom: 7px; }
 .size { display: flex; align-items: center; gap: 10px; }
 .size .value { min-width: 3.2em; text-align: center; font-family: var(--font-mono); font-size: 0.75rem; color: var(--tinta); }
+.hint { margin-top: 6px; font-size: 0.6875rem; line-height: 1.4; color: var(--cinza); }
 .foot { display: flex; justify-content: flex-end; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--nevoa); }
 /* no popover a pílula fica sempre em linha, mesmo na tela estreita */
 .settings :deep(.switch) { flex-direction: row; }

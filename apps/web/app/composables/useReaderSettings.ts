@@ -16,6 +16,12 @@ export interface ReaderSettings {
   font: ReaderFont
   align: ReaderAlign
   pages: ReaderPages
+  /**
+   * A leitura sobre o texto (pinyin) em todo caractere, mesmo nos sabidos:
+   * o "sempre" do "Aa". Ligar e desligar a leitura é o andaime
+   * `leitura_no_texto` (ver useReadingOverText).
+   */
+  readingAlways: boolean
 }
 
 const STORAGE_KEY = 'prosa.leitor.ajustes'
@@ -28,6 +34,7 @@ export const READER_DEFAULTS: Readonly<ReaderSettings> = Object.freeze({
   font: 'sans',
   align: 'esquerda',
   pages: 'auto',
+  readingAlways: false,
 })
 
 /** Quanto cada entrelinha multiplica a do idioma. */
@@ -58,6 +65,7 @@ export function parseReaderSettings(raw: string | null): ReaderSettings {
     font: pick(stored.font, ['sans', 'serif'], READER_DEFAULTS.font),
     align: pick(stored.align, ['esquerda', 'justificado'], READER_DEFAULTS.align),
     pages: pick(stored.pages, ['auto', 'uma', 'duas'], READER_DEFAULTS.pages),
+    readingAlways: stored.readingAlways === true,
   }
 }
 

@@ -1,6 +1,14 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from '@nuxt/ui'
-import type { AnalyzedToken, TextMark, TranslationScope } from '@prosa/shared'
+import {
+  readingOverText,
+  readingVisible,
+  type AnalyzedToken,
+  type CharReading,
+  type ReadingOverTextMode,
+  type TextMark,
+  type TranslationScope,
+} from '@prosa/shared'
 import { READER_DEFAULTS, READER_LINE_HEIGHTS, type ReaderSettings } from '~/composables/useReaderSettings'
 import { bookLayout, spreadAdvance, spreadOf, type BookGeometry } from '~/utils/bookPages'
 import type { ReaderBubbleState } from '~/utils/readerBubble'
@@ -57,6 +65,14 @@ import type { ReaderBubbleState } from '~/utils/readerBubble'
  * pastel, e o livro vira a página quando ela passa para a seguinte. Numa
  * palavra marcada, o roxo cobre a cor da marca só enquanto ela é falada; o
  * sublinhado da marca continua.
+ *
+ * No mandarim, o pinyin vai pequeno sobre cada caractere (VUL-46), pela
+ * opção do "Aa" (`readingMode`): só no que a pessoa não sabe, sempre ou
+ * nunca. `showAllReadings` é o "Mostrar pinyin" da barra. Tocar numa
+ * palavra com caractere sabido mostra o pinyin dela e avisa a dúvida
+ * (`doubt`): o servidor o mostra por alguns dias. O pinyin escondido ocupa
+ * o mesmo lugar (só fica invisível), para a página não mudar quando um
+ * caractere o perde ou ganha.
  */
 const props = defineProps<{
   tokens: AnalyzedToken[]
@@ -70,6 +86,10 @@ const props = defineProps<{
   focus?: { start: number; end: number } | null
   /** O balão junto da palavra: a definição ou a tradução pedida pelo menu. */
   bubble?: ReaderBubbleState | null
+  /** O pinyin sobre o texto (VUL-46); sem ele, nunca. */
+  readingMode?: ReadingOverTextMode
+  /** O "Mostrar pinyin": o pinyin de tudo, enquanto ligado. */
+  showAllReadings?: boolean
 }>()
 
 /** A dupla de páginas visível, a partir de 0. */
@@ -90,6 +110,8 @@ const emit = defineEmits<{
   closeBubble: []
   /** As páginas mudaram (outro texto, outra letra, outra largura). */
   layout: [layout: { spreads: number; columns: number; perSpread: number }]
+  /** A pessoa pediu o pinyin de caracteres que estavam escondidos (o sinal de dúvida). */
+  doubt: [characters: { character: string; reading: string }[]]
 }>()
 
 const STUDIED_TITLE = 'Você já estudou (ou já sabe) um sentido desta palavra'
@@ -106,6 +128,29 @@ const TWO_PAGES_MIN = 760
 const ONE_PAGE_MAX = 480
 
 const look = computed(() => props.settings ?? READER_DEFAULTS)
+
+/* ---------- o pinyin sobre o texto (VUL-46) ---------- */
+const readingMode = computed<ReadingOverTextMode>(() => props.readingMode ?? 'nunca')
+/** Se as palavras levam a leitura por cima (à vista ou só guardando o lugar). */
+const withReadings = computed(() => readingOverText(readingMode.value, props.showAllReadings))
+/** As palavras (pelo início) em que a pessoa tocou: o pinyin escondido aparece. */
+const revealed = ref(new Set<number>())
+
+function shown(char: CharReading, token: AnalyzedToken) {
+  return readingVisible(char, readingMode.value, {
+    showAll: props.showAllReadings,
+    revealed: revealed.value.has(token.start),
+  })
+}
+
+/** Tocar na palavra mostra o pinyin escondido dela e avisa a dúvida. */
+function reveal(token: AnalyzedToken) {
+  if (readingMode.value !== 'novos' || props.showAllReadings || revealed.value.has(token.start)) return
+  const hidden = (token.chars ?? []).filter((char) => char.hidden && char.reading !== null)
+  if (hidden.length === 0) return
+  revealed.value = new Set(revealed.value).add(token.start)
+  emit('doubt', hidden.map((char) => ({ character: char.char, reading: char.reading! })))
+}
 
 const selection = reactive({ active: false, from: -1, to: -1 })
 
@@ -199,6 +244,7 @@ const perSpread = computed(() => {
 })
 
 const bookClass = computed(() => ({
+  leitura: withReadings.value,
   serif: look.value.font === 'serif',
   justificado: look.value.align === 'justificado',
 }))
@@ -272,7 +318,14 @@ watch(() => props.tokens, () => {
   anchor = null
   remeasure()
 })
-watch(() => [look.value, perSpread.value], remeasure, { deep: true })
+// o pinyin por cima muda a altura das linhas: a página continua na mesma palavra
+watch(() => [look.value, perSpread.value, withReadings.value], remeasure, { deep: true })
+watch(
+  () => props.tokens[0]?.text + String(props.tokens.length),
+  () => {
+    revealed.value = new Set()
+  }
+)
 
 /** Vira para a página em que está o elemento (a palavra falada, a de foco). */
 function showElement(element: HTMLElement | null) {
@@ -564,6 +617,7 @@ function listen(index: number) {
   const token = props.tokens[index]
   if (!token) return
   cursor.value = index
+  reveal(token)
   emit('listen', { start: token.start, end: token.end, text: token.text })
 }
 
@@ -657,7 +711,7 @@ onBeforeUnmount(() => {
       <!-- Um span por token, cada um numa linha só: com white-space: pre-wrap,
            qualquer espaço a mais no template apareceria no meio do texto. -->
       <div ref="root" class="prose" :style="proseStyle" role="group" aria-label="Texto. Setas andam pelas palavras, Enter ouve, a tecla de menu abre as ações." @focusin="onFocusIn">
-        <span v-for="(token, index) in tokens" :key="token.start" :class="token.isWord ? ['w', classes(token, index), { fora: outside(token) }] : { fora: outside(token) }" :data-i="token.isWord ? index : undefined" :tabindex="token.isWord ? (index === tabStop ? 0 : -1) : undefined" :title="token.state === 'estudada' ? STUDIED_TITLE : token.state === 'sabida' ? KNOWN_TITLE : undefined" @pointerdown="token.isWord && start($event, index)" @contextmenu="token.isWord && onContextMenu($event, index)" @keydown="token.isWord && onKey($event, index)">{{ token.text }}</span>
+        <span v-for="(token, index) in tokens" :key="token.start" :class="token.isWord ? ['w', classes(token, index), { fora: outside(token) }] : { fora: outside(token) }" :data-i="token.isWord ? index : undefined" :tabindex="token.isWord ? (index === tabStop ? 0 : -1) : undefined" :title="token.state === 'estudada' ? STUDIED_TITLE : token.state === 'sabida' ? KNOWN_TITLE : undefined" @pointerdown="token.isWord && start($event, index)" @contextmenu="token.isWord && onContextMenu($event, index)" @keydown="token.isWord && onKey($event, index)"><template v-if="withReadings && token.chars"><ruby v-for="(char, k) in token.chars" :key="k">{{ char.char }}<rt :class="{ esc: !shown(char, token) }">{{ char.reading ?? '' }}</rt></ruby></template><template v-else>{{ token.text }}</template></span>
       </div>
     </div>
 
@@ -714,6 +768,15 @@ onBeforeUnmount(() => {
 }
 /* o chinês: um pouco maior que o inglês (o caractere é denso), mas não muito; a linha fica em ~32 caracteres */
 .book:lang(zh) { --corpo: clamp(1.125rem, 1.3vw, 1.5rem); --linha: 1.95; letter-spacing: .04em; max-width: calc(var(--colunas) * 32em + (var(--colunas) - 1) * var(--lombada)); }
+/* com o pinyin por cima, a linha cresce para ele caber (à vista ou não) */
+.book.leitura:lang(zh) { --linha: 2.55; }
+.prose ruby { ruby-position: over; ruby-align: center; }
+.prose rt {
+  font-family: 'Manrope', system-ui, sans-serif; font-size: .46em; line-height: 1.1;
+  letter-spacing: 0; color: var(--fumaca); text-align: center;
+}
+/* escondido: guarda o lugar, para a página não mudar quando o caractere perde ou ganha o pinyin */
+.prose rt.esc { visibility: hidden; }
 .book.serif { font-family: 'Literata', Georgia, 'Times New Roman', serif; }
 .book.serif:lang(zh) { font-family: 'Noto Serif SC', 'Songti SC', 'SimSun', serif; }
 

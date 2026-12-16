@@ -47,6 +47,44 @@ const adapter = computed(() =>
   getLanguageAdapter(view.value?.text.language ?? preferences.language)
 )
 
+/* ---------- o pinyin sobre o texto (VUL-46) ---------- */
+const readingOverText = useReadingOverText(() => view.value?.text.language ?? preferences.language)
+/** O "Mostrar pinyin": o pinyin de tudo, enquanto se segura o botão (ou até desligar). */
+const showAllReadings = ref(false)
+/** Segurar o botão por mais que isto mostra só enquanto segura; menos, liga e desliga. */
+const HOLD_MS = 350
+let hold: { at: number; wasOn: boolean } | null = null
+
+function onShowReadingsDown(event: PointerEvent) {
+  if (event.button !== 0) return
+  hold = { at: performance.now(), wasOn: showAllReadings.value }
+  showAllReadings.value = true
+  window.addEventListener('pointerup', onShowReadingsUp, { once: true })
+  window.addEventListener('pointercancel', onShowReadingsUp, { once: true })
+}
+
+function onShowReadingsUp() {
+  if (!hold) return
+  const held = performance.now() - hold.at >= HOLD_MS
+  showAllReadings.value = held ? hold.wasOn : !hold.wasOn
+  hold = null
+}
+
+/** Pelo teclado (Enter, espaço), o botão liga e desliga. */
+function onShowReadingsClick(event: MouseEvent) {
+  if (event.detail === 0) showAllReadings.value = !showAllReadings.value
+}
+
+/**
+ * Tocar numa palavra com caractere sabido mostra o pinyin dele: é um sinal
+ * de dúvida, e o servidor o mostra por alguns dias. Não conta como ajuda.
+ */
+function onDoubt(characters: { character: string; reading: string }[]) {
+  if (!view.value) return
+  // sem rede, o pinyin aparece do mesmo jeito; só a dúvida não fica guardada
+  reading.doubtReadings(view.value.text.language, characters).catch(() => {})
+}
+
 /** O texto aberto. Sem ele, a tela é a estante: a pessoa escolhe o que ler (VUL-24). */
 const textId = computed(() => {
   const raw = Number(route.query.texto)
@@ -444,6 +482,14 @@ const pageLabel = computed(() => {
  */
 function onPageKey(event: KeyboardEvent) {
   if (!view.value || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
+  const target = event.target as HTMLElement | null
+  if (target?.closest?.('input, textarea, select, [contenteditable="true"], [role="menu"], [role="dialog"], .drawer')) return
+  // P: o "Mostrar pinyin" liga e desliga
+  if ((event.key === 'p' || event.key === 'P') && !event.repeat && readingOverText.available.value) {
+    event.preventDefault()
+    showAllReadings.value = !showAllReadings.value
+    return
+  }
   const step =
     event.key === 'PageDown' || event.key === 'ArrowRight'
       ? 1
@@ -451,8 +497,6 @@ function onPageKey(event: KeyboardEvent) {
         ? -1
         : 0
   if (step === 0) return
-  const target = event.target as HTMLElement | null
-  if (target?.closest?.('input, textarea, select, [contenteditable="true"], [role="menu"], [role="dialog"], .drawer')) return
   event.preventDefault()
   turn(step)
 }
@@ -492,6 +536,7 @@ watch(view, (current, previous) => {
     shadowing.close()
     closeBubble()
     drawerOpen.value = false
+    showAllReadings.value = false
     // reabrir o mesmo texto depois da estante volta para onde se parou
     restoredFor = null
   }
@@ -550,6 +595,19 @@ onBeforeUnmount(() => {
             <UButton size="sm" variant="outline" @click="startShadowing()">
               Shadowing
             </UButton>
+            <UButton
+              v-if="readingOverText.available.value"
+              size="sm"
+              :variant="showAllReadings ? 'solid' : 'ghost'"
+              color="neutral"
+              :aria-pressed="showAllReadings"
+              :title="`Segure para ver o ${readingOverText.name.value} de tudo; clique (ou P) liga e desliga`"
+              data-testid="show-readings"
+              @pointerdown="onShowReadingsDown"
+              @click="onShowReadingsClick"
+            >
+              Mostrar {{ readingOverText.name.value }}
+            </UButton>
           </template>
         </div>
         <div class="tools-side">
@@ -559,7 +617,7 @@ onBeforeUnmount(() => {
               Aa
             </UButton>
             <template #content>
-              <ReaderSettings />
+              <ReaderSettings :language="view.text.language" />
             </template>
           </UPopover>
           <UButton
@@ -588,7 +646,10 @@ onBeforeUnmount(() => {
         :hearing="hearing"
         :focus="shadowing.sentence.value"
         :bubble="bubble"
+        :reading-mode="readingOverText.mode.value"
+        :show-all-readings="showAllReadings"
         @listen="onListen"
+        @doubt="onDoubt"
         @mark="onMark"
         @know="onKnow"
         @known="onKnown"
@@ -660,7 +721,7 @@ onBeforeUnmount(() => {
         />
 
         <div class="reader-hint">
-          Clique = ouve a palavra · clique direito, segurar o dedo ou tecla de menu = ações da palavra (inclusive o shadowing a partir dela) · arraste = seleciona o trecho · ← → ou PageUp/PageDown viram a página · Esc fecha
+          Clique = ouve a palavra<template v-if="readingOverText.available.value"> (e mostra o {{ readingOverText.name.value }} escondido; P ou “Mostrar {{ readingOverText.name.value }}” mostra o de tudo)</template> · clique direito, segurar o dedo ou tecla de menu = ações da palavra (inclusive o shadowing a partir dela) · arraste = seleciona o trecho · ← → ou PageUp/PageDown viram a página · Esc fecha
           <div class="legend">
             <span><i style="background: var(--mk-user)" />marcada por você</span>
             <span><i style="background: var(--mk-alvo)" />alvo do treino</span>
