@@ -55,15 +55,18 @@ export default class TextsController {
   /**
    * GET /texts/:id/definition?charStart=&charEnd=: as definições da palavra
    * (ou do trecho) no próprio idioma, com a classe gramatical. Só lê: não
-   * cria card nem ocorrência e não chama a IA.
+   * cria card nem ocorrência e não conta como ajuda. Com `glance=true` (o
+   * toque na palavra, VUL-47), traz também a leitura e o significado em
+   * português do sentido mais comum, se o andaime estiver ligado.
    */
   async definition({ auth, params, request }: HttpContext) {
-    const { charStart, charEnd } = await request.validateUsing(definitionValidator)
+    const { charStart, charEnd, glance } = await request.validateUsing(definitionValidator)
     const view = await this.reading.definition(
       auth.getUserOrFail(),
       Number(params.id),
       charStart,
-      charEnd
+      charEnd,
+      { glance: glance ?? false }
     )
     return { data: view }
   }

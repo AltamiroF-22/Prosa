@@ -37,6 +37,16 @@ export default class LanguageSettingsService {
     return this.view(language, await this.find(user, language))
   }
 
+  /** Se o andaime está ligado agora no idioma (`activeScaffolds`, do shared). */
+  async isOn(user: Owner, language: LanguageCode, scaffold: Scaffold): Promise<boolean> {
+    const setting = await this.find(user, language)
+    return activeScaffolds(
+      getLanguageAdapter(language),
+      setting?.level ?? null,
+      setting?.scaffolds ?? {}
+    )[scaffold]
+  }
+
   /** O limite de frases novas por dia que vale agora (a fila usa). */
   async newPerDay(user: Owner, language: LanguageCode): Promise<number> {
     const setting = await this.find(user, language)

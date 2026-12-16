@@ -239,6 +239,29 @@ export interface DefinitionView {
    * do dicionário, com a classe gramatical. Vazio: não há definição.
    */
   senses: { partOfSpeech: string | null; gloss: string }[]
+  /**
+   * O que o toque na palavra mostra (VUL-47, andaime `significado_ao_tocar`).
+   * Só vem quando foi pedido (`glance=true`); null: o andaime está desligado.
+   */
+  glance?: GlanceView | null
+}
+
+/**
+ * O balão do toque na palavra (VUL-47): a leitura e o significado curto do
+ * sentido mais comum. Não escolhe o sentido da frase: com mais de um,
+ * `otherSenses` avisa, e quem acha o da frase é "Traduzir a palavra" ou a
+ * marca.
+ */
+export interface GlanceView {
+  /** A leitura (pinyin ou IPA) do sentido mais comum; null: o dicionário não tem. */
+  reading: string | null
+  /**
+   * O significado curto do sentido mais comum: em português (`pt`) ou, sem
+   * ele, o do dicionário em inglês (`en`). null: não há.
+   */
+  meaning: { lang: GlossLang; text: string } | null
+  /** A palavra tem outros sentidos (ou outras leituras). */
+  otherSenses: boolean
 }
 
 /**

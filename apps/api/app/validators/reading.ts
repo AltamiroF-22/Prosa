@@ -42,6 +42,8 @@ export const translationValidator = vine.create({
 export const definitionValidator = vine.create({
   charStart: vine.number().withoutDecimals().min(0),
   charEnd: vine.number().withoutDecimals().min(1),
+  /** O toque na palavra (VUL-47): a leitura e o significado em português. */
+  glance: vine.boolean().optional(),
 })
 
 /** PATCH /texts/:id/progress */

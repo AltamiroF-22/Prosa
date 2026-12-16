@@ -5,6 +5,8 @@ import {
   getLanguageAdapter,
   sentenceAround,
   type DefinitionView,
+  type GlanceView,
+  type GlossLang,
   type HelpKind,
   type LanguageCode,
   type LexemeKind,
@@ -30,6 +32,7 @@ import {
 } from '#services/reading/sense_view'
 import CharacterReadingService from '#services/reading/character_reading_service'
 import TextAnalyzer from '#services/reading/text_analyzer'
+import LanguageSettingsService from '#services/study/language_settings_service'
 import { progressOf, wordState } from '#services/study/card_progress'
 
 /** Trecho mais longo que dá para marcar de uma vez, em caracteres. */
@@ -54,7 +57,8 @@ export default class ReadingService {
     private analyzer: TextAnalyzer,
     private occurrences: OccurrenceService,
     private glosses: SenseGlossService,
-    private characters: CharacterReadingService
+    private characters: CharacterReadingService,
+    private settings: LanguageSettingsService
   ) {}
 
   private findText(user: Owner, textId: number) {
@@ -204,21 +208,38 @@ export default class ReadingService {
   }
 
   /**
-   * Consultar a palavra (ou o trecho) pelo menu, sem marcar: as definições
-   * no próprio idioma (inglês: WordNet), com a classe gramatical de cada
-   * sentido. Não cria lexema, card nem ocorrência e não chama a IA. A
-   * leitura não vem: continua sob pedido, como no painel da marca.
+   * Consultar a palavra (ou o trecho) sem marcar: as definições no próprio
+   * idioma (inglês: WordNet), com a classe gramatical de cada sentido. Não
+   * cria lexema, card nem ocorrência e não conta como ajuda. A leitura não
+   * vem: continua sob pedido, como no painel da marca.
+   *
+   * Com `glance` (o toque na palavra, VUL-47) e o andaime
+   * `significado_ao_tocar` ligado, vem também o balão: a leitura e o
+   * significado curto em português do sentido mais comum. O português que
+   * falta é gerado uma vez e guardado no sentido, para todos (VUL-45); é a
+   * única escrita, e no dicionário, nunca nos dados da pessoa.
    */
   async definition(
     user: Owner,
     textId: number,
     charStart: number,
-    charEnd: number
+    charEnd: number,
+    { glance = false } = {}
   ): Promise<DefinitionView> {
     const text = await this.findText(user, textId)
     const { start, end, found } = await this.locate(user, text, charStart, charEnd)
     const term = { text: text.body.slice(start, end), start, end }
-    if (!found) return { term, lexeme: null, senses: [] }
+    const withGlance =
+      glance && (await this.settings.isOn(user, text.language, 'significado_ao_tocar'))
+    if (!found) {
+      const empty: GlanceView = { reading: null, meaning: null, otherSenses: false }
+      return {
+        term,
+        lexeme: null,
+        senses: [],
+        ...(glance ? { glance: withGlance ? empty : null } : {}),
+      }
+    }
 
     const language = found.language
     const senses = await Sense.visibleTo(user)
@@ -226,13 +247,13 @@ export default class ReadingService {
       .orderByRaw('senses.owner_user_id is null desc')
       .orderBy('position')
       .orderBy('id')
+    await found.load('glosses', (glosses) => glosses.orderBy('id'))
     let definitions = senses.flatMap((sense) => {
       const gloss = senseView(sense, language).gloss
       return gloss ? [{ partOfSpeech: sense.partOfSpeech, gloss }] : []
     })
     // sem sentidos: as definições do dicionário no próprio idioma, sem a classe
     if (definitions.length === 0) {
-      await found.load('glosses', (glosses) => glosses.orderBy('id'))
       definitions = found.glosses
         .filter((gloss) => gloss.lang === (language as string))
         .map((gloss) => ({ partOfSpeech: null, gloss: gloss.definition }))
@@ -247,6 +268,35 @@ export default class ReadingService {
         isOwn: found.ownerUserId !== null,
       },
       senses: definitions,
+      ...(glance ? { glance: withGlance ? await this.glance(user, found, senses) : null } : {}),
+    }
+  }
+
+  /**
+   * O balão do toque (VUL-47): o sentido mais comum é o primeiro do
+   * dicionário. Não escolhe o sentido da frase: com mais de um (ou mais de
+   * uma leitura), só avisa.
+   */
+  private async glance(user: Owner, lexeme: Lexeme, senses: Sense[]): Promise<GlanceView> {
+    await lexeme.load('readings', (readings) =>
+      readings.orderBy('is_primary', 'desc').orderBy('id')
+    )
+    const first = senses.at(0)
+    if (first) await this.glosses.ensure(user, lexeme, [first])
+
+    const gloss = (lang: GlossLang) => lexeme.glosses.find((item) => item.lang === lang)?.definition
+    const pt = first ? first.glossPt : gloss('pt')
+    const en = first ? first.glossEn : gloss('en')
+    const meaning = pt
+      ? { lang: 'pt' as const, text: pt }
+      : en
+        ? { lang: 'en' as const, text: en }
+        : null
+
+    return {
+      reading: first?.reading ?? lexeme.readings.at(0)?.reading ?? null,
+      meaning,
+      otherSenses: senses.length > 1 || (senses.length === 0 && lexeme.readings.length > 1),
     }
   }
 
