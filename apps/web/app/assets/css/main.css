@@ -13,6 +13,8 @@
   --areia: #F1EFEA; --nuvem: #F5F3EF; --papel-quente: #FFFDF7;
   --mk-user: #FDF0C7; --mk-alvo: #F5D6E6; --mk-sabida: #DCE7F5; --mk-trava: #F5E1CE; --mk-sel: #E8E6E1;
   --mk-ink: #0A0A0A; --mk-fala: #E4DCF7;
+  /* a segunda tinta das palavras em cores alternadas do leitor (VUL-58): azul acinzentado, longe das marcas */
+  --tinta-alt: #3F6286;
   /* verde pastel: guardado para outro cenário (não usar nas marcas nem na fala) */
   --mk-verde: #D6F0DF;
   /* correção da revisão: errou (vermelho pastel) e acertou (o verde); o "forte" marca o trecho */
@@ -32,6 +34,7 @@
   --areia: #1C1C1A; --nuvem: #F5F3EF; --papel-quente: #0A0A0A;
   --mk-user: #FDF0C7; --mk-alvo: #F5D6E6; --mk-sabida: #DCE7F5; --mk-trava: #F5E1CE; --mk-sel: #2A2A28;
   --mk-ink: #0A0A0A; --mk-fala: #E4DCF7;
+  --tinta-alt: #9CB8D6;
   /* verde pastel: guardado para outro cenário (não usar nas marcas nem na fala) */
   --mk-verde: #D6F0DF;
   --mk-erro: #F8DADA; --mk-erro-forte: #EFB3B3; --mk-verde-forte: #A8DCBB;

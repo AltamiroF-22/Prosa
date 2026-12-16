@@ -3,7 +3,8 @@ import type { LanguageCode, ReadingOverTextMode } from '@prosa/shared'
 
 /**
  * O "Aa" do leitor: tamanho da letra, entrelinha, fonte, alinhamento e
- * páginas por vez; no mandarim, também o pinyin sobre o texto (VUL-46).
+ * páginas por vez; no mandarim, também o pinyin sobre o texto (VUL-46) e
+ * as palavras em cores alternadas (VUL-58).
  * Muda na hora, e o livro guarda a página em que se estava.
  */
 const props = defineProps<{ language?: LanguageCode }>()
@@ -26,6 +27,14 @@ const readingMode = computed<ReadingOverTextMode>({
     })
   },
 })
+const wordColors = useWordColors(() => props.language)
+
+function setWordColors(on: boolean) {
+  wordColors.set(on).catch((cause: unknown) => {
+    toast.add({ title: apiErrorMessage(cause), color: 'error' })
+  })
+}
+
 const limits = READER_FONT_SCALE
 
 const lineHeights = [
@@ -102,6 +111,17 @@ const pages = [
       <SegmentedSwitch v-model="readingMode" :options="readingModes" :label="`${reading.name.value} sobre o texto`" />
       <p class="hint">
         Só o novo: o {{ reading.name.value }} some dos caracteres que você já sabe. Tocar na palavra mostra o dela.
+      </p>
+    </div>
+
+    <div v-if="wordColors.available.value" class="row" data-testid="word-colors">
+      <USwitch
+        :model-value="wordColors.on.value"
+        label="Palavras em cores alternadas"
+        @update:model-value="setWordColors"
+      />
+      <p class="hint">
+        A cor troca de palavra em palavra, para ver onde cada uma começa e termina.
       </p>
     </div>
 

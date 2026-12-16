@@ -49,6 +49,7 @@ const adapter = computed(() =>
 
 /* ---------- o pinyin sobre o texto (VUL-46) ---------- */
 const readingOverText = useReadingOverText(() => view.value?.text.language ?? preferences.language)
+const wordColors = useWordColors(() => view.value?.text.language ?? preferences.language)
 /** O "Mostrar pinyin": o pinyin de tudo, enquanto se segura o botão (ou até desligar). */
 const showAllReadings = ref(false)
 /** Segurar o botão por mais que isto mostra só enquanto segura; menos, liga e desliga. */
@@ -648,6 +649,7 @@ onBeforeUnmount(() => {
         :bubble="bubble"
         :reading-mode="readingOverText.mode.value"
         :show-all-readings="showAllReadings"
+        :word-colors="wordColors.on.value"
         @listen="onListen"
         @doubt="onDoubt"
         @mark="onMark"

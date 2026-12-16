@@ -90,6 +90,8 @@ const props = defineProps<{
   readingMode?: ReadingOverTextMode
   /** O "Mostrar pinyin": o pinyin de tudo, enquanto ligado. */
   showAllReadings?: boolean
+  /** As palavras em cores alternadas (VUL-58): a cor do texto troca de palavra em palavra. */
+  wordColors?: boolean
 }>()
 
 /** A dupla de páginas visível, a partir de 0. */
@@ -152,6 +154,23 @@ function reveal(token: AnalyzedToken) {
   emit('doubt', hidden.map((char) => ({ character: char.char, reading: char.reading! })))
 }
 
+/*
+ * ---------- as palavras em cores (VUL-58) ----------
+ * Palavra sim, palavra não, na ordem do texto. A conta segue através da
+ * pontuação: recomeçar a cada frase deixaria a primeira palavra sempre escura.
+ */
+const alternate = computed(() => {
+  const result = new Set<number>()
+  if (!props.wordColors) return result
+  let words = 0
+  props.tokens.forEach((token, index) => {
+    if (!token.isWord) return
+    if (words % 2 === 1) result.add(index)
+    words++
+  })
+  return result
+})
+
 const selection = reactive({ active: false, from: -1, to: -1 })
 
 const low = computed(() => Math.min(selection.from, selection.to))
@@ -195,6 +214,7 @@ function classes(token: AnalyzedToken, index: number) {
     pend: analyzing.value.has(token.markId ?? phrase ?? -1),
     sel: token.isWord && (selecting(index) || inMenu(index)),
     fala: overlaps(token, props.spoken) || overlaps(token, props.hearing),
+    alt: alternate.value.has(index),
   }
 }
 
@@ -245,6 +265,7 @@ const perSpread = computed(() => {
 
 const bookClass = computed(() => ({
   leitura: withReadings.value,
+  cores: !!props.wordColors,
   serif: look.value.font === 'serif',
   justificado: look.value.align === 'justificado',
 }))
@@ -799,6 +820,15 @@ onBeforeUnmount(() => {
 
 /* o box-shadow preenche o espaço entre palavras vizinhas marcadas */
 .w:hover, .w.sel { background: var(--mk-sel); box-shadow: -.22em 0 0 var(--mk-sel), .22em 0 0 var(--mk-sel); }
+
+/*
+ * as palavras em cores (VUL-58): palavra sim, palavra não, a tinta azul
+ * acinzentada. Só a cor do texto, sem mudar nada da página. O :where deixa
+ * a regra fraca: as marcas e a fala, abaixo, ganham dela. O pinyin
+ * acompanha a cor da palavra, um pouco mais claro.
+ */
+:where(.book.cores) .w.alt { color: var(--tinta-alt); }
+:where(.book.cores) .prose rt { color: inherit; opacity: .72; }
 
 .w.user, .w.phr {
   background: var(--mk-user); color: var(--mk-ink);
