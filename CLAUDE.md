@@ -276,6 +276,39 @@ conforme a pessoa avança.
 - **Testes:** `tests/functional/language_settings_api.spec.ts`; no front, `test/fakes/languageSettings.ts`
   é a API em memória (com as regras do shared) para trocar o `useLanguageSettingsApi`.
 
+## Pinyin sobre o texto (VUL-46)
+
+O pinyin aparece pequeno sobre cada caractere (`<ruby>` no `ReaderProse`) e some, um caractere de
+cada vez, conforme a pessoa aprende (喜 sem, 欢 com).
+
+- **Por caractere, no adapter.** `adapter.readingByCharacter` (só o mandarim) e
+  `adapter.splitReading(term, reading)`: o pinyin do dicionário dividido em sílabas, uma por caractere
+  (`language/pinyin.ts`; com espaço ou junto, `r` no 儿 da erização). Não divide: null. O tom neutro e o
+  sandhi do 一/不 ficam como o dicionário escreve.
+- **Caractere sabido** (`character_reading.ts`, no shared, puro): aparece numa palavra com card (não
+  arquivado) cuja tradução está firme (o `alvo`) ou com o sentido sabido, **na leitura daquela palavra**
+  (a do sentido; sem sentido, a do dicionário, se só tem uma). `KNOWN_CHARACTER_MIN_WORDS` (1) afina.
+  No texto, um caractere se esconde só se a pessoa o sabe em todas as leituras possíveis da palavra:
+  numa marca, a do sentido marcado; sem marca, todas as do lexema (行 sem marca mostra). Palavra que o
+  dicionário não tem fica com a leitura de cada caractere sozinho, sem esconder.
+- **API.** `GET /texts/:id` traz `chars` em cada palavra (`CharReading`: `char`, `reading`, `hidden`),
+  calculado na hora pelo `CharacterReadingService` (`app/services/reading`). Fora do mandarim, `chars`
+  não vem.
+- **Sinal de dúvida.** Tocar numa palavra com caractere escondido mostra o pinyin dela e manda
+  `POST /reading-doubts` (`language`, `characters`: `character`, `reading`). O caractere volta a ter
+  pinyin por `READING_DOUBT_DAYS` (7) ou até a próxima revisão boa (`limpo` sem ajuda) de uma palavra
+  com ele (`ReadingDoubtService`, tabela `reading_doubts`, `until` e `created_at` do `Clock`). Ver o
+  pinyin no leitor nunca conta como ajuda nem muda a data.
+- **Opções do "Aa"** (`useReadingOverText`): `novos` ("Só o novo"), `sempre` e `nunca`. Ligar e
+  desligar é o andaime `leitura_no_texto` (nunca = desligado); o `sempre` fica em
+  `useReaderSettings` (`readingAlways`, neste navegador).
+- **"Mostrar pinyin"** na barra do livro: segurar mostra o de tudo enquanto segura; clicar (ou P) liga e
+  desliga.
+- **Página.** O pinyin escondido fica com `visibility: hidden` (guarda o lugar): a página não muda quando
+  um caractere perde o pinyin. Ligar ou desligar o pinyin remede o livro e mantém a palavra âncora.
+- **Testes:** `tests/functional/character_reading_api.spec.ts` (inclui A e B); no shared,
+  `tests/character_reading.spec.ts`; no front, `test/nuxt/reading_over_text.spec.ts`.
+
 ## Fontes e leitor (etapa 2)
 
 - **Única entrada: colar.** O usuário cola o título, o idioma, o tipo (`texto`, `conversa` ou
@@ -336,7 +369,8 @@ conforme a pessoa avança.
   sublinhado leve e neutro, com a dica "você já estudou (ou já sabe) um sentido desta palavra".
   Ela **nunca** aparece como sabida sem marca: o app não sabe em que sentido ela foi usada ali.
 
-  Nos textos em mandarim, só os caracteres aparecem, sem pinyin sobre o texto.
+  Nos textos em mandarim, o pinyin vai sobre cada caractere, menos nos sabidos (ver "Pinyin sobre o
+  texto" abaixo). Sem ele (a opção "nunca", o padrão do avançado), só os caracteres aparecem.
 - **Cobertura aproximada.** É a % das palavras do texto, contando repetições, que estão numa
   marca deste texto com o sentido sabido, ou cuja palavra tem algum card em estudo (não sabido)
   com a tradução firme (o `alvo`). É aproximada porque uma palavra sem marca não diz em que
