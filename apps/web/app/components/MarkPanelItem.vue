@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { GLOSS_LANG_NAMES } from '@prosa/shared'
 import type {
   HelpKind,
   LanguageAdapter,
@@ -207,6 +208,7 @@ async function listen(slow = false) {
             <span v-if="choice.partOfSpeech" class="pos">{{ choice.partOfSpeech }}</span>
             <span v-if="choice.reading" class="pos">{{ choice.reading }}</span>
             {{ choice.gloss ?? choice.translation }}
+            <span v-if="choice.gloss && choice.translation" class="pt">· {{ choice.translation }}</span>
             <span v-if="choice.isOwn" class="pos">· criado para você</span>
           </button>
         </li>
@@ -252,8 +254,15 @@ async function listen(slow = false) {
           {{ open.translation ? 'esconder o significado' : translationLabel }}
         </button>
         <div v-if="open.translation && revealed.translation" class="revealed">
-          <p v-for="item in revealed.translation.translations" :key="item.definition">
-            <b>{{ item.definition }}</b>
+          <p v-for="item in revealed.translation.translations" :key="item.lang + item.definition">
+            <span v-if="item.lang !== 'pt'" class="pos">em {{ GLOSS_LANG_NAMES[item.lang] }}</span>
+            <b v-if="item.lang === 'pt'">{{ item.definition }}</b>
+            <template v-else>
+              {{ item.definition }}
+            </template>
+          </p>
+          <p v-if="revealed.translation.translations.length === 0 && revealed.translation.explanations.length === 0" class="none">
+            o significado em português não veio agora; tente de novo daqui a pouco
           </p>
           <p v-for="item in revealed.translation.explanations" :key="item.text">
             {{ item.text }}
@@ -349,6 +358,7 @@ async function listen(slow = false) {
   display: flex; flex-direction: column; gap: 4px;
 }
 .revealed b { color: var(--tinta); font-weight: 500; }
+.choice .pt { color: var(--fumaca); }
 .ctx {
   font-size: 0.7812rem; color: var(--fumaca); margin-top: 10px; padding-top: 10px;
   border-top: 1px solid var(--nevoa); line-height: 1.5;

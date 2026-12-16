@@ -224,7 +224,7 @@ mockNuxtImport('useReadingApi', () => () => {
         gloss: sense.gloss,
         isOwn: false,
         reading: null,
-        translation: null,
+        translation: `pt(${sense.gloss})`,
         current: sense.id === mark.senseId,
       }))
     },
@@ -240,7 +240,14 @@ mockNuxtImport('useReadingApi', () => () => {
         helpReveals: card.helpReveals,
         what,
         readings: what === 'reading' ? [{ reading: '/ˈtɹəst/', isPrimary: true }] : [],
-        translations: [],
+        // o português do sentido primeiro (VUL-45); o inglês, se houver, depois
+        translations:
+          what === 'translation'
+            ? [
+                { lang: 'pt' as const, definition: 'confiança' },
+                { lang: 'en' as const, definition: 'a trustworthy state or quality' },
+              ]
+            : [],
         explanations: [],
       }
     },
@@ -424,6 +431,8 @@ describe('Fontes → Leitor → fila', () => {
     const chooseButton = panel.findAll('button').find((button) => button.text() === 'escolher o sentido')!
     await chooseButton.trigger('click')
     await flushPromises()
+    // cada sentido mostra também o português
+    expect(panel.text()).toContain('· pt(a trustworthy state or quality)')
     const option = panel
       .findAll('button')
       .find((button) => button.text().includes('a trustworthy state or quality'))!
@@ -435,6 +444,13 @@ describe('Fontes → Leitor → fila', () => {
     expect(panel.text()).not.toContain('/ˈtɹəst/')
     expect(panel.text()).toContain('ver pronúncia')
     expect(panel.text()).toContain('a trustworthy state or quality')
+
+    // 6b. O significado em português vem em destaque; o inglês fica como "em inglês"
+    const portuguese = panel.findAll('button').find((button) => button.text().includes('ver em português'))!
+    await portuguese.trigger('click')
+    await flushPromises()
+    expect(panel.find('.revealed b').text()).toBe('confiança')
+    expect(panel.find('.revealed').text()).toContain('em inglês')
 
     // 7. Clicar numa palavra marcada também só ouve; o menu dela abre o painel, sem marcar de novo
     const marked = leitor.findAll('.w').find((word) => word.text() === 'Trust')!
