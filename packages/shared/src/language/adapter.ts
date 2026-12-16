@@ -214,3 +214,24 @@ export function sentenceAround(
   const trimmed = raw.trim()
   return { text: trimmed, start: from + leading, end: from + leading + trimmed.length }
 }
+
+/**
+ * As frases do texto, em ordem, cortadas como o `sentenceAround` corta
+ * (o mesmo Intl.Segmenter no texto inteiro, sem os espaços das pontas): a
+ * frase de uma palavra é sempre uma destas. Ficam de fora as que não têm
+ * letra nem número (um travessão sozinho, uma linha de pontos).
+ */
+export function textSentences(
+  adapter: Pick<LanguageAdapter, 'locale'>,
+  text: string
+): { start: number; end: number }[] {
+  const segmenter = new Intl.Segmenter(adapter.locale, { granularity: 'sentence' })
+  const sentences: { start: number; end: number }[] = []
+  for (const { segment, index } of segmenter.segment(text)) {
+    const trimmed = segment.trim()
+    if (!/[\p{L}\p{N}]/u.test(trimmed)) continue
+    const start = index + (segment.length - segment.trimStart().length)
+    sentences.push({ start, end: start + trimmed.length })
+  }
+  return sentences
+}

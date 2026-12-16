@@ -268,6 +268,32 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/texts_controller').default['translate']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
+  'texts.sentence_translations': {
+    methods: ["GET","HEAD"]
+    pattern: '/texts/:id/sentence-translations'
+    types: {
+      body: {}
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/texts_controller').default['sentences']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/texts_controller').default['sentences']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/texts_controller').default['sentences']>>>
+    }
+  }
+  'texts.translate_sentences': {
+    methods: ["POST"]
+    pattern: '/texts/:id/sentence-translations'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/reading').translationValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/reading').translationValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/texts_controller').default['translateSentences']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/texts_controller').default['translateSentences']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/texts_controller').default['translateSentences']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
   'reading_doubts.store': {
     methods: ["POST"]
     pattern: '/reading-doubts'

@@ -2,7 +2,12 @@ import { test } from '@japa/runner'
 import app from '@adonisjs/core/services/app'
 import testUtils from '@adonisjs/core/services/test_utils'
 import type { ApiClient } from '@japa/api-client'
-import type { LanguageCode, SentenceTranslationView, WordTranslationView } from '@prosa/shared'
+import type {
+  LanguageCode,
+  SentenceTranslationView,
+  SentenceTranslationsView,
+  WordTranslationView,
+} from '@prosa/shared'
 import aiConfig from '#config/ai'
 import AiCall from '#models/ai_call'
 import Card from '#models/card'
@@ -509,6 +514,285 @@ test.group('Leitor: traduzir a palavra no sentido da frase', (group) => {
     const blank = await translateWord(client, ana, textId, '. ')
     blank.assertStatus(422)
     assert.lengthOf(ai.translationCalls, 0)
+  })
+})
+
+/** A tradução embaixo de cada frase (VUL-48): o trecho é a página aberta e a seguinte. */
+function translatePage(
+  client: ApiClient,
+  user: User,
+  textId: number,
+  charStart = 0,
+  charEnd = BODY.length
+) {
+  return client
+    .post(`/texts/${textId}/sentence-translations`)
+    .json({ charStart, charEnd })
+    .loginAs(user)
+}
+
+async function pageTranslated(
+  client: ApiClient,
+  user: User,
+  textId: number,
+  charStart?: number,
+  charEnd?: number
+) {
+  const response = await translatePage(client, user, textId, charStart, charEnd)
+  response.assertStatus(200)
+  return data(response) as SentenceTranslationsView
+}
+
+const slice = (body: string) => (sentence: { start: number; end: number }) =>
+  body.slice(sentence.start, sentence.end)
+
+test.group('Leitor: a tradução embaixo de cada frase', (group) => {
+  group.each.setup(() => testUtils.db().truncate())
+  group.each.setup(() => {
+    app.container.swap(Clock, () => new FixedClock(NOON))
+    return () => app.container.restoreAll()
+  })
+
+  test('as frases do texto vêm sem tradução e sem chamar a IA', async ({ client, assert }) => {
+    const ai = useAi()
+    const ana = await createUser('ana@prosa.test')
+    const textId = await paste(client, ana)
+
+    const response = await client.get(`/texts/${textId}/sentence-translations`).loginAs(ana)
+
+    response.assertStatus(200)
+    const view = data(response) as SentenceTranslationsView
+    assert.equal(view.textId, textId)
+    assert.deepEqual(view.sentences.map(slice(BODY)), [
+      'The team was reluctant at first.',
+      'Then they agreed.',
+      'A new paragraph starts here.',
+    ])
+    assert.isTrue(view.sentences.every((sentence) => sentence.translation === null))
+    assert.lengthOf(ai.batchCalls, 0)
+    assert.lengthOf(await AiCall.all(), 0)
+  })
+
+  test('traduz as frases do trecho numa chamada só e registra o gasto', async ({
+    client,
+    assert,
+  }) => {
+    const ai = useAi()
+    const ana = await createUser('ana@prosa.test')
+    const textId = await paste(client, ana)
+
+    // a "página": do começo até o meio da segunda frase
+    const view = await pageTranslated(client, ana, textId, 0, BODY.indexOf('agreed'))
+
+    assert.deepEqual(
+      view.sentences.map((sentence) => [slice(BODY)(sentence), sentence.translation]),
+      [
+        ['The team was reluctant at first.', 'tradução de: The team was reluctant at first.'],
+        ['Then they agreed.', 'tradução de: Then they agreed.'],
+      ]
+    )
+    assert.isFalse(view.more)
+    assert.lengthOf(ai.batchCalls, 1)
+    const [{ sentences, system, apiKey }] = ai.batchCalls
+    assert.deepEqual(
+      sentences.map(({ sentence }) => sentence),
+      ['The team was reluctant at first.', 'Then they agreed.']
+    )
+    assert.include(system, 'Brazilian Portuguese')
+    assert.equal(apiKey, 'chave-do-app')
+
+    const calls = await AiCall.all()
+    assert.lengthOf(calls, 1)
+    assert.deepEqual(
+      [calls[0].purpose, calls[0].items, calls[0].status, calls[0].keyOwner, calls[0].textId],
+      ['traducao_frases', 2, 'ok', 'app', textId]
+    )
+
+    // o GET passa a trazer as traduzidas; a terceira continua sem
+    const all = await client.get(`/texts/${textId}/sentence-translations`).loginAs(ana)
+    assert.deepEqual(
+      (data(all) as SentenceTranslationsView).sentences.map((sentence) => sentence.translation),
+      ['tradução de: The team was reluctant at first.', 'tradução de: Then they agreed.', null]
+    )
+  })
+
+  test('usa o mesmo cache da tradução da frase do menu, nos dois sentidos', async ({
+    client,
+    assert,
+  }) => {
+    const ai = useAi()
+    const ana = await createUser('ana@prosa.test')
+    const textId = await paste(client, ana)
+
+    // traduzida pelo menu: não vai para o lote
+    await translated(client, ana, textId, 'reluctant')
+    await pageTranslated(client, ana, textId)
+    assert.deepEqual(
+      ai.batchCalls[0].sentences.map(({ sentence }) => sentence),
+      ['Then they agreed.', 'A new paragraph starts here.']
+    )
+
+    // traduzida pelo lote: o menu não paga de novo
+    const menu = await translated(client, ana, textId, 'agreed')
+    assert.isTrue(menu.cached)
+    assert.lengthOf(ai.translationCalls, 1)
+
+    // tudo traduzido: o lote não chama a IA
+    const again = await pageTranslated(client, ana, textId)
+    assert.lengthOf(ai.batchCalls, 1)
+    assert.isTrue(again.sentences.every((sentence) => sentence.translation !== null))
+  })
+
+  test('a mesma frase repetida vai uma vez só', async ({ client, assert }) => {
+    const ai = useAi()
+    const ana = await createUser('ana@prosa.test')
+    const body = 'I like tea. I like tea.\nI like tea.'
+    const textId = await paste(client, ana, body)
+
+    const view = await pageTranslated(client, ana, textId, 0, body.length)
+
+    assert.lengthOf(view.sentences, 3)
+    assert.lengthOf(ai.batchCalls[0].sentences, 1)
+    assert.isTrue(
+      view.sentences.every((sentence) => sentence.translation === 'tradução de: I like tea.')
+    )
+  })
+
+  test('muitas frases: até o limite da chamada, e `more` pede o resto', async ({
+    client,
+    assert,
+  }) => {
+    const ai = useAi()
+    const ana = await createUser('ana@prosa.test')
+    const body = Array.from({ length: 35 }, (_, n) => `Sentence number ${n + 1}.`).join(' ')
+    const textId = await paste(client, ana, body)
+
+    const first = await pageTranslated(client, ana, textId, 0, body.length)
+    assert.isTrue(first.more)
+    assert.lengthOf(ai.batchCalls[0].sentences, 30)
+    assert.lengthOf(
+      first.sentences.filter((sentence) => sentence.translation === null),
+      5
+    )
+
+    const second = await pageTranslated(client, ana, textId, 0, body.length)
+    assert.isFalse(second.more)
+    assert.lengthOf(ai.batchCalls[1].sentences, 5)
+    assert.isTrue(second.sentences.every((sentence) => sentence.translation !== null))
+  })
+
+  test('a IA pulou ou inventou frases: guarda só as que vieram certas', async ({
+    client,
+    assert,
+  }) => {
+    const ai = useAi()
+    ai.batch = (sentences) => ({
+      translations: [
+        { id: sentences[0].id, translation_pt: 'a primeira' },
+        { id: 'inventada', translation_pt: 'não foi pedida' },
+        { id: sentences[2].id, translation_pt: '   ' },
+      ],
+    })
+    const ana = await createUser('ana@prosa.test')
+    const textId = await paste(client, ana)
+
+    const view = await pageTranslated(client, ana, textId)
+
+    assert.deepEqual(
+      view.sentences.map((sentence) => sentence.translation),
+      ['a primeira', null, null]
+    )
+    assert.lengthOf(await ReaderTranslation.all(), 1)
+  })
+
+  test('resposta que não serve: tenta mais uma vez; falhou de novo, avisa', async ({
+    client,
+    assert,
+  }) => {
+    const ai = useAi()
+    ai.batch = () => ({ translations: [] })
+    const ana = await createUser('ana@prosa.test')
+    const textId = await paste(client, ana)
+
+    const response = await translatePage(client, ana, textId)
+
+    response.assertStatus(503)
+    response.assertBodyContains({ code: 'indisponivel' })
+    assert.lengthOf(ai.batchCalls, 2)
+    assert.lengthOf(await ReaderTranslation.all(), 0)
+  })
+
+  test('sem IA: avisa o motivo; o GET continua servindo', async ({ client, assert }) => {
+    const ai = useAi()
+    ai.appKey = null
+    const ana = await createUser('ana@prosa.test')
+    const textId = await paste(client, ana)
+
+    const response = await translatePage(client, ana, textId)
+    response.assertStatus(503)
+    response.assertBodyContains({ code: 'nao_configurado' })
+    assert.lengthOf(ai.batchCalls, 0)
+
+    const list = await client.get(`/texts/${textId}/sentence-translations`).loginAs(ana)
+    list.assertStatus(200)
+  })
+
+  test('não conta como ajuda nos cards das palavras', async ({ client, assert }) => {
+    useAi()
+    const ana = await createUser('ana@prosa.test')
+    const textId = await paste(client, ana)
+    const at = BODY.indexOf('reluctant')
+    const marked = await client
+      .post(`/texts/${textId}/marks`)
+      .json({ charStart: at, charEnd: at + 9 })
+      .loginAs(ana)
+    marked.assertStatus(201)
+
+    await pageTranslated(client, ana, textId)
+
+    const card = await Card.findOrFail(data(marked).card.id)
+    assert.equal(card.helpReveals, 0)
+  })
+
+  test('usuário B não lê nem traduz as frases do texto de A, nem usa o cache de A', async ({
+    client,
+    assert,
+  }) => {
+    const ai = useAi()
+    const ana = await createUser('ana@prosa.test')
+    const bia = await createUser('bia@prosa.test')
+    const anaText = await paste(client, ana)
+    await pageTranslated(client, ana, anaText)
+
+    const read = await client.get(`/texts/${anaText}/sentence-translations`).loginAs(bia)
+    read.assertStatus(404)
+    const foreign = await translatePage(client, bia, anaText)
+    foreign.assertStatus(404)
+
+    // o mesmo texto colado por B: nada vem do cache de A
+    const biaText = await paste(client, bia)
+    const listed = await client.get(`/texts/${biaText}/sentence-translations`).loginAs(bia)
+    assert.isTrue(
+      (data(listed) as SentenceTranslationsView).sentences.every((s) => s.translation === null)
+    )
+    await pageTranslated(client, bia, biaText)
+    assert.lengthOf(ai.batchCalls, 2)
+  })
+
+  test('pede login e um trecho dentro do texto', async ({ client }) => {
+    useAi()
+    const ana = await createUser('ana@prosa.test')
+    const textId = await paste(client, ana)
+
+    const anonymous = await client
+      .post(`/texts/${textId}/sentence-translations`)
+      .json({ charStart: 0, charEnd: 3 })
+    anonymous.assertStatus(401)
+    const anonymousList = await client.get(`/texts/${textId}/sentence-translations`)
+    anonymousList.assertStatus(401)
+
+    const outside = await translatePage(client, ana, textId, 0, BODY.length + 1)
+    outside.assertStatus(422)
   })
 })
 

@@ -97,6 +97,16 @@ router
       .where('id', router.matchers.number())
       .use(throttleTranslations)
       .as('texts.translation')
+    // Modo "com apoio" (VUL-48): a tradução embaixo de cada frase, da página aberta e da seguinte
+    router
+      .get('texts/:id/sentence-translations', [controllers.Texts, 'sentences'])
+      .where('id', router.matchers.number())
+      .as('texts.sentence_translations')
+    router
+      .post('texts/:id/sentence-translations', [controllers.Texts, 'translateSentences'])
+      .where('id', router.matchers.number())
+      .use(throttleTranslations)
+      .as('texts.translate_sentences')
     // Pinyin sobre o texto: pedir a leitura de um caractere sabido (o sinal de dúvida)
     router.post('reading-doubts', [controllers.Texts, 'doubt']).as('reading_doubts.store')
 

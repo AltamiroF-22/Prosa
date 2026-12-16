@@ -37,6 +37,8 @@ export interface ApiDefinition {
     definition: typeof routes['texts.definition']
     wordTranslation: typeof routes['texts.word_translation']
     translation: typeof routes['texts.translation']
+    sentenceTranslations: typeof routes['texts.sentence_translations']
+    translateSentences: typeof routes['texts.translate_sentences']
     audio: {
       pieces: typeof routes['texts.audio.pieces']
       piece: typeof routes['texts.audio.piece']

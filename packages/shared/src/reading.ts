@@ -296,6 +296,31 @@ export interface SentenceTranslationView {
 }
 
 /**
+ * Uma frase do texto no modo "com apoio" (VUL-48): a posição no texto e a
+ * tradução em português, ou null enquanto ela não foi traduzida.
+ */
+export interface TextSentence {
+  start: number
+  end: number
+  translation: string | null
+}
+
+/**
+ * GET e POST /texts/:id/sentence-translations: as frases do texto, com a
+ * tradução embaixo de cada uma.
+ * - GET: todas as frases, com o que já está traduzido (sem IA);
+ * - POST (`charStart`, `charEnd`: a página aberta e a seguinte): traduz as
+ *   frases do trecho que faltam, numa chamada só, e devolve as do trecho.
+ *   `more` diz que ficaram frases do trecho para o próximo pedido (o
+ *   limite de cada chamada).
+ */
+export interface SentenceTranslationsView {
+  textId: number
+  sentences: TextSentence[]
+  more: boolean
+}
+
+/**
  * Por que a palavra ou a frase não foi traduzida:
  * - `nao_configurado`: sem chave de IA (nem do usuário, nem do app);
  * - `limite_usuario`: o limite de gasto do dia com a chave do app;

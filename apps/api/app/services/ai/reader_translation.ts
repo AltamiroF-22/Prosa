@@ -116,6 +116,90 @@ const termValidator = vine.create({
   translation_pt: vine.string().trim().minLength(1).maxLength(200),
 })
 
+/*
+ * ---------- várias frases de uma vez: o modo "com apoio" (VUL-48) ----------
+ * A página aberta e a seguinte vão numa chamada só, e cada frase fica no
+ * mesmo cache da tradução da frase do menu (sentenceKey).
+ */
+
+/** No máximo tantas frases por chamada. */
+export const MAX_BATCH_SENTENCES = 30
+/** No máximo tantos caracteres (somadas as frases) por chamada. */
+export const MAX_BATCH_CHARS = 4000
+
+export function batchSystemPrompt(language: LanguageCode) {
+  const name = LANGUAGE_NAMES[language]
+  return `You translate sentences from ${name} into natural Brazilian Portuguese for a Brazilian beginner who reads a text in ${name} with the translation under each sentence.
+
+"sentences" are consecutive sentences of the same text, in order: read them together to understand who or what each one talks about, but translate each one on its own, the whole of it and nothing else. Keep the meaning, the tone and the register (formal, informal, slang). Do not merge, split or skip sentences; do not explain, comment or add notes.
+
+Return in translations one item per sentence, with its id and the translation in translation_pt.`
+}
+
+export function batchPrompt(language: LanguageCode, sentences: { id: string; sentence: string }[]) {
+  return JSON.stringify({ language, translate_sentences: sentences })
+}
+
+/** JSON Schema da resposta do lote (saída estruturada). */
+export const BATCH_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['translations'],
+  properties: {
+    translations: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['id', 'translation_pt'],
+        properties: {
+          id: { type: 'string' },
+          translation_pt: { type: 'string' },
+        },
+      },
+    },
+  },
+} as const
+
+const batchValidator = vine.create({
+  translations: vine.array(
+    vine.object({
+      id: vine.string(),
+      translation_pt: vine.string().trim(),
+    })
+  ),
+})
+
+/**
+ * As traduções do lote, por id. Fica de fora o item com id que não foi
+ * pedido, repetido, vazio ou longo demais (a frase dele continua sem
+ * tradução). Null se a resposta não serve (fora do esquema, ou nenhum
+ * item que preste).
+ */
+export async function parseBatch(
+  json: unknown,
+  ids: string[]
+): Promise<Map<string, string> | null> {
+  let translations
+  try {
+    ;({ translations } = await batchValidator.validate(json))
+  } catch (error) {
+    if (error instanceof errors.E_VALIDATION_ERROR) return null
+    throw error
+  }
+  const asked = new Set(ids)
+  const count = new Map<string, number>()
+  for (const { id } of translations) count.set(id, (count.get(id) ?? 0) + 1)
+
+  const result = new Map<string, string>()
+  for (const { id, translation_pt: translation } of translations) {
+    if (!asked.has(id) || count.get(id) !== 1) continue
+    if (translation.length === 0 || translation.length > MAX_SENTENCE_CHARS * 3) continue
+    result.set(id, translation)
+  }
+  return result.size > 0 ? result : null
+}
+
 /**
  * A tradução, ou null se a resposta não serve (vazia, longa demais, fora
  * do esquema). A da palavra é curta: uma frase inteira de volta não serve.

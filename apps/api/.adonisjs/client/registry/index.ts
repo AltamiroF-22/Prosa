@@ -128,6 +128,18 @@ const routes = {
     tokens: [[0,"texts"],[1,"id"],[0,"translation"]],
     types: placeholder as Registry['texts.translation']['types'],
   },
+  'texts.sentence_translations': {
+    methods: ["GET","HEAD"],
+    pattern: '/texts/:id/sentence-translations',
+    tokens: [[0,"texts"],[1,"id"],[0,"sentence-translations"]],
+    types: placeholder as Registry['texts.sentence_translations']['types'],
+  },
+  'texts.translate_sentences': {
+    methods: ["POST"],
+    pattern: '/texts/:id/sentence-translations',
+    tokens: [[0,"texts"],[1,"id"],[0,"sentence-translations"]],
+    types: placeholder as Registry['texts.translate_sentences']['types'],
+  },
   'reading_doubts.store': {
     methods: ["POST"],
     pattern: '/reading-doubts',

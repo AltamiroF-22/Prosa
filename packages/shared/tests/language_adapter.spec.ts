@@ -8,6 +8,7 @@ import {
   pickVoice,
   sentenceAround,
   setChineseSegmenter,
+  textSentences,
   type Token,
   type LanguageAdapter,
 } from '../src/index.js'
@@ -205,6 +206,34 @@ describe('Frase de origem', () => {
     expect(sentenceAround(en, text, start, text.indexOf('Two') + 3).text).toBe(
       'One here. Two there.'
     )
+  })
+
+  it('as frases do texto: cada uma é a frase de uma palavra dela', () => {
+    const en = getLanguageAdapter('en')
+    const text = '  First one here.  Then — another!\n\n— \nLast line'
+    const sentences = textSentences(en, text)
+
+    expect(sentences.map(({ start, end }) => text.slice(start, end))).toEqual([
+      'First one here.',
+      'Then — another!',
+      'Last line',
+    ])
+    for (const { start, end } of sentences) {
+      expect(sentenceAround(en, text, start, start + 1)).toEqual({
+        text: text.slice(start, end),
+        start,
+        end,
+      })
+    }
+  })
+
+  it('as frases do texto: mandarim, no 。', () => {
+    const zh = getLanguageAdapter('zh')
+    const text = '我们去北京。他了解这个问题。'
+    expect(textSentences(zh, text)).toEqual([
+      { start: 0, end: 6 },
+      { start: 6, end: 14 },
+    ])
   })
 })
 

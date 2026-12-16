@@ -24,6 +24,8 @@ export type ScannedRoutes = {
     'texts.definition': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'texts.word_translation': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'texts.translation': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'texts.sentence_translations': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'texts.translate_sentences': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'reading_doubts.store': { paramsTuple?: []; params?: {} }
     'occurrences.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'occurrences.destroy': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -64,6 +66,7 @@ export type ScannedRoutes = {
     'sources.index': { paramsTuple?: []; params?: {} }
     'texts.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'texts.definition': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'texts.sentence_translations': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'occurrences.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'occurrences.senses': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'decks.index': { paramsTuple?: []; params?: {} }
@@ -87,6 +90,7 @@ export type ScannedRoutes = {
     'sources.index': { paramsTuple?: []; params?: {} }
     'texts.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'texts.definition': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'texts.sentence_translations': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'occurrences.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'occurrences.senses': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'decks.index': { paramsTuple?: []; params?: {} }
@@ -115,6 +119,7 @@ export type ScannedRoutes = {
     'texts.mark': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'texts.word_translation': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'texts.translation': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
+    'texts.translate_sentences': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'reading_doubts.store': { paramsTuple?: []; params?: {} }
     'occurrences.suggestion': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'cards.archive': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }

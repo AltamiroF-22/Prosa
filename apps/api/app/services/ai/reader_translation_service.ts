@@ -5,7 +5,9 @@ import { DateTime } from 'luxon'
 import {
   getLanguageAdapter,
   sentenceAround,
+  textSentences,
   type SentenceTranslationView,
+  type SentenceTranslationsView,
   type TranslationErrorCode,
   type TranslationScope,
   type WordTranslationView,
@@ -18,10 +20,16 @@ import type { Owner } from '#models/mixins/owned_by_user'
 import AiKeyService, { type AiKey } from '#services/ai/ai_key_service'
 import { AiError, type AiUsage } from '#services/ai/ai_provider'
 import {
+  BATCH_SCHEMA,
+  MAX_BATCH_CHARS,
+  MAX_BATCH_SENTENCES,
   MAX_SENTENCE_CHARS,
   MAX_TERM_CHARS,
   RESPONSE_SCHEMA,
+  batchPrompt,
+  batchSystemPrompt,
   paragraphAround,
+  parseBatch,
   parseTranslation,
   sentenceKey,
   sentencePrompt,
@@ -40,20 +48,26 @@ const PURPOSE: Record<TranslationScope, string> = {
   palavra: 'traducao_palavra',
   frase: 'traducao',
 }
+/** As frases do modo "com apoio" (VUL-48), várias numa chamada. */
+const BATCH_PURPOSE = 'traducao_frases'
 
 const invalid = (field: string, rule: string, message: string) =>
   new errors.E_VALIDATION_ERROR([{ field, rule, message }])
 
-/** Um pedido à IA, já montado. */
-interface Request {
-  scope: TranslationScope
+/** Um pedido à IA, já montado: `parse` confere a resposta (null: não serve). */
+interface Request<T> {
+  purpose: string
+  /** Quantas frases (ou palavras) vão no pedido, para ai_calls.items. */
+  items: number
   text: Text
   system: string
   prompt: string
+  schema: Record<string, unknown>
+  parse: (json: unknown) => Promise<T | null>
 }
 
-/** O que uma chamada deu: a tradução, ou o que fazer em seguida. */
-type Outcome = { translation: string; model: string } | { next: 'key' | 'retry' | 'stop' }
+/** O que uma chamada deu: o resultado, ou o que fazer em seguida. */
+type Outcome<T> = { value: T; model: string } | { next: 'key' | 'retry' | 'stop' }
 
 /**
  * As traduções do menu do leitor, só sob pedido:
@@ -110,9 +124,9 @@ export default class ReaderTranslationService {
 
     const translation = await this.cachedOrNew(
       user,
+      'palavra',
       {
-        scope: 'palavra',
-        text,
+        ...this.single('palavra', text),
         system: termSystemPrompt(text.language),
         prompt: termPrompt(text.language, term, sentence.text, at.start, at.end),
       },
@@ -133,15 +147,133 @@ export default class ReaderTranslationService {
 
     const translation = await this.cachedOrNew(
       user,
+      'frase',
       {
-        scope: 'frase',
-        text,
+        ...this.single('frase', text),
         system: sentenceSystemPrompt(text.language),
         prompt: sentencePrompt(text.language, sentence.text, context),
       },
       { key: sentenceKey(sentence.text), sentence: sentence.text, term: null }
     )
     return { sentence, ...translation }
+  }
+
+  /*
+   * ---------- o modo "com apoio" (VUL-48): a tradução embaixo de cada frase ----------
+   * As frases saem do texto no servidor (textSentences, o mesmo corte do
+   * sentenceAround), e cada uma usa o cache da tradução da frase do menu:
+   * a frase que a pessoa já traduziu pelo menu não paga de novo, e vice-versa.
+   */
+
+  /** Todas as frases do texto, com o que já está traduzido. Não chama a IA. */
+  async sentences(user: Owner, textId: number): Promise<SentenceTranslationsView> {
+    const text = await Text.ownedBy(user).where('texts.id', textId).firstOrFail()
+    const sentences = this.sentencesOf(text)
+    const stored = await this.storedSentences(user, text, sentences)
+    return {
+      textId: text.id,
+      sentences: sentences.map(({ start, end, key }) => ({
+        start,
+        end,
+        translation: stored.get(key) ?? null,
+      })),
+      more: false,
+    }
+  }
+
+  /**
+   * As frases que tocam [charStart, charEnd) (a página aberta e a seguinte),
+   * traduzidas: as que faltam vão para a IA numa chamada só, até o limite de
+   * frases e de letras de uma chamada (`more`: ficaram frases para o próximo
+   * pedido). Sem IA e com alguma frase por traduzir:
+   * TranslationUnavailableException.
+   */
+  async translateSentences(
+    user: Owner,
+    textId: number,
+    charStart: number,
+    charEnd: number
+  ): Promise<SentenceTranslationsView> {
+    const text = await this.findText(user, textId, charStart, charEnd)
+    const sentences = this.sentencesOf(text).filter(
+      ({ start, end }) => end > charStart && start < charEnd
+    )
+    const stored = await this.storedSentences(user, text, sentences)
+
+    // as que faltam, sem repetir a mesma frase, até caber numa chamada
+    const missing = new Map<string, string>()
+    for (const { key, sentence } of sentences) {
+      if (!stored.has(key) && !missing.has(key)) missing.set(key, sentence)
+    }
+    const batch: { id: string; key: string; sentence: string }[] = []
+    let chars = 0
+    for (const [key, sentence] of missing) {
+      if (batch.length >= MAX_BATCH_SENTENCES) break
+      if (batch.length > 0 && chars + sentence.length > MAX_BATCH_CHARS) break
+      batch.push({ id: `s${batch.length + 1}`, key, sentence })
+      chars += sentence.length
+    }
+
+    if (batch.length > 0) {
+      const ids = batch.map(({ id }) => id)
+      const { value, key, model } = await this.generate(user, {
+        purpose: BATCH_PURPOSE,
+        items: batch.length,
+        text,
+        system: batchSystemPrompt(text.language),
+        prompt: batchPrompt(
+          text.language,
+          batch.map(({ id, sentence }) => ({ id, sentence }))
+        ),
+        schema: BATCH_SCHEMA,
+        parse: (json) => parseBatch(json, ids),
+      })
+      for (const item of batch) {
+        const translation = value.get(item.id)
+        if (translation === undefined) continue // a IA pulou esta: fica sem tradução
+        stored.set(item.key, translation)
+        await this.store(user, text, 'frase', {
+          key: item.key,
+          sentence: item.sentence,
+          term: null,
+          translation,
+          provider: key.provider.name,
+          model,
+        })
+      }
+    }
+
+    return {
+      textId: text.id,
+      sentences: sentences.map(({ start, end, key }) => ({
+        start,
+        end,
+        translation: stored.get(key) ?? null,
+      })),
+      more: missing.size > batch.length,
+    }
+  }
+
+  /** As frases do texto que dá para traduzir (até MAX_SENTENCE_CHARS), com a chave do cache. */
+  private sentencesOf(text: Text) {
+    return textSentences(getLanguageAdapter(text.language), text.body)
+      .filter(({ start, end }) => end - start <= MAX_SENTENCE_CHARS)
+      .map(({ start, end }) => {
+        const sentence = text.body.slice(start, end)
+        return { start, end, sentence, key: sentenceKey(sentence) }
+      })
+  }
+
+  /** As traduções guardadas destas frases, pela chave do cache. */
+  private async storedSentences(user: Owner, text: Text, sentences: { key: string }[]) {
+    const keys = [...new Set(sentences.map(({ key }) => key))]
+    const rows =
+      keys.length === 0
+        ? []
+        : await ReaderTranslation.ownedBy(user)
+            .where({ language: text.language, scope: 'frase' })
+            .whereIn('cache_key', keys)
+    return new Map(rows.map((row) => [row.cacheKey, row.translation]))
   }
 
   private async findText(user: Owner, textId: number, charStart: number, charEnd: number) {
@@ -165,19 +297,53 @@ export default class ReaderTranslationService {
     return sentence
   }
 
+  /** O pedido de uma palavra ou de uma frase (o esquema e a conferência de sempre). */
+  private single(scope: TranslationScope, text: Text) {
+    return {
+      purpose: PURPOSE[scope],
+      items: 1,
+      text,
+      schema: RESPONSE_SCHEMA,
+      parse: (json: unknown) => parseTranslation(json, scope),
+    }
+  }
+
   /** A tradução guardada, ou uma nova da IA, que fica guardada. */
   private async cachedOrNew(
     user: Owner,
-    request: Request,
+    scope: TranslationScope,
+    request: Request<string>,
     entry: { key: string; sentence: string; term: string | null }
   ) {
-    const { scope, text } = request
+    const { text } = request
     const stored = await ReaderTranslation.ownedBy(user)
       .where({ language: text.language, scope, cache_key: entry.key })
       .first()
     if (stored) return { translation: stored.translation, cached: true }
 
-    const { translation, key, model } = await this.generate(user, request)
+    const { value: translation, key, model } = await this.generate(user, request)
+    await this.store(user, text, scope, {
+      ...entry,
+      translation,
+      provider: key.provider.name,
+      model,
+    })
+    return { translation, cached: false }
+  }
+
+  private async store(
+    user: Owner,
+    text: Text,
+    scope: TranslationScope,
+    entry: {
+      key: string
+      sentence: string
+      term: string | null
+      translation: string
+      provider: string
+      model: string
+    }
+  ) {
     try {
       await ReaderTranslation.create({
         userId: user.id,
@@ -186,16 +352,15 @@ export default class ReaderTranslationService {
         cacheKey: entry.key,
         sentence: entry.sentence,
         term: entry.term,
-        translation,
-        provider: key.provider.name,
-        model,
+        translation: entry.translation,
+        provider: entry.provider,
+        model: entry.model,
         createdAt: DateTime.fromJSDate(this.clock.now()),
       })
     } catch (error) {
       // dois pedidos iguais ao mesmo tempo: o primeiro que gravou fica
       if ((error as { code?: string }).code !== UNIQUE_VIOLATION) throw error
     }
-    return { translation, cached: false }
   }
 
   /**
@@ -203,7 +368,7 @@ export default class ReaderTranslationService {
    * recusada, provedor fora) passam a vez. As do app só entram fora do
    * limite de gasto.
    */
-  private async generate(user: Owner, request: Request) {
+  private async generate<T>(user: Owner, request: Request<T>) {
     const keys = await this.aiKeys.keys(user)
     let blocked: TranslationErrorCode | null = null
     let tried = false
@@ -218,9 +383,7 @@ export default class ReaderTranslationService {
 
       tried = true
       const outcome = await this.call(user, request, key)
-      if ('translation' in outcome) {
-        return { translation: outcome.translation, key, model: outcome.model }
-      }
+      if ('value' in outcome) return { value: outcome.value, key, model: outcome.model }
       if (outcome.next === 'key') k++
       else if (outcome.next === 'retry') attempts++
       else break
@@ -231,15 +394,15 @@ export default class ReaderTranslationService {
     )
   }
 
-  private async call(user: Owner, request: Request, key: AiKey): Promise<Outcome> {
+  private async call<T>(user: Owner, request: Request<T>, key: AiKey): Promise<Outcome<T>> {
     let response
     try {
       response = await key.provider.json({
         apiKey: key.apiKey,
         system: request.system,
         prompt: request.prompt,
-        schema: RESPONSE_SCHEMA,
-        maxTokens: 4000,
+        schema: request.schema,
+        maxTokens: request.items > 1 ? 16000 : 4000,
       })
     } catch (error) {
       if (!(error instanceof AiError)) throw error
@@ -251,7 +414,7 @@ export default class ReaderTranslationService {
           code: error.code,
           provider: key.provider.name,
           keyOwner: key.owner,
-          scope: request.scope,
+          purpose: request.purpose,
         },
         'tradução do leitor falhou'
       )
@@ -260,14 +423,14 @@ export default class ReaderTranslationService {
       return { next: 'key' }
     }
 
-    const translation = await parseTranslation(response.json, request.scope)
-    await this.record(user, request, key, translation ? 'ok' : 'invalida', response.usage)
-    return translation ? { translation, model: response.model } : { next: 'retry' }
+    const value = await request.parse(response.json)
+    await this.record(user, request, key, value !== null ? 'ok' : 'invalida', response.usage)
+    return value !== null ? { value, model: response.model } : { next: 'retry' }
   }
 
-  private async record(
+  private async record<T>(
     user: Owner,
-    { scope, text }: Request,
+    { purpose, items, text }: Request<T>,
     { provider, owner }: AiKey,
     status: AiCallStatus,
     usage: AiUsage
@@ -278,9 +441,9 @@ export default class ReaderTranslationService {
       textId: text.id,
       provider: provider.name,
       model: provider.model,
-      purpose: PURPOSE[scope],
+      purpose,
       keyOwner: owner,
-      items: 1,
+      items,
       status,
       inputTokens: usage.inputTokens,
       outputTokens: usage.outputTokens,

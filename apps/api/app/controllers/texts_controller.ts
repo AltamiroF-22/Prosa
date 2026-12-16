@@ -53,6 +53,31 @@ export default class TextsController {
   }
 
   /**
+   * GET /texts/:id/sentence-translations: as frases do texto, com o que já
+   * está traduzido, para o modo "com apoio" (VUL-48). Não chama a IA.
+   */
+  async sentences({ auth, params }: HttpContext) {
+    const view = await this.translations.sentences(auth.getUserOrFail(), Number(params.id))
+    return { data: view }
+  }
+
+  /**
+   * POST /texts/:id/sentence-translations: traduz as frases do trecho (a
+   * página aberta e a seguinte) que faltam, numa chamada só à IA. Não conta
+   * como ajuda. Sem IA: 429/503 com o motivo (TranslationUnavailable).
+   */
+  async translateSentences({ auth, params, request }: HttpContext) {
+    const { charStart, charEnd } = await request.validateUsing(translationValidator)
+    const view = await this.translations.translateSentences(
+      auth.getUserOrFail(),
+      Number(params.id),
+      charStart,
+      charEnd
+    )
+    return { data: view }
+  }
+
+  /**
    * GET /texts/:id/definition?charStart=&charEnd=: as definições da palavra
    * (ou do trecho) no próprio idioma, com a classe gramatical. Só lê: não
    * cria card nem ocorrência e não conta como ajuda. Com `glance=true` (o

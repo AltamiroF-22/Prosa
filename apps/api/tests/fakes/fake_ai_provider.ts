@@ -36,6 +36,12 @@ export interface FakeTranslationItem {
   term?: string
 }
 
+/** Uma frase do lote do modo "com apoio" (VUL-48), como a IA recebe. */
+export interface FakeBatchSentence {
+  id: string
+  sentence: string
+}
+
 /** Um pedido do significado em português dos sentidos (VUL-45), como a IA recebe. */
 export interface FakeGlossItem {
   term: string
@@ -112,6 +118,15 @@ export default class FakeAiProvider implements AiProvider {
   translation: (item: FakeTranslationItem, attempt: number) => unknown = (item) => ({
     translation_pt: item.term ? `pt(${item.term})` : `tradução de: ${item.sentence}`,
   })
+  /** Os pedidos de várias frases de uma vez (o modo "com apoio"). */
+  readonly batchCalls: { sentences: FakeBatchSentence[]; system: string; apiKey: string }[] = []
+  /** A resposta de cada lote (attempt conta os lotes, a partir de 1). */
+  batch: (sentences: FakeBatchSentence[], attempt: number) => unknown = (sentences) => ({
+    translations: sentences.map(({ id, sentence }) => ({
+      id,
+      translation_pt: `tradução de: ${sentence}`,
+    })),
+  })
   /** Os pedidos do significado em português dos sentidos. */
   readonly glossCalls: { item: FakeGlossItem; system: string; apiKey: string }[] = []
   /** A resposta de cada pedido de significado (attempt conta os pedidos, a partir de 1). */
@@ -160,12 +175,14 @@ export default class FakeAiProvider implements AiProvider {
       items?: FakeNoteItem[]
       translate?: FakeTranslationItem
       translate_term?: FakeTranslationItem
+      translate_sentences?: FakeBatchSentence[]
       correct_answer?: FakeCorrectionItem
       gloss_senses?: FakeGlossItem
     }
     if (body.items) return this.noteCards(body.items, request.apiKey)
     if (body.translate) return this.translate(body.translate, request)
     if (body.translate_term) return this.translate(body.translate_term, request)
+    if (body.translate_sentences) return this.translateBatch(body.translate_sentences, request)
     if (body.correct_answer) return this.correct(body.correct_answer, request)
     if (body.gloss_senses) return this.glossSenses(body.gloss_senses, request)
     const marks = body.marks ?? []
@@ -201,6 +218,17 @@ export default class FakeAiProvider implements AiProvider {
     if (code) throw new AiError(code, `falha simulada: ${code}`, this.usage)
     return {
       json: this.translation(item, this.translationCalls.length),
+      usage: this.usage,
+      model: this.model,
+    }
+  }
+
+  private translateBatch(sentences: FakeBatchSentence[], request: JsonRequest) {
+    this.batchCalls.push({ sentences, system: request.system, apiKey: request.apiKey })
+    const code = typeof this.fail === 'function' ? this.fail(request.apiKey) : this.fail
+    if (code) throw new AiError(code, `falha simulada: ${code}`, this.usage)
+    return {
+      json: this.batch(sentences, this.batchCalls.length),
       usage: this.usage,
       model: this.model,
     }
