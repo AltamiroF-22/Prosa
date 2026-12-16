@@ -338,6 +338,32 @@ async function onDefine(range: { start: number; end: number }) {
   }
 }
 
+/* ---------- o toque na palavra (VUL-47): ouve e mostra a leitura e o significado ---------- */
+const scaffolds = useScaffolds(() => view.value?.text.language ?? preferences.language)
+/** O andaime `significado_ao_tocar`: sem ele, o clique só ouve (VUL-10). */
+const tapMeaning = computed(() => scaffolds.isOn('significado_ao_tocar'))
+
+/**
+ * O balão do toque: a leitura e o significado curto em português do
+ * sentido mais comum, com marcar, traduzir a frase e "Mais" (o menu). Só
+ * lê: não cria lexema, card nem ocorrência e não conta como ajuda.
+ */
+async function onGlance(range: { start: number; end: number }) {
+  if (!view.value) return
+  const id = ++bubbleId
+  bubble.value = { id, ...range, kind: 'toque', view: null }
+  try {
+    const result = await reading.definition(view.value.text.id, range.start, range.end, {
+      glance: true,
+    })
+    if (bubble.value?.id === id) bubble.value = { id, ...range, kind: 'toque', view: result }
+  } catch (cause) {
+    if (bubble.value?.id !== id) return
+    bubble.value = null
+    toast.add({ title: apiErrorMessage(cause), color: 'error' })
+  }
+}
+
 function closeBubble() {
   bubbleId++
   bubble.value = null
@@ -401,13 +427,16 @@ const hearing = shallowRef<{ start: number; end: number } | null>(null)
  * Ouve a palavra sozinha (nunca recortada do áudio da frase), na voz de
  * Configurações e pelo cache do servidor. Não cria nada e não conta como
  * ajuda. Clicar de novo recomeça; outra palavra para a anterior; o "Ouvir
- * tudo" pausa, e continua de onde estava.
+ * tudo" pausa, e continua de onde estava. Com o andaime
+ * `significado_ao_tocar` (VUL-47), abre também o balão com a leitura e o
+ * significado (fora do shadowing, em que o clique só ouve).
  */
 async function onListen(word: { start: number; end: number; text: string }) {
   // no meio de um passo do shadowing, a palavra esperaria a vez
   if (shadowing.active.value && shadowing.phase.value !== 'escolha') return
   if (readAloud.status.value === 'tocando') readAloud.pause()
   const range = { start: word.start, end: word.end }
+  if (tapMeaning.value && !shadowing.active.value) void onGlance(range)
   hearing.value = range
   const result = await wordAudio.playWord(word.text, adapter.value, {
     onEnd: () => {
@@ -650,6 +679,7 @@ onBeforeUnmount(() => {
         :reading-mode="readingOverText.mode.value"
         :show-all-readings="showAllReadings"
         :word-colors="wordColors.on.value"
+        :tap-meaning="tapMeaning"
         @listen="onListen"
         @doubt="onDoubt"
         @mark="onMark"
@@ -723,7 +753,7 @@ onBeforeUnmount(() => {
         />
 
         <div class="reader-hint">
-          Clique = ouve a palavra<template v-if="readingOverText.available.value"> (e mostra o {{ readingOverText.name.value }} escondido; P ou “Mostrar {{ readingOverText.name.value }}” mostra o de tudo)</template> · clique direito, segurar o dedo ou tecla de menu = ações da palavra (inclusive o shadowing a partir dela) · arraste = seleciona o trecho · ← → ou PageUp/PageDown viram a página · Esc fecha
+          Clique (ou Enter) = ouve a palavra<template v-if="tapMeaning"> e mostra a leitura e o significado</template><template v-if="readingOverText.available.value"> (e mostra o {{ readingOverText.name.value }} escondido; P ou “Mostrar {{ readingOverText.name.value }}” mostra o de tudo)</template> · clique direito, segurar o dedo ou tecla de menu = ações da palavra (inclusive o shadowing a partir dela) · arraste = seleciona o trecho · ← → ou PageUp/PageDown viram a página · Esc fecha
           <div class="legend">
             <span><i style="background: var(--mk-user)" />marcada por você</span>
             <span><i style="background: var(--mk-alvo)" />alvo do treino</span>

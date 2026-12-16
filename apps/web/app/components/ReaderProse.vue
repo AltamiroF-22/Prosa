@@ -46,6 +46,10 @@ import type { ReaderBubbleState } from '~/utils/readerBubble'
  * palavras (virando a página quando a próxima está na outra) e Enter (ou
  * espaço) ouve a palavra.
  *
+ * Com `tapMeaning` (VUL-47), o clique (ou o Enter) também abre o balão da
+ * leitura e do significado (quem pede é o leitor, no `listen`); dele, "Mais"
+ * abre o menu da palavra. Esc fecha o balão e devolve o foco à palavra.
+ *
  * A palavra que está tocando (`hearing`) ganha o mesmo roxo pastel da
  * palavra falada.
  *
@@ -92,6 +96,8 @@ const props = defineProps<{
   showAllReadings?: boolean
   /** As palavras em cores alternadas (VUL-58): a cor do texto troca de palavra em palavra. */
   wordColors?: boolean
+  /** O toque na palavra mostra a leitura e o significado (VUL-47): só muda o que se anuncia. */
+  tapMeaning?: boolean
 }>()
 
 /** A dupla de páginas visível, a partir de 0. */
@@ -566,7 +572,7 @@ function onBubbleOpen(open: boolean) {
 function markFromBubble() {
   const bubble = props.bubble
   if (!bubble) return
-  const term = bubble.kind === 'definicao' && bubble.view ? bubble.view.term : bubble
+  const term = bubble.kind !== 'traducao' && bubble.view ? bubble.view.term : bubble
   emit('mark', { start: term.start, end: term.end })
   emit('closeBubble')
 }
@@ -581,11 +587,25 @@ function openFromBubble(markId: number) {
  * tradução no sentido da frase, a mesma do menu (IA, só sob pedido). Ela
  * toma o lugar da definição no mesmo balão.
  */
-function translateFromBubble() {
+function translateFromBubble(scope: TranslationScope = 'palavra') {
   const bubble = props.bubble
-  if (bubble?.kind !== 'definicao' || !bubble.view) return
+  if (bubble?.kind === 'traducao' || !bubble?.view) return
   const { start, end } = bubble.view.term
-  emit('translate', { start, end, scope: 'palavra', phrase: !bubbleSingle.value })
+  emit('translate', { start, end, scope, phrase: !bubbleSingle.value })
+}
+
+/**
+ * "Mais", no balão do toque (VUL-47): o menu de sempre da palavra. O balão
+ * fecha antes, para o menu não disputar o foco com ele.
+ */
+async function moreFromBubble() {
+  const tokens = bubbleTokens.value
+  if (!tokens) return
+  const keyboard = bubbleKeyboard
+  bubbleKeyboard = false
+  emit('closeBubble')
+  await nextTick()
+  openMenu(tokens.from, tokens.to, { keyboard })
 }
 
 /* ---------- ponteiro: clicar, arrastar, segurar ---------- */
@@ -634,10 +654,12 @@ function finish() {
   openMenu(low.value, high.value)
 }
 
-function listen(index: number) {
+function listen(index: number, { keyboard = false } = {}) {
   const token = props.tokens[index]
   if (!token) return
   cursor.value = index
+  // o balão do toque (VUL-47), aberto pelo teclado: ao fechar, o foco volta para a palavra
+  bubbleKeyboard = keyboard
   reveal(token)
   emit('listen', { start: token.start, end: token.end, text: token.text })
 }
@@ -682,7 +704,7 @@ function onKey(event: KeyboardEvent, index: number) {
   }
   if (event.key === 'Enter' || event.key === ' ') {
     event.preventDefault()
-    listen(index)
+    listen(index, { keyboard: true })
     return
   }
   const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
@@ -731,7 +753,7 @@ onBeforeUnmount(() => {
     <div ref="viewport" class="book" :class="bookClass" :style="bookStyle" :lang="locale">
       <!-- Um span por token, cada um numa linha só: com white-space: pre-wrap,
            qualquer espaço a mais no template apareceria no meio do texto. -->
-      <div ref="root" class="prose" :style="proseStyle" role="group" aria-label="Texto. Setas andam pelas palavras, Enter ouve, a tecla de menu abre as ações." @focusin="onFocusIn">
+      <div ref="root" class="prose" :style="proseStyle" role="group" :aria-label="`Texto. Setas andam pelas palavras, Enter ouve${tapMeaning ? ' e mostra o significado' : ''}, a tecla de menu abre as ações.`" @focusin="onFocusIn">
         <span v-for="(token, index) in tokens" :key="token.start" :class="token.isWord ? ['w', classes(token, index), { fora: outside(token) }] : { fora: outside(token) }" :data-i="token.isWord ? index : undefined" :tabindex="token.isWord ? (index === tabStop ? 0 : -1) : undefined" :title="token.state === 'estudada' ? STUDIED_TITLE : token.state === 'sabida' ? KNOWN_TITLE : undefined" @pointerdown="token.isWord && start($event, index)" @contextmenu="token.isWord && onContextMenu($event, index)" @keydown="token.isWord && onKey($event, index)"><template v-if="withReadings && token.chars"><ruby v-for="(char, k) in token.chars" :key="k">{{ char.char }}<rt :class="{ esc: !shown(char, token) }">{{ char.reading ?? '' }}</rt></ruby></template><template v-else>{{ token.text }}</template></span>
       </div>
     </div>
@@ -760,7 +782,9 @@ onBeforeUnmount(() => {
           @close="emit('closeBubble')"
           @mark="markFromBubble"
           @open="openFromBubble"
-          @translate="translateFromBubble"
+          @translate="translateFromBubble()"
+          @sentence="translateFromBubble('frase')"
+          @more="moreFromBubble"
         />
       </template>
     </UPopover>

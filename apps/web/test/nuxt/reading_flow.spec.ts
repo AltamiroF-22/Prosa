@@ -42,15 +42,32 @@ const fake = vi.hoisted(() => {
     translations: [] as { scope: 'palavra' | 'frase'; textId: number; start: number; end: number }[],
     /** Sem IA no servidor: o corpo do 503/429. */
     translationFails: null as TranslationUnavailable | null,
-    /** Os pedidos do "Ver a definição". */
-    definitions: [] as { textId: number; start: number; end: number }[],
+    /** Os pedidos do "Ver a definição" (e do toque na palavra, com `glance`). */
+    definitions: [] as { textId: number; start: number; end: number; glance?: boolean }[],
   }
   /** Os sentidos de "trust" no dicionário falso. */
   const senses = [
     { id: 1, gloss: 'have confidence or faith in' },
     { id: 2, gloss: 'a trustworthy state or quality' },
   ]
-  return { state, senses }
+  /** A API do nível por idioma, em memória (trocada a cada teste). */
+  const settings = {
+    current: null as null | ReturnType<typeof import('../fakes/languageSettings').fakeLanguageSettings>,
+  }
+  return { state, senses, settings }
+})
+
+mockNuxtImport('useLanguageSettingsApi', () => () => fake.settings.current!.api)
+
+/**
+ * Os testes partem do avançado, sem andaimes: o clique numa palavra só ouve
+ * (VUL-10). O toque com o significado (VUL-47) liga o iniciante no teste.
+ */
+beforeEach(async () => {
+  const { fakeLanguageSettings } = await import('../fakes/languageSettings')
+  fake.settings.current = fakeLanguageSettings()
+  await fake.settings.current.api.update('en', { level: 'avancado' })
+  useLanguageSettingsStore().byLanguage = {}
 })
 
 mockNuxtImport('navigateTo', () => (to: unknown) => {
@@ -255,8 +272,8 @@ mockNuxtImport('useReadingApi', () => () => {
      * No dicionário falso, "trust" tem os sentidos do WordNet; "is" está lá
      * sem definição (palavra gramatical); o resto não está.
      */
-    async definition(textId: number, start: number, end: number) {
-      state.definitions.push({ textId, start, end })
+    async definition(textId: number, start: number, end: number, options: { glance?: boolean } = {}) {
+      state.definitions.push(options.glance ? { textId, start, end, glance: true } : { textId, start, end })
       const source = state.sources.find((item) => item.summary.textId === textId)!
       const text = source.body.slice(start, end)
       const known = text.toLowerCase() === 'trust'
@@ -270,6 +287,14 @@ mockNuxtImport('useReadingApi', () => () => {
               { partOfSpeech: 'n', gloss: 'a trustworthy state or quality' },
             ]
           : [],
+        // o toque (VUL-47): "trust" com o IPA, o português do sentido mais comum e outros sentidos
+        ...(options.glance
+          ? {
+              glance: known
+                ? { reading: 'ˈtɹəst', meaning: { lang: 'pt' as const, text: 'confiar' }, otherSenses: true }
+                : { reading: null, meaning: null, otherSenses: false },
+            }
+          : {}),
       }
     },
     async translateWord(textId: number, start: number, end: number) {
@@ -313,6 +338,7 @@ async function choose(label: string) {
 
 /** Os balões junto da palavra (saem num portal, fora da página montada). */
 const definitionPopover = () => document.querySelector<HTMLElement>('[data-testid="definition"]')
+const glanceBubble = () => document.querySelector<HTMLElement>('[data-testid="glance"]')
 const translationBubble = () => document.querySelector<HTMLElement>('[data-testid="translation"]')
 const text = (element: HTMLElement, selector: string) => element.querySelector(selector)?.textContent?.trim()
 
@@ -901,6 +927,104 @@ describe('Menu de ações do leitor', () => {
     await flushPromises()
     await choose('Marcar para estudar')
     expect(fake.state.marks).toHaveLength(1)
+  })
+
+  describe('tocar na palavra mostra a leitura e o significado (VUL-47)', () => {
+    async function beginner() {
+      await useLanguageSettingsStore().update('en', { level: 'iniciante' })
+    }
+
+    async function tap(element: { trigger: (event: string, init?: object) => Promise<void> }) {
+      await element.trigger('pointerdown', { button: 0 })
+      document.dispatchEvent(new Event('pointerup'))
+      await flushPromises()
+    }
+
+    it('no iniciante, um toque ouve e abre o balão, sem menu e sem criar nada', async () => {
+      await beginner()
+      const { word } = await openReader()
+      await tap(word('Trust'))
+
+      // ouve a palavra
+      expect(fake.state.clips.map((clip) => clip.text)).toEqual(['Trust'])
+      // e mostra a leitura e o significado, sem abrir o menu
+      expect(menuActions()).toEqual([])
+      const at = BODY.indexOf('Trust')
+      expect(fake.state.definitions).toEqual([{ textId: 1, start: at, end: at + 5, glance: true }])
+      const bubble = glanceBubble()!
+      expect(text(bubble, '.term .reading')).toBe('ˈtɹəst')
+      expect(text(bubble, '.meaning')).toBe('confiar')
+      // não escolhe o sentido da frase: só avisa
+      expect(bubble.querySelector('.others')!.textContent!.replace(/\s+/g, ' ')).toContain('Tem outros sentidos')
+      const buttons = [...bubble.querySelectorAll('button')].map((item) => item.textContent!.trim())
+      expect(buttons).toEqual(expect.arrayContaining(['Marcar para estudar', 'Traduzir a frase', 'Mais', 'Traduzir a palavra']))
+      // só lê
+      expect(fake.state.marks).toEqual([])
+      expect(fake.state.cards).toEqual([])
+      expect(fake.state.translations).toEqual([])
+
+      // Esc fecha
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      await flushPromises()
+      expect(glanceBubble()).toBeNull()
+    })
+
+    it('do balão: traduzir a frase, marcar e "Mais" (o menu de sempre)', async () => {
+      await beginner()
+      const { word } = await openReader()
+      const button = (label: string) =>
+        [...glanceBubble()!.querySelectorAll('button')].find((item) => item.textContent!.trim() === label)!
+
+      await tap(word('Trust'))
+      button('Traduzir a frase').click()
+      await flushPromises()
+      expect(fake.state.translations.map((item) => item.scope)).toEqual(['frase'])
+      expect(translationBubble()).not.toBeNull()
+
+      await tap(word('Trust'))
+      button('Mais').click()
+      await flushPromises()
+      expect(glanceBubble()).toBeNull()
+      expect(menuLabel()).toBe('Trust')
+      expect(menuActions()).toContain('Ver a definição')
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      await flushPromises()
+
+      await tap(word('Trust'))
+      button('Marcar para estudar').click()
+      await flushPromises()
+      expect(fake.state.marks).toHaveLength(1)
+      expect(glanceBubble()).toBeNull()
+    })
+
+    it('pelo teclado: Enter na palavra ouve e mostra o mesmo balão', async () => {
+      await beginner()
+      const { word } = await openReader()
+      await word('Trust').trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+
+      expect(fake.state.clips.map((clip) => clip.text)).toEqual(['Trust'])
+      expect(text(glanceBubble()!, '.meaning')).toBe('confiar')
+    })
+
+    it('palavra sem significado no dicionário: o balão diz e oferece traduzir a palavra', async () => {
+      await beginner()
+      const { word } = await openReader()
+      await tap(word('is'))
+
+      const bubble = glanceBubble()!
+      expect(text(bubble, '.none')).toBe('O dicionário não tem o significado desta palavra.')
+      expect(bubble.querySelector('.others')!.textContent).toContain('Traduzir a palavra')
+    })
+
+    it('fora do iniciante (andaime desligado), o clique continua só ouvindo', async () => {
+      const { word } = await openReader()
+      await tap(word('Trust'))
+
+      expect(fake.state.clips.map((clip) => clip.text)).toEqual(['Trust'])
+      expect(fake.state.definitions).toEqual([])
+      expect(glanceBubble()).toBeNull()
+    })
   })
 })
 

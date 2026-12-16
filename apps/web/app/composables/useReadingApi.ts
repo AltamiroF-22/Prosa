@@ -145,11 +145,19 @@ export function useReadingApi() {
 
     /**
      * As definições da palavra (ou do trecho) no próprio idioma, com a
-     * classe gramatical. Só consulta: não cria nada e não chama a IA.
+     * classe gramatical. Só consulta: não cria nada e não conta como ajuda.
+     * Com `glance` (o toque na palavra, VUL-47), vem também a leitura e o
+     * significado em português do sentido mais comum (o servidor pode
+     * gerar o português uma vez, para todos).
      */
-    async definition(textId: number, charStart: number, charEnd: number) {
+    async definition(
+      textId: number,
+      charStart: number,
+      charEnd: number,
+      { glance = false }: { glance?: boolean } = {}
+    ) {
       const response = await api<{ data: DefinitionView }>(`/texts/${textId}/definition`, {
-        query: { charStart, charEnd },
+        query: glance ? { charStart, charEnd, glance: true } : { charStart, charEnd },
       })
       return response.data
     },
