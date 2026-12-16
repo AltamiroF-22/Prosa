@@ -258,7 +258,7 @@ conforme a pessoa avança.
   "Quanto você já sabe de …?" (nada / um pouco / leio textos simples / leio bem, `LEVEL_OF_ANSWER`).
   "Depois" só adia até a página abrir de novo.
 - **Andaimes** (`SCAFFOLDS`): `leitura_no_texto` (VUL-46), `significado_ao_tocar` (VUL-47),
-  `traducao_da_frase` (VUL-48), `primeiro_contato` (VUL-52), `resposta_na_leitura` (VUL-53),
+  `traducao_da_frase` (VUL-48, ver "Tradução embaixo de cada frase"), `primeiro_contato` (VUL-52), `resposta_na_leitura` (VUL-53),
   `frase_curta` (VUL-54), `pecas` (VUL-55) e `palavras_em_cores` (VUL-58). Quais valem no idioma
   diz `adapter.scaffolds` (o inglês não tem os dois da leitura nem as palavras em cores). O padrão:
   o iniciante tem todos; o intermediário, a leitura sobre o texto e o significado ao tocar; o
@@ -281,6 +281,32 @@ conforme a pessoa avança.
   `scaffolds?` (por andaime: `true`, `false` ou nulo, que volta ao padrão)).
 - **Testes:** `tests/functional/language_settings_api.spec.ts`; no front, `test/fakes/languageSettings.ts`
   é a API em memória (com as regras do shared) para trocar o `useLanguageSettingsApi`.
+
+## Tradução embaixo de cada frase (VUL-48)
+
+A leitura "com apoio": embaixo de cada frase do leitor, a tradução em português, menor e apagada.
+
+- **Andaime** `traducao_da_frase` (`useSentenceTranslation`): liga no "Aa" e em Configurações. A
+  tradução fica escondida até tocar em "ver tradução" (ou T na palavra); "Sempre à mostra" no "Aa" é
+  `useReaderSettings().translationAlways` (neste navegador). Escondida, guarda o lugar
+  (`visibility: hidden`): mostrar não muda a página.
+- **As frases saem do servidor** (`textSentences`, no shared: o mesmo corte do `sentenceAround`, então
+  a chave do cache bate com a da tradução da frase do menu). Frase sem letra nem número fica de fora.
+- **API** (`ReaderTranslationService`): `GET /texts/:id/sentence-translations` (todas as frases, com o
+  que já está traduzido, sem IA) e `POST` (`charStart`, `charEnd`): traduz as que faltam no trecho
+  numa chamada só (até `MAX_BATCH_SENTENCES` 30 e `MAX_BATCH_CHARS` 4.000; `more` diz que sobrou).
+  Mesmo cache (`reader_translations`, `scope = 'frase'`), mesmas chaves e limites,
+  `ai_calls.purpose = 'traducao_frases'` com `items` = frases. Item da IA com id não pedido, repetido
+  ou vazio sai (a frase fica sem tradução); nenhum que preste: mais uma vez.
+- **Só a página aberta e a seguinte**: o `ReaderProse` avisa (`visible`) o trecho dessas duas duplas;
+  o leitor pede cada frase uma vez por abertura. A tradução chegando muda a página (o livro remede e
+  mantém a âncora) e pode pedir mais.
+- **No livro**: a tradução é um bloco depois do token em que a frase termina; o espaço até a próxima
+  frase sai e, das quebras de linha, uma (o parágrafo continua separado). `break-before: avoid` evita
+  a tradução no topo da coluna seguinte, longe da frase.
+- **Sem IA**: avisa uma vez e mostra só o que já havia traduzido. **Não conta como ajuda.**
+- **Testes:** `reader_translation_api.spec.ts` (grupo "a tradução embaixo de cada frase", com A e B);
+  no front, `reading_flow.spec.ts`.
 
 ## Pinyin sobre o texto (VUL-46)
 

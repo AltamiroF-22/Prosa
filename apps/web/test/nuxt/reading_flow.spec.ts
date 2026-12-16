@@ -6,6 +6,7 @@ import {
   getLanguageAdapter,
   sentenceAround,
   textExcerpt,
+  textSentences,
   type MarkView,
   type SourceSummary,
   type TextView,
@@ -42,6 +43,9 @@ const fake = vi.hoisted(() => {
     translations: [] as { scope: 'palavra' | 'frase'; textId: number; start: number; end: number }[],
     /** Sem IA no servidor: o corpo do 503/429. */
     translationFails: null as TranslationUnavailable | null,
+    /** A tradução embaixo de cada frase (VUL-48): os trechos pedidos e as frases já traduzidas. */
+    sentenceBatches: [] as { textId: number; start: number; end: number }[],
+    translatedSentences: new Set<string>(),
     /** Os pedidos do "Ver a definição" (e do toque na palavra, com `glance`). */
     definitions: [] as { textId: number; start: number; end: number; glance?: boolean }[],
   }
@@ -315,7 +319,31 @@ mockNuxtImport('useReadingApi', () => () => {
       const sentence = sentenceAround(en, source.body, start, end)
       return { sentence, translation: `em português: ${sentence.text}`, cached: false }
     },
+    async sentenceTranslations(textId: number) {
+      const source = state.sources.find((item) => item.summary.textId === textId)!
+      return { textId, sentences: sentencesOf(source.body), more: false }
+    },
+    async translateSentences(textId: number, start: number, end: number) {
+      state.sentenceBatches.push({ textId, start, end })
+      if (state.translationFails) {
+        const error = new FetchError('sem IA')
+        Object.assign(error, { status: 503, data: state.translationFails })
+        throw error
+      }
+      const source = state.sources.find((item) => item.summary.textId === textId)!
+      const inRange = sentencesOf(source.body).filter((item) => item.end > start && item.start < end)
+      for (const item of inRange) state.translatedSentences.add(source.body.slice(item.start, item.end))
+      return { textId, sentences: sentencesOf(source.body).filter((item) => inRange.some((x) => x.start === item.start)), more: false }
+    },
     async saveProgress() {},
+  }
+
+  /** As frases do texto, com a tradução das que já foram pedidas. */
+  function sentencesOf(body: string) {
+    return textSentences(en, body).map(({ start, end }) => {
+      const sentence = body.slice(start, end)
+      return { start, end, translation: state.translatedSentences.has(sentence) ? `pt: ${sentence}` : null }
+    })
   }
 })
 
@@ -358,6 +386,8 @@ describe('Fontes → Leitor → fila', () => {
       translations: [],
       definitions: [],
       translationFails: null,
+      sentenceBatches: [],
+      translatedSentences: new Set(),
     })
     players.length = 0
     vi.stubGlobal('Audio', FakeAudio)
@@ -506,6 +536,9 @@ describe('Fontes → Leitor → fila', () => {
     expect(fake.state.marks).toEqual([])
     expect(leitor.find('aside').text()).toContain('Nada marcado ainda')
     expect(leitor.findAll('.w.user')).toHaveLength(0)
+    // desmontadas, para a página não reagir nos testes seguintes
+    leitor.unmount()
+    fontes.unmount()
   })
 })
 
@@ -520,6 +553,8 @@ describe('Menu de ações do leitor', () => {
       translations: [],
       definitions: [],
       translationFails: null,
+      sentenceBatches: [],
+      translatedSentences: new Set(),
     })
     players.length = 0
     vi.stubGlobal('Audio', FakeAudio)
@@ -887,6 +922,7 @@ describe('Menu de ações do leitor', () => {
       align: 'justificado',
       pages: 'uma',
       readingAlways: false,
+      translationAlways: false,
     })
 
     button('Voltar ao padrão').click()
@@ -927,6 +963,106 @@ describe('Menu de ações do leitor', () => {
     await flushPromises()
     await choose('Marcar para estudar')
     expect(fake.state.marks).toHaveLength(1)
+  })
+
+  describe('a tradução embaixo de cada frase (VUL-48)', () => {
+    const lines = (leitor: { findAll: (selector: string) => { text: () => string }[] }) =>
+      leitor.findAll('[data-testid="sentence-translation"]').map((item) => item.text())
+    const shown = (leitor: { findAll: (selector: string) => { classes: () => string[] }[] }) =>
+      leitor.findAll('.trad-text').map((item) => !item.classes().includes('esc'))
+
+    it('no iniciante: traduz as frases da página, escondidas até tocar em "ver tradução"', async () => {
+      await useLanguageSettingsStore().update('en', { level: 'iniciante' })
+      const { leitor } = await openReader()
+
+      // uma chamada só, com as frases da página (aqui, o texto inteiro)
+      expect(fake.state.sentenceBatches).toEqual([
+        { textId: 1, start: 0, end: BODY.indexOf('slowly.') + 7 },
+      ])
+      expect(leitor.findAll('.trad-text').map((item) => item.text())).toEqual([
+        'pt: People talk a lot.',
+        'pt: Trust is built slowly.',
+      ])
+      // escondidas (guardam o lugar), com o "ver tradução" por cima
+      expect(shown(leitor)).toEqual([false, false])
+      expect(leitor.findAll('.trad-show')).toHaveLength(2)
+
+      await leitor.findAll('.trad-show')[1]!.trigger('click')
+      expect(shown(leitor)).toEqual([false, true])
+
+      // T na palavra mostra a da frase dela
+      await leitor.findAll('.w').find((item) => item.text() === 'People')!.trigger('keydown', { key: 't' })
+      expect(shown(leitor)).toEqual([true, true])
+
+      // não conta como ajuda e não cria nada
+      expect(fake.state.cards).toEqual([])
+      expect(fake.state.marks).toEqual([])
+      expect(fake.state.translations).toEqual([])
+    })
+
+    it('"Sempre à mostra" no "Aa" mostra todas, sem tocar', async () => {
+      await useLanguageSettingsStore().update('en', { level: 'iniciante' })
+      useReaderSettings().settings.value.translationAlways = true
+      const { leitor } = await openReader()
+
+      expect(shown(leitor)).toEqual([true, true])
+      expect(leitor.findAll('.trad-show')).toHaveLength(0)
+      useReaderSettings().reset()
+    })
+
+    it('o que já foi traduzido não vai de novo ao servidor', async () => {
+      await useLanguageSettingsStore().update('en', { level: 'iniciante' })
+      fake.state.translatedSentences.add('People talk a lot.')
+      fake.state.translatedSentences.add('Trust is built slowly.')
+      const { leitor } = await openReader()
+
+      expect(fake.state.sentenceBatches).toEqual([])
+      expect(lines(leitor)).toHaveLength(2)
+    })
+
+    it('fora do iniciante (andaime desligado), nada é traduzido', async () => {
+      const { leitor } = await openReader()
+
+      expect(fake.state.sentenceBatches).toEqual([])
+      expect(lines(leitor)).toEqual([])
+    })
+
+    it('sem IA: avisa uma vez e o leitor fica como sempre', async () => {
+      await useLanguageSettingsStore().update('en', { level: 'iniciante' })
+      fake.state.translationFails = {
+        code: 'nao_configurado',
+        message: 'Não há IA configurada para traduzir. Cadastre uma chave em Configurações.',
+      }
+      const { leitor, word } = await openReader()
+
+      expect(fake.state.sentenceBatches).toHaveLength(1)
+      expect(lines(leitor)).toEqual([])
+      const titles = useToast().toasts.value.map((item) => item.title)
+      expect(titles).toContain(
+        'A tradução das frases não está disponível: Não há IA configurada para traduzir. Cadastre uma chave em Configurações.'
+      )
+
+      // o resto continua funcionando
+      await word('Trust').trigger('contextmenu')
+      await flushPromises()
+      await choose('Marcar para estudar')
+      expect(fake.state.marks).toHaveLength(1)
+      expect(fake.state.sentenceBatches).toHaveLength(1)
+    })
+
+    it('o "Aa" liga e desliga a tradução das frases', async () => {
+      const { leitor } = await openReader()
+      expect(lines(leitor)).toEqual([])
+
+      await useSentenceTranslation('en').set(true)
+      await flushPromises()
+      expect(fake.state.sentenceBatches).toHaveLength(1)
+      expect(lines(leitor)).toHaveLength(2)
+
+      await useSentenceTranslation('en').set(false)
+      await flushPromises()
+      expect(lines(leitor)).toEqual([])
+    })
   })
 
   describe('tocar na palavra mostra a leitura e o significado (VUL-47)', () => {
@@ -1056,6 +1192,8 @@ describe('Estante do leitor (VUL-24)', () => {
       translations: [],
       definitions: [],
       translationFails: null,
+      sentenceBatches: [],
+      translatedSentences: new Set(),
     })
     const session = useSessionStore()
     session.user = { id: 1, fullName: 'Ana', email: 'ana@prosa.test', role: 'member' }

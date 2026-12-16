@@ -4,7 +4,8 @@ import type { LanguageCode, ReadingOverTextMode } from '@prosa/shared'
 /**
  * O "Aa" do leitor: tamanho da letra, entrelinha, fonte, alinhamento e
  * páginas por vez; no mandarim, também o pinyin sobre o texto (VUL-46) e
- * as palavras em cores alternadas (VUL-58).
+ * as palavras em cores alternadas (VUL-58); e a tradução embaixo de cada
+ * frase (VUL-48).
  * Muda na hora, e o livro guarda a página em que se estava.
  */
 const props = defineProps<{ language?: LanguageCode }>()
@@ -31,6 +32,24 @@ const wordColors = useWordColors(() => props.language)
 
 function setWordColors(on: boolean) {
   wordColors.set(on).catch((cause: unknown) => {
+    toast.add({ title: apiErrorMessage(cause), color: 'error' })
+  })
+}
+
+const translation = useSentenceTranslation(() => props.language)
+const translationModes = [
+  { value: 'tocar' as const, label: 'Ao tocar' },
+  { value: 'sempre' as const, label: 'Sempre à mostra' },
+]
+const translationMode = computed({
+  get: () => (translation.always.value ? 'sempre' : 'tocar'),
+  set: (mode: 'tocar' | 'sempre') => {
+    translation.always.value = mode === 'sempre'
+  },
+})
+
+function setTranslation(on: boolean) {
+  translation.set(on).catch((cause: unknown) => {
     toast.add({ title: apiErrorMessage(cause), color: 'error' })
   })
 }
@@ -122,6 +141,24 @@ const pages = [
       />
       <p class="hint">
         A cor troca de palavra em palavra, para ver onde cada uma começa e termina.
+      </p>
+    </div>
+
+    <div v-if="translation.available.value" class="row" data-testid="sentence-translation">
+      <USwitch
+        :model-value="translation.on.value"
+        label="Tradução embaixo de cada frase"
+        @update:model-value="setTranslation"
+      />
+      <SegmentedSwitch
+        v-if="translation.on.value"
+        v-model="translationMode"
+        class="mt-2"
+        :options="translationModes"
+        label="Quando mostrar a tradução"
+      />
+      <p class="hint">
+        Em português, pela IA. Ao tocar: tente ler primeiro e toque em “ver tradução” (ou T na palavra). Não conta como ajuda.
       </p>
     </div>
 

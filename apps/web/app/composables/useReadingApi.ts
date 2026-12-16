@@ -11,6 +11,7 @@ import type {
   ReviewTranslationView,
   SenseChoice,
   SentenceTranslationView,
+  SentenceTranslationsView,
   WordTranslationView,
   SourceKind,
   SourceSummary,
@@ -184,6 +185,30 @@ export function useReadingApi() {
         method: 'POST',
         body: { charStart, charEnd },
       })
+      return response.data
+    },
+
+    /**
+     * O modo "com apoio" (VUL-48): as frases do texto, com o que já está
+     * traduzido. Não chama a IA.
+     */
+    async sentenceTranslations(textId: number) {
+      const response = await api<{ data: SentenceTranslationsView }>(
+        `/texts/${textId}/sentence-translations`
+      )
+      return response.data
+    },
+
+    /**
+     * Traduz as frases que faltam no trecho (a página aberta e a seguinte),
+     * numa chamada só à IA no servidor. Sem IA: 429/503 com
+     * TranslationUnavailable.
+     */
+    async translateSentences(textId: number, charStart: number, charEnd: number) {
+      const response = await api<{ data: SentenceTranslationsView }>(
+        `/texts/${textId}/sentence-translations`,
+        { method: 'POST', body: { charStart, charEnd } }
+      )
       return response.data
     },
 

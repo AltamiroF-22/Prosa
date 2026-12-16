@@ -6,6 +6,7 @@ import {
   TRANSLATION_ERROR_CODES,
   type MarkView,
   type TranslationScope,
+  type TextSentence,
   type TextView,
   type TranslationUnavailable,
   type UnmarkResult,
@@ -369,6 +370,117 @@ function closeBubble() {
   bubble.value = null
 }
 
+/* ---------- a leitura "com apoio" (VUL-48): a tradução embaixo de cada frase ---------- */
+const sentenceTranslation = useSentenceTranslation(
+  () => view.value?.text.language ?? preferences.language
+)
+/** As frases do texto aberto e a tradução de cada uma (null: o modo está desligado). */
+const sentences = ref<TextSentence[] | null>(null)
+/** A IA não está disponível (sem chave, no limite): o modo avisou e ficou só com o que já havia. */
+const translationBlocked = ref(false)
+/** As frases (pelo início) já pedidas ao servidor: cada uma vai uma vez por abertura. */
+const askedSentences = new Set<number>()
+/** O trecho da dupla aberta e da seguinte, que o livro avisa. */
+let visibleRange: { start: number; end: number } | null = null
+/** As frases de qual abertura estão sendo traduzidas agora (0: nenhuma). */
+let translatingFor = 0
+let sentencesFor = 0
+
+/** As frases que o livro mostra: sem IA, só as que já têm tradução (o resto fica como hoje). */
+const shownSentences = computed(() => {
+  const list = sentences.value
+  if (!list) return null
+  return translationBlocked.value ? list.filter((sentence) => sentence.translation !== null) : list
+})
+
+watch(
+  [() => view.value?.text.id, sentenceTranslation.on],
+  async ([id, on]) => {
+    const current = ++sentencesFor
+    sentences.value = null
+    translationBlocked.value = false
+    askedSentences.clear()
+    if (!id || !on) return
+    try {
+      const result = await reading.sentenceTranslations(id)
+      if (current !== sentencesFor) return
+      sentences.value = result.sentences
+      void translateVisible()
+    } catch (cause) {
+      if (current === sentencesFor) toast.add({ title: apiErrorMessage(cause), color: 'error' })
+    }
+  },
+  { immediate: true }
+)
+
+function onVisible(range: { start: number; end: number }) {
+  visibleRange = range
+  void translateVisible()
+}
+
+/**
+ * Traduz as frases da dupla aberta e da seguinte que ainda não têm
+ * tradução (não o texto inteiro), numa chamada só. O que já foi traduzido
+ * volta do servidor sem gastar. Sem IA, avisa uma vez e o leitor segue
+ * como sempre. Não conta como ajuda nos cards.
+ */
+async function translateVisible() {
+  const list = sentences.value
+  const range = visibleRange
+  const id = view.value?.text.id
+  if (!list || !range || !id || translatingFor === sentencesFor || translationBlocked.value) return
+  const missing = list.filter(
+    (sentence) =>
+      sentence.translation === null &&
+      !askedSentences.has(sentence.start) &&
+      sentence.end > range.start &&
+      sentence.start < range.end
+  )
+  if (missing.length === 0) return
+  for (const sentence of missing) askedSentences.add(sentence.start)
+
+  const current = sentencesFor
+  translatingFor = current
+  let again = false
+  try {
+    const result = await reading.translateSentences(id, missing[0]!.start, missing.at(-1)!.end)
+    if (current !== sentencesFor || !sentences.value) return
+    const fresh = new Map(result.sentences.map((sentence) => [sentence.start, sentence.translation]))
+    sentences.value = sentences.value.map((sentence) => {
+      const translation = fresh.get(sentence.start)
+      return translation ? { ...sentence, translation } : sentence
+    })
+    // ficaram frases para o próximo pedido (o limite de uma chamada)
+    if (result.more) {
+      for (const sentence of result.sentences) {
+        if (sentence.translation === null) askedSentences.delete(sentence.start)
+      }
+      again = true
+    }
+  } catch (cause) {
+    if (current !== sentencesFor) return
+    const unavailable =
+      cause instanceof FetchError &&
+      (TRANSLATION_ERROR_CODES as readonly string[]).includes(
+        (cause.data as TranslationUnavailable | undefined)?.code ?? ''
+      )
+    if (unavailable) {
+      translationBlocked.value = true
+      toast.add({
+        title: `A tradução das frases não está disponível: ${translationError(cause)}`,
+        color: 'neutral',
+      })
+    } else {
+      // sem rede: tenta de novo na próxima virada de página
+      for (const sentence of missing) askedSentences.delete(sentence.start)
+      toast.add({ title: apiErrorMessage(cause), color: 'error' })
+    }
+  } finally {
+    if (translatingFor === current) translatingFor = 0
+  }
+  if (again) void translateVisible()
+}
+
 /* ---------- a análise do sentido, que chega depois ---------- */
 const polls = new Map<number, number>()
 let pollTimer: ReturnType<typeof setInterval> | undefined
@@ -680,6 +792,8 @@ onBeforeUnmount(() => {
         :show-all-readings="showAllReadings"
         :word-colors="wordColors.on.value"
         :tap-meaning="tapMeaning"
+        :sentences="shownSentences"
+        :translations-shown="sentenceTranslation.always.value"
         @listen="onListen"
         @doubt="onDoubt"
         @mark="onMark"
@@ -691,6 +805,7 @@ onBeforeUnmount(() => {
         @define="onDefine"
         @close-bubble="closeBubble"
         @layout="onLayout"
+        @visible="onVisible"
       />
 
       <nav class="pager" aria-label="Páginas">
@@ -753,7 +868,7 @@ onBeforeUnmount(() => {
         />
 
         <div class="reader-hint">
-          Clique (ou Enter) = ouve a palavra<template v-if="tapMeaning"> e mostra a leitura e o significado</template><template v-if="readingOverText.available.value"> (e mostra o {{ readingOverText.name.value }} escondido; P ou “Mostrar {{ readingOverText.name.value }}” mostra o de tudo)</template> · clique direito, segurar o dedo ou tecla de menu = ações da palavra (inclusive o shadowing a partir dela) · arraste = seleciona o trecho · ← → ou PageUp/PageDown viram a página · Esc fecha
+          Clique (ou Enter) = ouve a palavra<template v-if="tapMeaning"> e mostra a leitura e o significado</template><template v-if="readingOverText.available.value"> (e mostra o {{ readingOverText.name.value }} escondido; P ou “Mostrar {{ readingOverText.name.value }}” mostra o de tudo)</template> <template v-if="shownSentences"> · “ver tradução” (ou T na palavra) = a tradução da frase</template> · clique direito, segurar o dedo ou tecla de menu = ações da palavra (inclusive o shadowing a partir dela) · arraste = seleciona o trecho · ← → ou PageUp/PageDown viram a página · Esc fecha
           <div class="legend">
             <span><i style="background: var(--mk-user)" />marcada por você</span>
             <span><i style="background: var(--mk-alvo)" />alvo do treino</span>

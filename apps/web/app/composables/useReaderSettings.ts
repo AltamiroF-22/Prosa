@@ -22,6 +22,12 @@ export interface ReaderSettings {
    * `leitura_no_texto` (ver useReadingOverText).
    */
   readingAlways: boolean
+  /**
+   * A tradução embaixo de cada frase sempre à mostra, sem tocar: o
+   * "sempre" do "Aa". Ligar e desligar a tradução é o andaime
+   * `traducao_da_frase` (ver useSentenceTranslation).
+   */
+  translationAlways: boolean
 }
 
 const STORAGE_KEY = 'prosa.leitor.ajustes'
@@ -35,6 +41,7 @@ export const READER_DEFAULTS: Readonly<ReaderSettings> = Object.freeze({
   align: 'esquerda',
   pages: 'auto',
   readingAlways: false,
+  translationAlways: false,
 })
 
 /** Quanto cada entrelinha multiplica a do idioma. */
@@ -66,6 +73,7 @@ export function parseReaderSettings(raw: string | null): ReaderSettings {
     align: pick(stored.align, ['esquerda', 'justificado'], READER_DEFAULTS.align),
     pages: pick(stored.pages, ['auto', 'uma', 'duas'], READER_DEFAULTS.pages),
     readingAlways: stored.readingAlways === true,
+    translationAlways: stored.translationAlways === true,
   }
 }
 

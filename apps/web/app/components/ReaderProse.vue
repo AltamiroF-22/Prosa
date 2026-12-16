@@ -7,6 +7,7 @@ import {
   type CharReading,
   type ReadingOverTextMode,
   type TextMark,
+  type TextSentence,
   type TranslationScope,
 } from '@prosa/shared'
 import { READER_DEFAULTS, READER_LINE_HEIGHTS, type ReaderSettings } from '~/composables/useReaderSettings'
@@ -77,6 +78,14 @@ import type { ReaderBubbleState } from '~/utils/readerBubble'
  * (`doubt`): o servidor o mostra por alguns dias. O pinyin escondido ocupa
  * o mesmo lugar (só fica invisível), para a página não mudar quando um
  * caractere o perde ou ganha.
+ *
+ * Na leitura "com apoio" (VUL-48, `sentences`), cada frase ganha embaixo a
+ * tradução em português, menor e apagada. Ela fica escondida (guardando o
+ * lugar) até a pessoa tocar em "ver tradução", ou na palavra com T; com
+ * `translationsShown`, fica sempre à mostra. Depois de cada frase, o texto
+ * continua na linha seguinte (os espaços entre as frases saem; a quebra de
+ * parágrafo fica). O livro avisa (`visible`) o trecho da dupla aberta e da
+ * seguinte: é o que se traduz.
  */
 const props = defineProps<{
   tokens: AnalyzedToken[]
@@ -98,6 +107,10 @@ const props = defineProps<{
   wordColors?: boolean
   /** O toque na palavra mostra a leitura e o significado (VUL-47): só muda o que se anuncia. */
   tapMeaning?: boolean
+  /** A leitura "com apoio" (VUL-48): as frases e a tradução de cada uma; null, desligada. */
+  sentences?: TextSentence[] | null
+  /** A tradução sempre à mostra, sem tocar. */
+  translationsShown?: boolean
 }>()
 
 /** A dupla de páginas visível, a partir de 0. */
@@ -120,6 +133,8 @@ const emit = defineEmits<{
   layout: [layout: { spreads: number; columns: number; perSpread: number }]
   /** A pessoa pediu o pinyin de caracteres que estavam escondidos (o sinal de dúvida). */
   doubt: [characters: { character: string; reading: string }[]]
+  /** O trecho da dupla aberta e da seguinte (só na leitura "com apoio"). */
+  visible: [range: { start: number; end: number }]
 }>()
 
 const STUDIED_TITLE = 'Você já estudou (ou já sabe) um sentido desta palavra'
@@ -177,6 +192,72 @@ const alternate = computed(() => {
   return result
 })
 
+/*
+ * ---------- a tradução embaixo de cada frase (VUL-48) ----------
+ * A tradução entra depois do token em que a frase termina (`cut`: até onde
+ * o token é da frase). O espaço que vem depois da frase sai, porque a
+ * frase seguinte já começa numa linha nova; das quebras de linha, uma sai
+ * (a tradução já quebrou) e as outras ficam, para o parágrafo continuar
+ * separado.
+ */
+const translationBreaks = computed(() => {
+  const at = new Map<number, { sentence: TextSentence; cut: number }>()
+  const gaps = new Set<number>()
+  const list = props.sentences
+  if (!list?.length) return { at, gaps }
+  let index = 0
+  for (const sentence of list) {
+    while (index < props.tokens.length && props.tokens[index]!.end < sentence.end) index++
+    const token = props.tokens[index]
+    if (!token || token.start >= sentence.end) continue
+    const cut = token.isWord ? token.text.length : sentence.end - token.start
+    at.set(index, { sentence, cut })
+    const next = props.tokens[index + 1]
+    if (cut >= token.text.length && next && !next.isWord) gaps.add(index + 1)
+  }
+  return { at, gaps }
+})
+
+/** Tira o espaço do começo do trecho e uma das quebras de linha (a tradução já quebrou). */
+function afterBreak(text: string) {
+  const lead = /^\s*/.exec(text)?.[0] ?? ''
+  const lines = lead.split('\n').length - 1
+  return '\n'.repeat(Math.max(0, lines - 1)) + text.slice(lead.length)
+}
+
+/** O texto de um token que não é palavra, até o fim da frase (se ela termina nele). */
+function leading(token: AnalyzedToken, index: number) {
+  const cut = translationBreaks.value.at.get(index)?.cut
+  const text = cut !== undefined ? token.text.slice(0, cut) : token.text
+  return translationBreaks.value.gaps.has(index) ? afterBreak(text) : text
+}
+
+/** O resto do token depois do fim da frase (o espaço até a próxima), ou null. */
+function trailing(token: AnalyzedToken, index: number) {
+  const cut = translationBreaks.value.at.get(index)?.cut
+  if (cut === undefined || cut >= token.text.length) return null
+  return afterBreak(token.text.slice(cut)) || null
+}
+
+/** As traduções que a pessoa abriu (pelo início da frase). */
+const shownTranslations = ref(new Set<number>())
+
+function translationShown(sentence: TextSentence) {
+  return !!props.translationsShown || shownTranslations.value.has(sentence.start)
+}
+
+function toggleTranslation(sentence: TextSentence) {
+  if (props.translationsShown) return
+  const next = new Set(shownTranslations.value)
+  if (!next.delete(sentence.start)) next.add(sentence.start)
+  shownTranslations.value = next
+}
+
+/** A frase do token (para o T na palavra). */
+function sentenceOf(token: AnalyzedToken) {
+  return props.sentences?.find((sentence) => token.start >= sentence.start && token.end <= sentence.end) ?? null
+}
+
 const selection = reactive({ active: false, from: -1, to: -1 })
 
 const low = computed(() => Math.min(selection.from, selection.to))
@@ -225,7 +306,7 @@ function classes(token: AnalyzedToken, index: number) {
 }
 
 /** Fora da frase do shadowing: apagado. */
-function outside(token: AnalyzedToken) {
+function outside(token: { start: number; end: number }) {
   return !!props.focus && !overlaps(token, props.focus)
 }
 
@@ -238,7 +319,7 @@ function inMenu(index: number) {
   return !!target && index >= target.from && index <= target.to
 }
 
-function overlaps(token: AnalyzedToken, range: { start: number; end: number } | null | undefined) {
+function overlaps(token: { start: number; end: number }, range: { start: number; end: number } | null | undefined) {
   return !!range && token.start < range.end && token.end > range.start
 }
 
@@ -324,6 +405,26 @@ function measure() {
     measuring = false
   })
   emit('layout', { ...layout, perSpread: next.perSpread })
+  emitVisible()
+}
+
+/** O trecho das palavras da dupla aberta e da seguinte: é o que se traduz. */
+function emitVisible() {
+  if (!props.sentences) return
+  let start = Infinity
+  let end = -1
+  // sem largura (ainda sem layout), o texto é uma dupla só, como no measure
+  const flat = geometry.value.width <= 0
+  for (const element of wordElements()) {
+    const spread = flat ? 0 : spreadOf(element.offsetLeft, geometry.value)
+    if (spread < page.value) continue
+    if (spread > page.value + 1) break
+    const token = props.tokens[Number(element.dataset.i)]
+    if (!token) continue
+    start = Math.min(start, token.start)
+    end = Math.max(end, token.end)
+  }
+  if (end > start) emit('visible', { start, end })
 }
 
 /** Remede depois que o DOM (e as fontes) se acomodaram. */
@@ -339,6 +440,7 @@ watch(page, (value) => {
   }
   // a pessoa virou a página: a âncora passa a ser a primeira palavra da nova dupla
   if (!measuring) anchor = firstWordOn(value)
+  emitVisible()
 })
 
 watch(() => props.tokens, () => {
@@ -347,10 +449,13 @@ watch(() => props.tokens, () => {
 })
 // o pinyin por cima muda a altura das linhas: a página continua na mesma palavra
 watch(() => [look.value, perSpread.value, withReadings.value], remeasure, { deep: true })
+// a tradução embaixo das frases (ligar, desligar, chegar) muda a altura do texto
+watch(() => props.sentences, remeasure)
 watch(
   () => props.tokens[0]?.text + String(props.tokens.length),
   () => {
     revealed.value = new Set()
+    shownTranslations.value = new Set()
   }
 )
 
@@ -707,6 +812,15 @@ function onKey(event: KeyboardEvent, index: number) {
     listen(index, { keyboard: true })
     return
   }
+  // T: mostra (ou esconde) a tradução da frase da palavra
+  if ((event.key === 't' || event.key === 'T') && props.sentences) {
+    const sentence = sentenceOf(props.tokens[index]!)
+    if (sentence?.translation) {
+      event.preventDefault()
+      toggleTranslation(sentence)
+    }
+    return
+  }
   const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
   if (step === 0) return
   event.preventDefault()
@@ -753,8 +867,8 @@ onBeforeUnmount(() => {
     <div ref="viewport" class="book" :class="bookClass" :style="bookStyle" :lang="locale">
       <!-- Um span por token, cada um numa linha só: com white-space: pre-wrap,
            qualquer espaço a mais no template apareceria no meio do texto. -->
-      <div ref="root" class="prose" :style="proseStyle" role="group" :aria-label="`Texto. Setas andam pelas palavras, Enter ouve${tapMeaning ? ' e mostra o significado' : ''}, a tecla de menu abre as ações.`" @focusin="onFocusIn">
-        <span v-for="(token, index) in tokens" :key="token.start" :class="token.isWord ? ['w', classes(token, index), { fora: outside(token) }] : { fora: outside(token) }" :data-i="token.isWord ? index : undefined" :tabindex="token.isWord ? (index === tabStop ? 0 : -1) : undefined" :title="token.state === 'estudada' ? STUDIED_TITLE : token.state === 'sabida' ? KNOWN_TITLE : undefined" @pointerdown="token.isWord && start($event, index)" @contextmenu="token.isWord && onContextMenu($event, index)" @keydown="token.isWord && onKey($event, index)"><template v-if="withReadings && token.chars"><ruby v-for="(char, k) in token.chars" :key="k">{{ char.char }}<rt :class="{ esc: !shown(char, token) }">{{ char.reading ?? '' }}</rt></ruby></template><template v-else>{{ token.text }}</template></span>
+      <div ref="root" class="prose" :style="proseStyle" role="group" :aria-label="`Texto. Setas andam pelas palavras, Enter ouve${tapMeaning ? ' e mostra o significado' : ''}${sentences ? ', T mostra a tradução da frase' : ''}, a tecla de menu abre as ações.`" @focusin="onFocusIn">
+        <template v-for="(token, index) in tokens" :key="token.start"><span :class="token.isWord ? ['w', classes(token, index), { fora: outside(token) }] : { fora: outside(token) }" :data-i="token.isWord ? index : undefined" :tabindex="token.isWord ? (index === tabStop ? 0 : -1) : undefined" :title="token.state === 'estudada' ? STUDIED_TITLE : token.state === 'sabida' ? KNOWN_TITLE : undefined" @pointerdown="token.isWord && start($event, index)" @contextmenu="token.isWord && onContextMenu($event, index)" @keydown="token.isWord && onKey($event, index)"><template v-if="withReadings && token.chars"><ruby v-for="(char, k) in token.chars" :key="k">{{ char.char }}<rt :class="{ esc: !shown(char, token) }">{{ char.reading ?? '' }}</rt></ruby></template><template v-else>{{ token.isWord ? token.text : leading(token, index) }}</template></span><span v-if="translationBreaks.at.get(index)" class="trad" :class="{ fora: outside(translationBreaks.at.get(index)!.sentence) }" lang="pt-BR" data-testid="sentence-translation"><span v-if="translationBreaks.at.get(index)!.sentence.translation === null" class="trad-wait">traduzindo…</span><template v-else><span class="trad-text" :class="{ esc: !translationShown(translationBreaks.at.get(index)!.sentence) }" :aria-hidden="!translationShown(translationBreaks.at.get(index)!.sentence)" @click="toggleTranslation(translationBreaks.at.get(index)!.sentence)">{{ translationBreaks.at.get(index)!.sentence.translation }}</span><button v-if="!translationShown(translationBreaks.at.get(index)!.sentence)" type="button" class="trad-show" tabindex="-1" @click="toggleTranslation(translationBreaks.at.get(index)!.sentence)">ver tradução</button></template></span><span v-if="!token.isWord && trailing(token, index)" :class="{ fora: outside(token) }">{{ trailing(token, index) }}</span></template>
       </div>
     </div>
 
@@ -883,6 +997,28 @@ onBeforeUnmount(() => {
 @keyframes pend { 50% { opacity: .55; } }
 @media (prefers-reduced-motion: reduce) { .w.pend { animation: none; opacity: .7; } }
 .w.sel { color: inherit; }
+
+/*
+ * a tradução embaixo da frase (VUL-48): menor, apagada, na fonte da
+ * interface. Escondida, guarda o lugar (a página não muda ao mostrar), e o
+ * "ver tradução" fica por cima.
+ */
+/* break-before: avoid: a tradução não começa a coluna seguinte longe da frase dela */
+.trad {
+  display: block; position: relative; break-inside: avoid; break-before: avoid;
+  margin: .1em 0 .55em; white-space: normal; text-align: left; hyphens: manual;
+  font-family: 'Manrope', system-ui, sans-serif; font-size: .74em; line-height: 1.45;
+  letter-spacing: 0; color: var(--fumaca);
+}
+.trad-text { cursor: pointer; }
+.trad-text.esc { visibility: hidden; }
+.trad-wait { color: var(--cinza); font-style: italic; }
+.trad-show {
+  position: absolute; top: 0; left: 0; padding: 0; border: 0; background: none;
+  font: inherit; color: var(--cinza); cursor: pointer;
+  text-decoration: underline dotted 1px; text-underline-offset: 3px;
+}
+.trad-show:hover { color: var(--tinta); }
 
 /* shadowing: só a frase em treino fica no tom normal */
 .fora { opacity: .35; transition: opacity .2s; }
