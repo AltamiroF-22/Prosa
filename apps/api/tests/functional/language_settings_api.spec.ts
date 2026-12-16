@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { SCAFFOLDS } from '@prosa/shared'
 import testUtils from '@adonisjs/core/services/test_utils'
 import UserLanguageSetting from '#models/user_language_setting'
 import { createUser } from '#tests/helpers'
@@ -38,7 +39,7 @@ test.group('Nível por idioma e andaimes (VUL-44)', (group) => {
     const view = data(response)
     assert.equal(view.level, 'iniciante')
     assert.equal(view.newPerDay, 5)
-    assert.deepEqual(Object.values(view.scaffolds), Array(7).fill(true))
+    assert.deepEqual(Object.values(view.scaffolds), Array(SCAFFOLDS.length).fill(true))
 
     // o inglês continua sem nível, e sem os andaimes da leitura
     const en = data(await client.get('/language-settings').qs({ language: 'en' }).loginAs(ana))
@@ -46,6 +47,7 @@ test.group('Nível por idioma e andaimes (VUL-44)', (group) => {
     assert.equal(en.newPerDay, 20)
     assert.notProperty(en.scaffolds, 'leitura_no_texto')
     assert.notProperty(en.scaffolds, 'resposta_na_leitura')
+    assert.notProperty(en.scaffolds, 'palavras_em_cores')
   })
 
   test('cada andaime pode ser trocado à mão, e o nível novo volta ao padrão', async ({

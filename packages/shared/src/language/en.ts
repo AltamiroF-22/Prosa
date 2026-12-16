@@ -25,7 +25,8 @@ export const enAdapter: LanguageAdapter = {
   readingSystem: 'ipa',
   defaultNewPerDay: 20,
   beginnerNewPerDay: 10,
-  // o IPA não vai sobre o texto nem serve de resposta
+  // o IPA não vai sobre o texto nem serve de resposta; as palavras já vêm
+  // separadas por espaço (sem as palavras em cores)
   scaffolds: [
     'significado_ao_tocar',
     'traducao_da_frase',

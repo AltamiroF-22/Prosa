@@ -48,6 +48,16 @@ describe('nível e andaimes (VUL-44)', () => {
     expect(activeScaffolds(zh, 'iniciante', { pecas: false }).pecas).toBe(false)
   })
 
+  it('as palavras em cores: só no iniciante e só no idioma sem espaço (VUL-58)', () => {
+    expect(activeScaffolds(zh, 'iniciante').palavras_em_cores).toBe(true)
+    expect(activeScaffolds(zh, 'intermediario').palavras_em_cores).toBe(false)
+    expect(activeScaffolds(zh, 'avancado').palavras_em_cores).toBe(false)
+    expect(activeScaffolds(zh, null).palavras_em_cores).toBe(false)
+    const english = activeScaffolds(en, 'iniciante', { palavras_em_cores: true })
+    expect(english.palavras_em_cores).toBe(false)
+    expect(scaffoldLabel('palavras_em_cores', zh)).toBe('Palavras em cores alternadas')
+  })
+
   it('sem nível respondido, valem os padrões do intermediário', () => {
     expect(activeScaffolds(zh, null)).toEqual(activeScaffolds(zh, 'intermediario'))
   })

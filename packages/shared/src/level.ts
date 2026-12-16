@@ -50,7 +50,9 @@ export const LEVEL_OF_ANSWER: Record<KnowledgeAnswer, LanguageLevel> = {
  * - `primeiro_contato`: ver, ouvir e copiar a frase antes do primeiro traduzir (VUL-52);
  * - `resposta_na_leitura`: responder o traduzir na leitura (pinyin) (VUL-53);
  * - `frase_curta`: a IA propõe uma frase curta no lugar da longa (VUL-54);
- * - `pecas`: as palavras da resposta embaralhadas, para montar (VUL-55).
+ * - `pecas`: as palavras da resposta embaralhadas, para montar (VUL-55);
+ * - `palavras_em_cores`: a cor do texto do leitor alterna de palavra em
+ *   palavra, para ver onde cada uma começa no idioma sem espaço (VUL-58).
  *
  * Quais valem em cada idioma diz o `LanguageAdapter` (`scaffolds`).
  */
@@ -62,6 +64,7 @@ export const SCAFFOLDS = [
   'resposta_na_leitura',
   'frase_curta',
   'pecas',
+  'palavras_em_cores',
 ] as const
 export type Scaffold = (typeof SCAFFOLDS)[number]
 
@@ -74,6 +77,7 @@ export const SCAFFOLD_PLACES: Record<Scaffold, 'leitor' | 'revisao'> = {
   resposta_na_leitura: 'revisao',
   frase_curta: 'revisao',
   pecas: 'revisao',
+  palavras_em_cores: 'leitor',
 }
 
 const READING_NAMES: Record<ReadingSystem, string> = { ipa: 'IPA', pinyin: 'pinyin' }
@@ -94,6 +98,7 @@ export function scaffoldLabel(scaffold: Scaffold, adapter: LanguageAdapter): str
     resposta_na_leitura: `Responder em ${reading}`,
     frase_curta: 'Frase curta no lugar da frase longa',
     pecas: 'Peças para montar a frase',
+    palavras_em_cores: 'Palavras em cores alternadas',
   }
   return labels[scaffold]
 }
@@ -101,7 +106,8 @@ export function scaffoldLabel(scaffold: Scaffold, adapter: LanguageAdapter): str
 /**
  * O padrão de cada andaime em cada nível. O iniciante tem todos; o
  * intermediário fica com a leitura só no que ainda não sabe (VUL-46) e o
- * significado ao tocar; o avançado, com nenhum (o app como era antes).
+ * significado ao tocar; o avançado, com nenhum (o app como era antes). As
+ * palavras em cores (VUL-58) ficam só no iniciante.
  */
 const LEVEL_SCAFFOLDS: Record<LanguageLevel, readonly Scaffold[]> = {
   iniciante: SCAFFOLDS,
