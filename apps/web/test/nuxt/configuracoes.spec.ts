@@ -32,6 +32,7 @@ const fake = vi.hoisted(() => {
     clips: [] as { text: string; language: string; voice?: VoiceRef }[],
     ai: null as unknown as AiSettingsView,
     aiKeys: [] as [string, string][],
+    levels: null as unknown as ReturnType<typeof import('../fakes/languageSettings').fakeLanguageSettings>,
   }
 })
 
@@ -48,6 +49,8 @@ function emptyAi(): AiSettingsView {
     appKeyDailyLimitUsd: 0.5,
   }
 }
+
+mockNuxtImport('useLanguageSettingsApi', () => () => fake.levels.api)
 
 mockNuxtImport('useAiApi', () => () => ({
   async settings() {
@@ -128,7 +131,9 @@ mockNuxtImport('useAudioApi', () => () => ({
   },
 }))
 
-beforeEach(() => {
+beforeEach(async () => {
+  const { fakeLanguageSettings } = await import('../fakes/languageSettings')
+  fake.levels = fakeLanguageSettings()
   fake.settings = fake.empty()
   fake.saved = []
   fake.chosen = {}
@@ -194,7 +199,10 @@ describe('Configurações: IA', () => {
     const page = await mountSuspended(ConfiguracoesPage)
     await flushPromises()
 
-    page.findComponent({ name: 'URadioGroup' }).vm.$emit('update:modelValue', 'openai')
+    const aiChoice = page
+      .findAllComponents({ name: 'URadioGroup' })
+      .find((group) => group.props('legend') === 'IA que o app usa')!
+    aiChoice.vm.$emit('update:modelValue', 'openai')
     await flushPromises()
     expect(fake.ai.provider).toBe('openai')
     expect(page.text()).toContain('É a IA que você escolheu')

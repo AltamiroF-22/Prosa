@@ -74,6 +74,8 @@ async function logout() {
     <main class="main">
       <slot />
     </main>
+
+    <LevelQuestion />
   </div>
 </template>
 

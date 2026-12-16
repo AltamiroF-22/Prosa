@@ -98,6 +98,17 @@ async function chooseAi(provider: string) {
     </p>
 
     <div v-else-if="audio && ai" class="grid">
+      <section class="card wide levels" aria-label="Nível por idioma">
+        <div class="lbl">
+          Nível por idioma
+        </div>
+        <p>
+          O nível escolhe quanto apoio o app dá em cada idioma: o iniciante tem todos os apoios e
+          menos frases novas por dia; o avançado, nenhum. Cada apoio também se liga e desliga à mão.
+        </p>
+        <LanguageLevel v-for="adapter in adapters" :key="adapter.code" :adapter="adapter" />
+      </section>
+
       <ProviderKeyCard
         title="Voz · ElevenLabs"
         :key-view="audio.elevenlabs"
