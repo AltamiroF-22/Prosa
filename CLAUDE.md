@@ -308,6 +308,31 @@ A leitura "com apoio": embaixo de cada frase do leitor, a tradução em portugu�
 - **Testes:** `reader_translation_api.spec.ts` (grupo "a tradução embaixo de cada frase", com A e B);
   no front, `reading_flow.spec.ts`.
 
+## Dificuldade do texto (VUL-49)
+
+Cada texto tem uma dificuldade **para a pessoa**: a % de palavras que ela ainda não conhece e o nível
+delas no dicionário. É o contrário da cobertura (lá conta o que ela domina).
+
+- **Conta** (`textDifficulty`, `isAssumedKnown`, em `packages/shared/src/difficulty.ts`, puro): cada palavra
+  com repetição. É conhecida a que tem card não arquivado dela (a palavra ou a forma de base, em
+  qualquer sentido e estado), a que está numa marca "já sei" do texto e a comum do nível declarado
+  (`adapter.assumedKnownLevel`: iniciante HSK 1 / A1, intermediário HSK 3 / B1, avançado HSK 5 / C1; sem
+  nível, o intermediário). O resto é nova. Faixas: `facil` até 2% novas, `no_ponto` até 10%
+  (`IDEAL_NEW_PERCENT`), `dificil` acima. O nível do texto é o menor que cobre 90% das palavras com nível.
+- **Níveis no adapter:** `wordLevels` (como o dicionário guarda em `lexemes.level`) e `levelLabel`
+  ("HSK 7–9"). O antigo `level(word)` saiu.
+- **Formas de base** (`adapter.baseForms`; no inglês, `language/en_base_forms.ts`): o CEFR-J tem "cat" e
+  "go", não "cats" e "went". Regras de sufixo e uma lista de irregulares geram candidatas; vale a que o
+  dicionário tiver. **Só para a dificuldade**: não é lematização, e o marcar não usa.
+- **Servidor** (`TextAnalyzer`: `Analysis.words` e `difficulty()`; `SourceService`): calculada na hora,
+  nunca guardada (muda com os cards e com o nível). `SourceSummary.difficulty` no `GET` e no
+  `POST /sources`; `POST /sources/difficulty` (`language`, `body`) dá o aviso antes de salvar, sem gravar.
+- **Front:** na estante, o selo em cada cartão (azul fácil, verde no ponto, pêssego difícil) e
+  "92% conhecidas · A2"; entre os não começados, os no ponto primeiro. Em Fontes, 600 ms depois de
+  parar de colar, o aviso (`utils/textDifficulty.ts`); o texto salva do mesmo jeito.
+- **Testes:** `text_difficulty_api.spec.ts` (com A e B); no shared, `difficulty.spec.ts`; no front,
+  `reading_flow.spec.ts`.
+
 ## Pinyin sobre o texto (VUL-46)
 
 O pinyin aparece pequeno sobre cada caractere (`<ruby>` no `ReaderProse`) e some, um caractere de
