@@ -102,7 +102,9 @@ compile o shared antes.
   - `traduzir`: a frase em português, para escrever no idioma (referência: a frase de origem);
   - `mudanca`: uma mudança na frase (`change`: negativa, pergunta, passado…; a lista é
     `SENTENCE_CHANGES`, no shared). Só nascem as que cabem na frase;
-  - `criar`: uma frase da pessoa com a palavra naquele sentido, sem gabarito.
+  - `criar`: uma frase da pessoa com a palavra naquele sentido, sem gabarito;
+  - `apresentar`: o primeiro contato com a frase (VUL-52), **sem FSRS**: ver, ouvir e copiar.
+    Ver "Primeiro contato com a frase" abaixo.
 
   Errar a negativa faz só a negativa voltar mais cedo. Não há mais degrau.
 - **Data.** Vem do FSRS (`ts-fsrs` 6, modelo FSRS-7, sem fuzz), por card de revisão.
@@ -135,7 +137,8 @@ compile o shared antes.
   - **liberados aos poucos:** a frase começa com o traduzir e a primeira mudança (por `position`);
     cada mudança seguinte se libera quando todas as de antes estão firmes (em revisão, estabilidade
     ≥ `FIRM_STABILITY_DAYS`, a mesma do `alvo`); o criar, com todas firmes. Sozinho na nota
-    (`sem_ia`), o criar já vale. Card que já saiu de novo nunca volta a ficar preso.
+    (`sem_ia`), o criar já vale. Card que já saiu de novo nunca volta a ficar preso;
+  - **o primeiro contato antes de tudo:** com o `apresentar` novo na nota, só ele sai.
 - **Card do sentido sem frase não revisa.** Marcar sem sentido (card "a definir") não põe nada na
   fila: a nota nasce quando a ocorrência ganha o sentido.
 - **Endpoints** (todos com login):
@@ -143,7 +146,8 @@ compile o shared antes.
   - `POST /cards` (`lexemeId`, `senseId?`, `example?`): com sentido e exemplo, nasce também a
     nota;
   - `POST /review/cards/:id/answer` (`answer`, `typed?`, `helpUsed?`, `hintsUsed?`, `elapsedMs?`, `suggestedAnswer?`), com o id do
-    card de revisão.
+    card de revisão;
+  - `POST /review/cards/:id/copy` (`typed`, `spoken?`, `elapsedMs?`): o primeiro contato (VUL-52).
 - **Transformers.** Cada `Item` aninhado tem o próprio limite de profundidade: o padrão é 1,
   contado a partir da raiz. Relação que precisa sair aninhada declara `.depth(n)` no transformer.
   Um `Item` dentro de um array comum (`.map`) não é resolvido e vaza o model cru: use um
@@ -162,7 +166,8 @@ compile o shared antes.
   a frase da nota com a posição da palavra, o sentido, a leitura, o baralho e os intervalos de
   cada resposta, em minutos (`preview` do motor, que só calcula).
 - **Tudo é produção escrita: nada de só reconhecer nem de completar lacuna** (pedido do dono do
-  produto: o aprendizado vem do esforço de montar a frase).
+  produto: o aprendizado vem do esforço de montar a frase). Copiar a frase vendo e repeti-la em voz
+  alta contam como **produção com apoio** (decisão da VUL-52, só no primeiro contato).
 - **Os cards nascem com o enunciado; montar a fila não chama a IA** (só a correção, abaixo). Quando a nota nasce
   (`NoteService.ensure`, ao pôr a ocorrência no sentido), ela vem com o card `criar` e o status
   `gerando` (ou `sem_ia`, sem chave nenhuma). A `CardQueue` (como a fila da análise: dentro do
@@ -245,6 +250,48 @@ compile o shared antes.
     dela: o que é em português, como se faz no idioma e um exemplo
     (`adapter.changeGuides`, escrito à mão; no inglês, `language/en_change_guides.ts`). Toda
     mudança de `adapter.sentenceChanges` precisa do guia (teste no shared).
+
+## Primeiro contato com a frase (VUL-52)
+
+Andaime `primeiro_contato` (ligado no iniciante, desligado no avançado e no intermediário). Antes
+do primeiro traduzir, a frase nova aparece inteira, sem pedir nada que a pessoa ainda não sabe.
+
+- **Um card a mais, sem FSRS.** Toda nota nasce com o `apresentar` (`NoteService.ensure`,
+  `position` -1, `prompt` e `reference` = a frase); a migration 038 deu um às notas não começadas.
+  Quem decide se ele aparece é a fila: só com o andaime ligado **agora** e com a nota sem
+  `started_at`. Fora disso, ele some da fila e dos irmãos (não prende ninguém). Ligar o andaime
+  depois não o traz para a frase que já começou.
+- **Na fila:** `ReviewItem.translation` traz a frase em português (`notes.translation_pt`) só nele;
+  nos outros cards ela é enunciado ou ajuda pedida. `ReviewItem.words` traz as palavras da frase
+  (`ReviewService.sentenceWords`: o `TextAnalyzer.tokenize`, como no leitor, porque o jieba só roda no
+  servidor), cada uma com a leitura principal do dicionário (a palavra do card, com a da marca; sem a
+  palavra no dicionário, no mandarim, a de cada caractere). Sem dicas (`reviewHints` devolve vazio). O
+  baralho não o conta como card de revisão.
+- **A régua é rígida** (pedido do dono do produto: "o Prosa não é para medíocres"). Não há
+  "seguir assim":
+  - escrita ou falada, a cópia tem que bater com a frase (`adapter.matchesAnswer`: só ignora
+    maiúsculas, pontuação e espaços). O servidor confere de novo e recusa com 422 (`typed`, `matches`);
+  - falada, com nota de pronúncia (Azure, ver VUL-40), **todas as palavras têm que sair `bem`**
+    (`pronouncedWell`, no shared): "mais ou menos" não passa. A tela mostra a nota (`PronunciationLine`,
+    com ouvir a certa, ouvir você e treinar a palavra) e só segue quando passa. A nota é conferida na
+    tela (ela não fica guardada). Sem Azure, ou se a nota não vem, vale só o que o app entendeu.
+- **A leitura é ajuda** (pedido do dono do produto: largar o pinyin o quanto antes). Escondida até
+  "Mostrar pinyin" (ou IPA); aí aparece sobre cada palavra (`<ruby>`), e a cópia manda `helpUsed`
+  (`attempts.help_used` e `review_cards.help_reveals`). Não muda data (não há FSRS aqui).
+- **Copiar** (`POST /review/cards/:id/copy` → 204, `ReviewCardService.copy`): sem IA. Grava a tentativa
+  (`limpo`; `spoken` na fala; `helpUsed` se pediu a leitura), põe o card em `state` 2 com `last_review` agora (nunca volta: a fila
+  só passa o `apresentar` de nota não começada) e marca `notes.started_at`: **o limite de novas conta
+  o primeiro contato**. Repetir não muda nada. O `answer` recusa o `apresentar` (422), e o `copy`
+  recusa os outros.
+- **O traduzir vem no dia seguinte** (decisão da VUL-52): é a regra de "um card por frase por dia"
+  dos irmãos, pelo `last_review` de hoje.
+- **Front** (`FirstContactCard.vue`, dentro da `revisao.vue`): a frase com a palavra em destaque, cada
+  palavra um botão (tocar ouve só ela, pelo `playWord`; não é ajuda), a tradução (sem ela, a
+  definição do sentido), "Mostrar pinyin", "Ouvir" e "devagar" da frase e da palavra do card, e o campo "Copie a frase" (ou "Falar", como na resposta falada). Enter manda; nada
+  escrito não segue. Não bateu: mostra a diferença (`answerDiff`) até a pessoa corrigir (ou falar de
+  novo). Falada: "Como você disse" e o veredito (`spokenVerdict` na `revisao.vue`).
+- **Testes:** `review_api.spec.ts` (grupo "o primeiro contato", com A e B), `sibling_rules.spec.ts`; no
+  shared, `pronunciation.spec.ts`; no front, `revisao.spec.ts`.
 
 ## Nível por idioma e andaimes (VUL-44)
 
