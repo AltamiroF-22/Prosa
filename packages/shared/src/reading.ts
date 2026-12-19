@@ -1,5 +1,6 @@
 import type { CharReading } from './character_reading.js'
 import type { TextDifficulty } from './difficulty.js'
+import type { SourceOrigin } from './text_writing.js'
 import type { GlossLang, LexemeKind } from './dictionary.js'
 import type { LanguageCode, Token } from './language/adapter.js'
 import type { OccurrenceStatus, SourceKind, TokenState, WordState } from './study.js'
@@ -28,6 +29,8 @@ export interface SourceSummary {
   progress: number
   /** O começo do texto, numa linha só, para a estante (ver `textExcerpt`). */
   excerpt: string
+  /** Colado pela pessoa ou escrito pela IA no nível dela (VUL-50). */
+  origin: SourceOrigin
   /** A dificuldade para esta pessoa, calculada na hora (VUL-49). */
   difficulty: TextDifficulty
 }
