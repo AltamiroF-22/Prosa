@@ -174,3 +174,42 @@ test.group('Cards irmãos: não vêm juntos', () => {
     assert.lengthOf(new Set(queue.map((item) => item.card.noteId)), 3)
   })
 })
+
+test.group('Cards irmãos: o primeiro contato (VUL-52)', () => {
+  const withPresent = (noteId: number, present: Partial<SiblingCard> = {}) => {
+    const note = fullNote(noteId)
+    const first = card(noteId, 'apresentar', -1, present)
+    return { note: { ...note, cards: [first, ...note.cards] } satisfies SiblingNote, first }
+  }
+
+  test('enquanto o primeiro contato é novo, só ele sai (o traduzir espera)', ({ assert }) => {
+    const { note, first } = withPresent(1)
+    assert.deepEqual(sorted(unlockedCards(note)), [first.id])
+
+    // mesmo numa frase sem IA, com o criar sozinho
+    const create = card(2, 'criar', 100)
+    const alone = card(2, 'apresentar', -1)
+    assert.deepEqual(sorted(unlockedCards({ generating: false, cards: [alone, create] })), [
+      alone.id,
+    ])
+  })
+
+  test('feito hoje, o traduzir se libera mas fica para amanhã (um card por frase por dia)', ({
+    assert,
+  }) => {
+    const { note } = withPresent(1, { state: FSRS_STATE_REVIEW, lastReview: TODAY })
+    const translate = note.cards[1]
+    assert.include([...unlockedCards(note)], translate.id)
+
+    const today = siblingQueue([{ card: translate }], new Map([[1, note]]), DAY)
+    assert.lengthOf(today, 0)
+
+    const { note: yesterday } = withPresent(2, { state: FSRS_STATE_REVIEW, lastReview: YESTERDAY })
+    const tomorrow = siblingQueue([{ card: yesterday.cards[1] }], new Map([[2, yesterday]]), DAY)
+    assert.deepEqual(queued(tomorrow), [yesterday.cards[1].id])
+  })
+})
+
+function queued(items: { card: SiblingCard }[]) {
+  return items.map((item) => item.card.id)
+}

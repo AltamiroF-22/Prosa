@@ -24,3 +24,13 @@ export const answerValidator = vine.create({
 export const correctionValidator = vine.create({
   typed: vine.string().trim().minLength(1).maxLength(500),
 })
+
+/** POST /review/cards/:id/copy: o primeiro contato (VUL-52), a frase copiada ou repetida. */
+export const copyValidator = vine.create({
+  typed: vine.string().trim().minLength(1).maxLength(500),
+  /** Repetiu em voz alta: `typed` é o que o app entendeu. */
+  spoken: vine.boolean().optional(),
+  /** Pediu a leitura (pinyin ou IPA) da frase: conta como ajuda. */
+  helpUsed: vine.boolean().optional(),
+  elapsedMs: vine.number().withoutDecimals().min(0).max(3_600_000).nullable().optional(),
+})

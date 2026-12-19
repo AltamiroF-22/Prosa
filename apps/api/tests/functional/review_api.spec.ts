@@ -6,6 +6,8 @@ import { SENTENCE_CHANGES, type LanguageCode, type ReviewItem } from '@prosa/sha
 import AiCall from '#models/ai_call'
 import Attempt from '#models/attempt'
 import Card from '#models/card'
+import Lexeme from '#models/lexeme'
+import LexemeReading from '#models/lexeme_reading'
 import Note from '#models/note'
 import ReviewCard from '#models/review_card'
 import Sense from '#models/sense'
@@ -120,6 +122,7 @@ test.group('Cards da frase: como nascem', (group) => {
     assert.deepEqual(
       cards.map((card) => [card.kind, card.change, card.instruction, card.prompt, card.reference]),
       [
+        ['apresentar', null, 'Leia, ouça e copie a frase', FIRST, FIRST],
         ['traduzir', null, 'Traduza para o inglês', `tradução de: ${FIRST}`, FIRST],
         [
           'mudanca',
@@ -184,6 +187,7 @@ test.group('Cards da frase: como nascem', (group) => {
     assert.deepEqual(
       cards.map((card) => [card.change ?? card.kind, card.instruction, card.reference]),
       [
+        ['apresentar', 'Leia, ouça e copie a frase', 'We go home.'],
         ['traduzir', 'Traduza para o inglês', 'We go home.'],
         ['passado', 'Passe para o passado', 'We went home.'],
         ['outro_sujeito', 'Troque o sujeito por “she”', 'She goes home.'],
@@ -209,7 +213,10 @@ test.group('Cards da frase: como nascem', (group) => {
     const note = await Note.query().where('card_id', cardId).firstOrFail()
     assert.equal(note.status, 'sem_ia')
     assert.equal(note.generationAttempts, 1)
-    assert.deepEqual(await kinds(note.id), [['criar', null]])
+    assert.deepEqual(await kinds(note.id), [
+      ['apresentar', null],
+      ['criar', null],
+    ])
   })
 
   test('sem crédito na chave do usuário, passa para a do app', async ({ client, assert }) => {
@@ -245,10 +252,14 @@ test.group('Cards da frase: como nascem', (group) => {
     assert.deepEqual(ai.cardCalls[0].items[0].changes, [])
     const note = await Note.query().where('card_id', cardId).firstOrFail()
     assert.deepEqual(await kinds(note.id), [
+      ['apresentar', null],
       ['traduzir', null],
       ['criar', null],
     ])
-    const [translate] = await ReviewCard.query().where('note_id', note.id).orderBy('position')
+    const translate = await ReviewCard.query()
+      .where('note_id', note.id)
+      .where('kind', 'traduzir')
+      .firstOrFail()
     assert.equal(translate.instruction, 'Traduza para o chinês')
   })
 
@@ -313,9 +324,10 @@ test.group('Revisão: a fila dos cards da frase', (group) => {
 
     const items = await queue(client, ana)
 
-    // a frase tem quatro cards, mas os irmãos não vêm juntos: hoje, o traduzir
+    // a frase tem cinco cards, mas os irmãos não vêm juntos: hoje, o traduzir
+    // (sem o andaime, o primeiro contato fica de fora)
     const [note] = await Note.query().where('card_id', cardId)
-    assert.lengthOf(await kinds(note.id), 4)
+    assert.lengthOf(await kinds(note.id), 5)
     assert.deepEqual(
       items.map((item) => [item.reason, item.card.kind, item.card.change]),
       [['new', 'traduzir', null]]
@@ -332,6 +344,8 @@ test.group('Revisão: a fila dos cards da frase', (group) => {
       ],
     })
     assert.deepEqual(translate.sentence, { text: FIRST, start: 0, end: 9 })
+    // a frase em português só vem no primeiro contato: aqui ela é o enunciado
+    assert.isNull(translate.translation)
     assert.equal(translate.deck, 'Notas da semana')
     assert.include(translate.sense!, { gloss: 'sense of Reluctant', isOwn: true })
     assert.isBelow(translate.intervals.nao_lembrei, translate.intervals.travei)
@@ -533,7 +547,10 @@ test.group('Revisão: a fila dos cards da frase', (group) => {
     const second = await mark(client, ana, textId, BODY, 'reluctant', 10)
     await analyze(ana, textId)
     const [firstNote, secondNote] = await Note.query().orderBy('id')
-    const reviewed = await ReviewCard.query().where('note_id', secondNote.id).firstOrFail()
+    const reviewed = await ReviewCard.query()
+      .where('note_id', secondNote.id)
+      .where('kind', 'traduzir')
+      .firstOrFail()
     await answer(client, ana, reviewed.id, { answer: 'limpo' })
 
     await client.delete(`/occurrences/${first.occurrenceId}`).loginAs(ana)
@@ -623,5 +640,284 @@ test.group('Revisão: a fila dos cards da frase', (group) => {
     })
     badSuggestion.assertStatus(422)
     badSuggestion.assertBodyContains({ errors: [{ field: 'suggestedAnswer' }] })
+  })
+})
+
+test.group('Revisão: o primeiro contato com a frase (VUL-52)', (group) => {
+  group.each.setup(() => testUtils.db().truncate())
+  group.each.setup(() => {
+    app.container.swap(Clock, () => new FixedClock(NOON))
+    return () => app.container.restoreAll()
+  })
+
+  const TOMORROW = new Date('2026-03-11T15:00:00Z')
+
+  async function beginner(client: ApiClient, user: User, body: object = {}) {
+    const response = await client
+      .patch('/language-settings/en')
+      .json({ level: 'iniciante', ...body })
+      .loginAs(user)
+    response.assertStatus(200)
+  }
+
+  async function copy(client: ApiClient, user: User, cardId: number, body: object) {
+    return client.post(`/review/cards/${cardId}/copy`).json(body).loginAs(user)
+  }
+
+  /** Uma frase pronta (com a IA) de Ana, iniciante. */
+  async function ready(client: ApiClient) {
+    useAi()
+    const ana = await createUser('ana@prosa.test')
+    await beginner(client, ana)
+    const textId = await paste(client, ana, 'en', BODY)
+    const { cardId } = await mark(client, ana, textId, BODY, 'Reluctant')
+    await analyze(ana, textId)
+    return { ana, textId, cardId }
+  }
+
+  test('no iniciante, a frase nova aparece primeiro inteira, com o som e o significado', async ({
+    client,
+    assert,
+  }) => {
+    const { ana, cardId } = await ready(client)
+
+    const items = await queue(client, ana)
+
+    assert.deepEqual(
+      items.map((item) => [item.reason, item.card.kind]),
+      [['new', 'apresentar']]
+    )
+    const [first] = items
+    assert.equal(first.senseCardId, cardId)
+    assert.deepEqual(first.exercise, {
+      instruction: 'Leia, ouça e copie a frase',
+      prompt: FIRST,
+      reference: FIRST,
+      hints: [],
+    })
+    assert.deepEqual(first.sentence, { text: FIRST, start: 0, end: 9 })
+    assert.equal(first.translation, `tradução de: ${FIRST}`)
+    // as palavras da frase, para tocar e ouvir só uma (a leitura fica escondida na tela)
+    assert.deepEqual(
+      first.words!.map((word) => FIRST.slice(word.start, word.end)),
+      ['Reluctant', 'at', 'first', 'the', 'team', 'agreed']
+    )
+  })
+
+  test('copiar não passa pelo FSRS: conta como começo da frase, e o traduzir fica para amanhã', async ({
+    client,
+    assert,
+  }) => {
+    const { ana } = await ready(client)
+    const before = await client.get('/review').qs({ language: 'en' }).loginAs(ana)
+    const [first] = data(before).items as ReviewItem[]
+    assert.equal(data(before).newRemaining, 10)
+
+    const response = await copy(client, ana, first.card.id, {
+      typed: ' reluctant at first the team agreed ',
+      elapsedMs: 9000,
+    })
+
+    response.assertStatus(204)
+    const attempt = await Attempt.query().firstOrFail()
+    assert.include(attempt.serialize(), {
+      reviewCardId: first.card.id,
+      answer: 'limpo',
+      typed: 'reluctant at first the team agreed',
+      spoken: false,
+      helpUsed: false,
+      elapsedMs: 9000,
+    })
+    const note = await Note.query().firstOrFail()
+    assert.equal(note.startedAt!.toJSDate().getTime(), NOON.getTime())
+
+    // hoje a frase já teve o dela; o limite de novas contou o começo
+    const after = await client.get('/review').qs({ language: 'en' }).loginAs(ana)
+    assert.lengthOf(data(after).items, 0)
+    assert.equal(data(after).newRemaining, 9)
+
+    // amanhã: o traduzir, como card novo; o primeiro contato não volta
+    app.container.swap(Clock, () => new FixedClock(TOMORROW))
+    const tomorrow = await queue(client, ana)
+    assert.deepEqual(
+      tomorrow.map((item) => [item.reason, item.card.kind]),
+      [['new', 'traduzir']]
+    )
+    assert.isNull(tomorrow[0].translation)
+  })
+
+  test('mandarim: cada palavra da frase vem com o pinyin; pedir o pinyin conta como ajuda', async ({
+    client,
+    assert,
+  }) => {
+    useAi()
+    for (const [term, reading] of [
+      ['上午', 'shàng wǔ'],
+      ['在', 'zài'],
+      ['公司', 'gōng sī'],
+      ['开会', 'kāi huì'],
+    ]) {
+      const lexeme = await Lexeme.create({
+        language: 'zh',
+        term,
+        sense: '',
+        kind: 'word',
+        level: null,
+        frequencyRank: null,
+        ownerUserId: null,
+      })
+      await LexemeReading.create({ lexemeId: lexeme.id, language: 'zh', reading, isPrimary: true })
+    }
+    const ana = await createUser('ana@prosa.test')
+    await client.patch('/language-settings/zh').json({ level: 'iniciante' }).loginAs(ana)
+    const body = '上午在公司开会。'
+    const textId = await paste(client, ana, 'zh', body)
+    await mark(client, ana, textId, body, '开会')
+    await analyze(ana, textId)
+
+    const [first] = await queue(client, ana, 'zh')
+
+    assert.equal(first.card.kind, 'apresentar')
+    assert.deepEqual(
+      first.words!.map((word) => [body.slice(word.start, word.end), word.reading]),
+      [
+        ['上午', 'shàng wǔ'],
+        ['在', 'zài'],
+        ['公司', 'gōng sī'],
+        ['开会', 'kāi huì'],
+      ]
+    )
+
+    const response = await copy(client, ana, first.card.id, {
+      typed: '上午在公司开会',
+      helpUsed: true,
+    })
+    response.assertStatus(204)
+    const attempt = await Attempt.query().firstOrFail()
+    assert.isTrue(attempt.helpUsed)
+    const card = await ReviewCard.findOrFail(first.card.id)
+    assert.equal(card.helpReveals, 1)
+  })
+
+  test('a régua é rígida: o que não bate com a frase não passa; repetir em voz alta vale', async ({
+    client,
+    assert,
+  }) => {
+    const { ana } = await ready(client)
+    const [first] = await queue(client, ana)
+
+    const wrong = await copy(client, ana, first.card.id, {
+      typed: 'Reluctant at first, the team agree',
+      spoken: true,
+    })
+    wrong.assertStatus(422)
+    wrong.assertBodyContains({ errors: [{ field: 'typed', rule: 'matches' }] })
+    assert.lengthOf(await Attempt.all(), 0)
+    const note = await Note.query().firstOrFail()
+    assert.isNull(note.startedAt)
+    const still = await queue(client, ana)
+    assert.deepEqual(
+      still.map((item) => item.card.kind),
+      ['apresentar']
+    )
+
+    const spoken = await copy(client, ana, first.card.id, { typed: FIRST, spoken: true })
+    spoken.assertStatus(204)
+    const attempt = await Attempt.query().firstOrFail()
+    assert.include(attempt.serialize(), { answer: 'limpo', spoken: true })
+    // de novo (duas abas): nada muda
+    const again = await copy(client, ana, first.card.id, { typed: FIRST })
+    again.assertStatus(204)
+    assert.lengthOf(await Attempt.all(), 1)
+  })
+
+  test('no avançado (ou com o andaime desligado), a frase começa pelo traduzir, como antes', async ({
+    client,
+    assert,
+  }) => {
+    const { ana } = await ready(client)
+    await beginner(client, ana, { scaffolds: { primeiro_contato: false } })
+
+    const off = await queue(client, ana)
+    assert.deepEqual(
+      off.map((item) => item.card.kind),
+      ['traduzir']
+    )
+
+    await client.patch('/language-settings/en').json({ level: 'avancado' }).loginAs(ana)
+    const [translate] = await queue(client, ana)
+    assert.equal(translate.card.kind, 'traduzir')
+
+    // a frase começou sem ele: ligar o andaime depois não o traz de volta
+    const answered = await answer(client, ana, translate.card.id, { answer: 'limpo' })
+    answered.assertStatus(200)
+    await beginner(client, ana)
+    app.container.swap(Clock, () => new FixedClock(TOMORROW))
+    const later = await queue(client, ana)
+    assert.notInclude(
+      later.map((item) => item.card.kind),
+      'apresentar'
+    )
+  })
+
+  test('o limite de novas conta frases: o primeiro contato é o começo', async ({
+    client,
+    assert,
+  }) => {
+    useAi()
+    const ana = await createUser('ana@prosa.test')
+    await beginner(client, ana, { newPerDay: 1 })
+    const textId = await paste(client, ana, 'en', BODY)
+    await mark(client, ana, textId, BODY, 'Reluctant')
+    await mark(client, ana, textId, BODY, 'reluctant')
+    await analyze(ana, textId)
+
+    const items = await queue(client, ana)
+    assert.deepEqual(
+      items.map((item) => [item.card.kind, item.sentence.text]),
+      [['apresentar', FIRST]]
+    )
+
+    await copy(client, ana, items[0].card.id, { typed: FIRST })
+    assert.lengthOf(await queue(client, ana), 0)
+  })
+
+  test('cada coisa no seu lugar: a resposta do FSRS não vale para ele, nem copiar para os outros', async ({
+    client,
+    assert,
+  }) => {
+    const { ana } = await ready(client)
+    const [first] = await queue(client, ana)
+    const translate = await ReviewCard.query().where('kind', 'traduzir').firstOrFail()
+
+    const answered = await answer(client, ana, first.card.id, { answer: 'limpo' })
+    answered.assertStatus(422)
+    const copied = await copy(client, ana, translate.id, { typed: FIRST })
+    copied.assertStatus(422)
+    const empty = await copy(client, ana, first.card.id, { typed: '   ' })
+    empty.assertStatus(422)
+    empty.assertBodyContains({ errors: [{ field: 'typed' }] })
+    assert.lengthOf(await Attempt.all(), 0)
+  })
+
+  test('isolamento: B não copia a frase de A (404) e não vê o primeiro contato dela', async ({
+    client,
+    assert,
+  }) => {
+    const { ana } = await ready(client)
+    const bia = await createUser('bia@prosa.test')
+    await beginner(client, bia)
+    const [first] = await queue(client, ana)
+
+    assert.lengthOf(await queue(client, bia), 0)
+    const response = await copy(client, bia, first.card.id, { typed: FIRST })
+    response.assertStatus(404)
+    assert.lengthOf(await Attempt.all(), 0)
+    const note = await Note.query().firstOrFail()
+    assert.isNull(note.startedAt)
+    const anonymous = await client
+      .post(`/review/cards/${first.card.id}/copy`)
+      .json({ typed: FIRST })
+    anonymous.assertStatus(401)
   })
 })

@@ -112,6 +112,19 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/review_controller').default['answer']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
+  'review.copy': {
+    methods: ["POST"]
+    pattern: '/review/cards/:id/copy'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/review').copyValidator)>>
+      paramsTuple: [ParamValue]
+      params: { id: ParamValue }
+      query: ExtractQuery<InferInput<(typeof import('#validators/review').copyValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/review_controller').default['copy']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/review_controller').default['copy']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/review_controller').default['copy']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
   'review.correction': {
     methods: ["POST"]
     pattern: '/review/cards/:id/correction'

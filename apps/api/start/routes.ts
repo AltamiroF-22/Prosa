@@ -49,6 +49,11 @@ router
       .post('review/cards/:id/answer', [controllers.Review, 'answer'])
       .where('id', router.matchers.number())
       .as('review.answer')
+    // o primeiro contato com a frase nova (VUL-52): copiar ou repetir, sem IA nem FSRS
+    router
+      .post('review/cards/:id/copy', [controllers.Review, 'copy'])
+      .where('id', router.matchers.number())
+      .as('review.copy')
     // a correção do que se escreveu (IA, só quando não é igual à referência)
     router
       .post('review/cards/:id/correction', [controllers.Review, 'correct'])

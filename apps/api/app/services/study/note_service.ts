@@ -14,7 +14,12 @@ import AiKeyService from '#services/ai/ai_key_service'
 import Clock from '#services/clock'
 import { newCardState } from '#services/review/review_engine'
 import { applyCardState } from '#services/study/card_state'
-import { POSITION, createInstruction, createPrompt } from '#services/study/sentence_changes'
+import {
+  POSITION,
+  PRESENT_INSTRUCTION,
+  createInstruction,
+  createPrompt,
+} from '#services/study/sentence_changes'
 
 export interface NewReviewCard {
   kind: ReviewCardKind
@@ -34,7 +39,8 @@ export interface NewReviewCard {
  * Cada nota vira vários cards da frase (ReviewCard), um por coisa a treinar.
  *
  * - A nota nasce quando a marca ganha o sentido (pela IA ou à mão), já com
- *   o card de criar, que não precisa de IA. Os outros (traduzir e as
+ *   o card de criar e o do primeiro contato (VUL-52), que não precisam de
+ *   IA. Se o primeiro contato aparece, quem decide é a fila (o andaime). Os outros (traduzir e as
  *   mudanças) a IA escreve depois, pela fila (CardQueue).
  * - A mesma frase no mesmo sentido é a mesma nota, em qualquer texto.
  * - A nota que fica sem marca: sem revisão é apagada; com revisão é
@@ -89,6 +95,18 @@ export default class NoteService {
     )
 
     const lexeme = await Lexeme.query({ client: trx }).where('id', data.card.lexemeId).firstOrFail()
+    await this.addCard(
+      note,
+      {
+        kind: 'apresentar',
+        change: null,
+        position: POSITION.apresentar,
+        instruction: PRESENT_INSTRUCTION,
+        prompt: data.sentence,
+        reference: data.sentence,
+      },
+      trx
+    )
     await this.addCard(
       note,
       {

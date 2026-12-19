@@ -45,11 +45,15 @@ export function createPrompt(term: string, gloss: string | null) {
   return gloss ? `${term} — ${gloss}` : term
 }
 
+/** O primeiro contato com a frase nova (VUL-52): a frase inteira, para copiar. */
+export const PRESENT_INSTRUCTION = 'Leia, ouça e copie a frase'
+
 /**
- * A ordem dos cards dentro da nota: traduzir, as mudanças na ordem da
- * lista, criar por último.
+ * A ordem dos cards dentro da nota: o primeiro contato antes de tudo,
+ * traduzir, as mudanças na ordem da lista, criar por último.
  */
 export const POSITION = {
+  apresentar: -1,
   traduzir: 0,
   mudanca: (index: number) => 1 + index,
   criar: 100,

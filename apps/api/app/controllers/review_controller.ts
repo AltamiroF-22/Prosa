@@ -5,7 +5,12 @@ import ReviewTranslationService from '#services/ai/review_translation_service'
 import ReviewCardService from '#services/study/review_card_service'
 import ReviewService from '#services/study/review_service'
 import { AttemptTransformer, ReviewCardTransformer } from '#transformers/card_transformer'
-import { answerValidator, correctionValidator, reviewQueueValidator } from '#validators/review'
+import {
+  answerValidator,
+  copyValidator,
+  correctionValidator,
+  reviewQueueValidator,
+} from '#validators/review'
 
 @inject()
 export default class ReviewController {
@@ -41,6 +46,16 @@ export default class ReviewController {
   async show({ auth, request }: HttpContext) {
     const { language } = await request.validateUsing(reviewQueueValidator)
     return { data: await this.review.queueView(auth.getUserOrFail(), language) }
+  }
+
+  /**
+   * POST /review/cards/:id/copy: o primeiro contato com a frase (VUL-52),
+   * copiada ou repetida em voz alta. Sem IA e sem FSRS.
+   */
+  async copy({ auth, params, request, response }: HttpContext) {
+    const payload = await request.validateUsing(copyValidator)
+    await this.reviewCards.copy(auth.getUserOrFail(), Number(params.id), payload)
+    return response.noContent()
   }
 
   /** POST /review/cards/:id/answer: registra a resposta a um card da frase. */

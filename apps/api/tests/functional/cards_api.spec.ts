@@ -92,10 +92,11 @@ test.group('API de cards do sentido', (group) => {
       term: lexeme.term,
       status: 'gerando',
     })
-    const cards = await ReviewCard.query().where('note_id', note.id)
+    const cards = await ReviewCard.query().where('note_id', note.id).orderBy('position')
     assert.deepEqual(
       cards.map((card) => [card.kind, card.instruction, card.prompt, card.reference]),
       [
+        ['apresentar', 'Leia, ouça e copie a frase', 'We like it.', 'We like it.'],
         [
           'criar',
           'Escreva uma frase sua com a palavra, neste sentido',

@@ -96,6 +96,8 @@ export default class DeckService {
       .join('notes', 'notes.id', 'review_cards.note_id')
       .whereIn('notes.card_id', cardIds)
       .whereNull('notes.archived_at')
+      // o primeiro contato (VUL-52) não é um card de revisão: vem uma vez e não volta
+      .whereNot('review_cards.kind', 'apresentar')
       .groupBy('notes.card_id')
       .select('notes.card_id')
       .count('* as total')

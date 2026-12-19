@@ -40,7 +40,9 @@ export interface DailyQueue {
  *    levar "nao_lembrei": é assim que ele reaparece na mesma sessão.
  *
  * Ficam de fora os cards da nota arquivada e os do sentido arquivado ou
- * sabido ("já sei"). A revisão não tem limite. O "hoje" é o dia de estudo
+ * sabido ("já sei"). O primeiro contato (`apresentar`, VUL-52) só entra com
+ * o andaime `primeiro_contato` ligado e enquanto a frase não começou;
+ * fora disso, é como se não existisse (não prende os irmãos). A revisão não tem limite. O "hoje" é o dia de estudo
  * do Clock.
  *
  * Por fim, as regras dos irmãos (`sibling_rules.ts`): um card de cada frase
@@ -58,6 +60,7 @@ export default class QueueService {
   async today(user: Owner, language: LanguageCode): Promise<DailyQueue> {
     const now = this.clock.now()
     const day = this.clock.studyDay(now)
+    const presenting = await new LanguageSettingsService().isOn(user, language, 'primeiro_contato')
 
     const cards = () =>
       ReviewCard.ownedBy(user)
@@ -68,6 +71,11 @@ export default class QueueService {
         .whereNull('notes.archived_at')
         .whereNull('cards.archived_at')
         .whereNull('cards.known_at')
+        // o primeiro contato: com o andaime, e só antes de a frase começar
+        .where((query) => {
+          query.whereNot('review_cards.kind', 'apresentar')
+          if (presenting) query.orWhereNull('notes.started_at')
+        })
         .select('review_cards.*')
 
     const due = await cards()
@@ -127,7 +135,8 @@ export default class QueueService {
     ]
     const notes = await this.siblings(
       user,
-      items.map((item) => item.card.noteId)
+      items.map((item) => item.card.noteId),
+      presenting
     )
 
     return {
@@ -142,8 +151,12 @@ export default class QueueService {
     }
   }
 
-  /** Todos os cards de cada frase da fila, inclusive os que não vencem hoje. */
-  private async siblings(user: Owner, noteIds: number[]) {
+  /**
+   * Todos os cards de cada frase da fila, inclusive os que não vencem hoje.
+   * O primeiro contato que não vai aparecer (sem o andaime, ou a frase já
+   * começou) fica de fora, para não prender os outros.
+   */
+  private async siblings(user: Owner, noteIds: number[], presenting: boolean) {
     const result = new Map<number, SiblingNote>()
     const ids = [...new Set(noteIds)]
     if (ids.length === 0) return result
@@ -152,7 +165,14 @@ export default class QueueService {
     for (const note of notes) {
       result.set(note.id, {
         generating: note.status === 'gerando',
-        cards: note.reviewCards.map(siblingOf),
+        cards: note.reviewCards
+          .filter(
+            (card) =>
+              card.kind !== 'apresentar' ||
+              card.state !== FSRS_STATE_NEW ||
+              (presenting && note.startedAt === null)
+          )
+          .map(siblingOf),
       })
     }
     return result

@@ -1,14 +1,15 @@
 import { inject } from '@adonisjs/core'
 import db from '@adonisjs/lucid/services/db'
+import { errors } from '@vinejs/vine'
 import { DateTime } from 'luxon'
-import type { ReviewAnswer } from '@prosa/shared'
+import { getLanguageAdapter, type ReviewAnswer } from '@prosa/shared'
 import Attempt from '#models/attempt'
 import Note from '#models/note'
 import ReviewCard from '#models/review_card'
 import type { Owner } from '#models/mixins/owned_by_user'
 import Clock from '#services/clock'
 import ReadingDoubtService from '#services/reading/reading_doubt_service'
-import { review } from '#services/review/review_engine'
+import { FSRS_STATE_NEW, FSRS_STATE_REVIEW, review } from '#services/review/review_engine'
 import { applyCardState, toCardState } from '#services/study/card_state'
 
 export interface AnswerData {
@@ -25,6 +26,23 @@ export interface AnswerData {
    * igual na data (decisão da VUL-38); isto é só registro.
    */
   spoken?: boolean
+}
+
+/** O primeiro contato (VUL-52): o que a pessoa copiou ou repetiu em voz alta. */
+export interface CopyData {
+  typed: string
+  /** Repetiu em voz alta: `typed` é o que o app entendeu. */
+  spoken?: boolean
+  /**
+   * Pediu a leitura (pinyin ou IPA) da frase. Conta como ajuda: a meta é
+   * largar a leitura o quanto antes. Fica na tentativa e no card.
+   */
+  helpUsed?: boolean
+  elapsedMs?: number | null
+}
+
+function invalid(field: string, rule: string, message: string) {
+  return new errors.E_VALIDATION_ERROR([{ field, rule, message }])
 }
 
 /**
@@ -55,6 +73,9 @@ export default class ReviewCardService {
         .where('review_cards.id', cardId)
         .forUpdate()
         .firstOrFail()
+      if (card.kind === 'apresentar') {
+        throw invalid('id', 'kind', 'O primeiro contato não tem resposta: copie a frase.')
+      }
 
       const before = toCardState(card)
       const outcome = review({ card: before, answer: data.answer, helpUsed, now })
@@ -95,5 +116,68 @@ export default class ReviewCardService {
       if (note) await this.doubts.clearForCard(user, note.cardId)
     }
     return result
+  }
+
+  /**
+   * O primeiro contato com a frase (VUL-52): a pessoa copiou a frase (ou
+   * repetiu em voz alta). É produção com apoio: não passa pela IA nem pelo
+   * FSRS. A régua é rígida: o que se escreveu (ou o que o app entendeu da
+   * fala) tem que bater com a frase (`adapter.matchesAnswer`, que só ignora
+   * maiúsculas, pontuação e espaços); senão, 422 e nada muda. A nota de
+   * pronúncia (todas as palavras `bem`) é conferida na tela, que é quem a
+   * tem. A tentativa fica registrada, o card sai da fila para sempre e a
+   * frase passa a contar como começada: o limite de novas conta o primeiro
+   * contato, e o card respondido hoje faz o traduzir esperar o dia seguinte
+   * (os irmãos).
+   */
+  async copy(user: Owner, cardId: number, data: CopyData): Promise<void> {
+    const now = this.clock.now()
+    return db.transaction(async (trx) => {
+      const card = await ReviewCard.ownedBy(user, { client: trx })
+        .where('review_cards.id', cardId)
+        .forUpdate()
+        .firstOrFail()
+      if (card.kind !== 'apresentar') {
+        throw invalid('id', 'kind', 'Só o primeiro contato se responde copiando a frase.')
+      }
+
+      // de novo (duas abas, um clique duplo): nada muda
+      if (card.state !== FSRS_STATE_NEW) return
+      const adapter = getLanguageAdapter(card.language)
+      if (!adapter.matchesAnswer(card.reference ?? card.prompt, data.typed)) {
+        throw invalid('typed', 'matches', 'A cópia não bate com a frase. Confira e tente de novo.')
+      }
+
+      const attempt = new Attempt()
+      attempt.useTransaction(trx)
+      attempt.userId = user.id
+      attempt.reviewCardId = card.id
+      attempt.language = card.language
+      attempt.answer = 'limpo'
+      attempt.suggestedAnswer = null
+      attempt.typed = data.typed
+      attempt.spoken = data.spoken ?? false
+      attempt.helpUsed = data.helpUsed ?? false
+      attempt.hintsUsed = 0
+      attempt.stateBefore = card.state
+      attempt.dueBefore = card.due
+      attempt.dueAfter = DateTime.fromJSDate(now)
+      attempt.elapsedMs = data.elapsedMs ?? null
+      attempt.createdAt = DateTime.fromJSDate(now)
+      await attempt.save()
+
+      // feito: fora da fila (a fila só passa o primeiro contato novo), sem data do FSRS
+      card.state = FSRS_STATE_REVIEW
+      card.reps = 1
+      card.due = DateTime.fromJSDate(now)
+      card.lastReview = DateTime.fromJSDate(now)
+      if (data.helpUsed) card.helpReveals += 1
+      await card.save()
+
+      await Note.ownedBy(user, { client: trx })
+        .where('notes.id', card.noteId)
+        .whereNull('started_at')
+        .update({ started_at: now })
+    })
   }
 }

@@ -9,6 +9,10 @@ import { FSRS_STATE_NEW, FSRS_STATE_REVIEW } from '#services/review/review_engin
  *   outros ficam para outro dia (o "enterrar irmãos" do Anki). A exceção é
  *   o card que já foi respondido hoje e voltou (o "nao_lembrei"): ele volta
  *   na mesma sessão.
+ * - **Primeiro contato** (VUL-52). Enquanto a frase tem o card de
+ *   apresentar novo (a fila só o passa com o andaime ligado e a frase sem
+ *   começar), só ele sai: ver, ouvir e copiar vêm antes de qualquer
+ *   pedido. Como ele é respondido no dia, o traduzir fica para o seguinte.
  * - **Liberar aos poucos.** A frase começa com o traduzir e a primeira
  *   mudança. Cada mudança seguinte se libera quando todas as de antes (e o
  *   traduzir) estão firmes. O criar vem por último, com todas firmes. Card
@@ -49,6 +53,10 @@ export function isFirm(card: Pick<SiblingCard, 'state' | 'stability'>) {
 /** Os ids dos cards da frase que já podem ir para a fila. */
 export function unlockedCards(note: SiblingNote): Set<number> {
   const byPosition = [...note.cards].sort((a, b) => a.position - b.position || a.id - b.id)
+  const present = byPosition.find(
+    (card) => card.kind === 'apresentar' && card.state === FSRS_STATE_NEW
+  )
+  if (present) return new Set([present.id])
   // a escada: o traduzir e depois as mudanças, na ordem da nota
   const ladder = [
     ...byPosition.filter((card) => card.kind === 'traduzir'),

@@ -30,6 +30,8 @@ export interface HintCard {
 }
 
 export function reviewHints(card: HintCard, adapter: LanguageAdapter): ReviewHint[] {
+  // no primeiro contato (VUL-52) a frase inteira está na tela: não há o que dar aos poucos
+  if (card.kind === 'apresentar') return []
   const reference = card.reference?.trim()
   if (!reference) return []
   const hints: ReviewHint[] = []

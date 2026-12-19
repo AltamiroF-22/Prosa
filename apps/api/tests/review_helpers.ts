@@ -27,6 +27,8 @@ export async function answerSenseCard(
   const card = await ReviewCard.query()
     .join('notes', 'notes.id', 'review_cards.note_id')
     .where('notes.card_id', senseCardId)
+    // o primeiro contato (VUL-52) não tem resposta do FSRS
+    .whereNot('review_cards.kind', 'apresentar')
     .orderBy('review_cards.id')
     .select('review_cards.*')
     .firstOrFail()

@@ -4,9 +4,11 @@ import {
   type LanguageCode,
   type ReviewItem,
   type ReviewQueueView,
+  type ReviewWord,
 } from '@prosa/shared'
 import Card from '#models/card'
 import Deck from '#models/deck'
+import Lexeme from '#models/lexeme'
 import Note from '#models/note'
 import Occurrence from '#models/occurrence'
 import type ReviewCard from '#models/review_card'
@@ -14,6 +16,7 @@ import Sense from '#models/sense'
 import type { Owner } from '#models/mixins/owned_by_user'
 import Clock from '#services/clock'
 import { senseView } from '#services/reading/sense_view'
+import TextAnalyzer from '#services/reading/text_analyzer'
 import { preview } from '#services/review/review_engine'
 import { toCardState } from '#services/study/card_state'
 import { findTerm } from '#services/study/find_term'
@@ -53,18 +56,82 @@ export default class ReviewService {
     )
     const now = this.clock.now()
 
+    // as palavras da frase, só no primeiro contato (VUL-52)
+    const words = new Map<number, ReviewWord[]>()
+    for (const { card } of today.items) {
+      if (card.kind !== 'apresentar') continue
+      const context = contexts.get(card.noteId)!
+      words.set(card.id, await this.sentenceWords(user, language, context))
+    }
+
     return {
       language,
       newPerDay: today.newPerDay,
       newRemaining: today.newRemaining,
       items: today.items.map(({ reason, card }) => ({
         reason,
-        ...this.item(card, contexts.get(card.noteId)!, now),
+        ...this.item(card, contexts.get(card.noteId)!, now, words.get(card.id) ?? null),
       })),
     }
   }
 
-  private item(card: ReviewCard, context: NoteContext, now: Date): Omit<ReviewItem, 'reason'> {
+  /**
+   * As palavras da frase com a leitura de cada uma (o mesmo corte do leitor:
+   * o adapter e o dicionário). A palavra do card fica com a leitura dela na
+   * frase (a da marca ou a do sentido); as outras, com a principal do
+   * dicionário. Sem a palavra no dicionário, no mandarim, cada caractere com
+   * a leitura dele, quando o dicionário tem.
+   */
+  private async sentenceWords(
+    user: Owner,
+    language: LanguageCode,
+    context: NoteContext
+  ): Promise<ReviewWord[]> {
+    const adapter = getLanguageAdapter(language)
+    const sentence = context.note.sentence
+    const all = await new TextAnalyzer().tokenize(user, adapter, sentence)
+    const tokens = all.filter((token) => token.isWord)
+    const key = (text: string) => adapter.normalize(text).toLowerCase()
+    const terms = new Set(tokens.map((token) => key(token.text)))
+    if (adapter.readingByCharacter) {
+      for (const token of tokens) for (const char of token.text) terms.add(key(char))
+    }
+    const lexemes =
+      terms.size > 0
+        ? await Lexeme.visibleTo(user)
+            .where('lexemes.language', language)
+            .whereRaw('lower(lexemes.term) = any(?)', [[...terms]])
+            .preload('readings', (readings) => readings.orderBy('is_primary', 'desc').orderBy('id'))
+            // o dicionário compartilhado antes do lexema do usuário
+            .orderByRaw('lexemes.owner_user_id is not null')
+            .orderBy('lexemes.id')
+        : []
+    const readingOf = new Map<string, string>()
+    for (const lexeme of lexemes) {
+      const reading = lexeme.readings[0]?.reading
+      if (reading && !readingOf.has(key(lexeme.term))) readingOf.set(key(lexeme.term), reading)
+    }
+
+    const at = findTerm(sentence, context.note.term)
+    return tokens.map((token) => {
+      if (at && token.start === at.start && token.end === at.end && context.reading) {
+        return { start: token.start, end: token.end, reading: context.reading }
+      }
+      let reading = readingOf.get(key(token.text)) ?? null
+      if (reading === null && adapter.readingByCharacter) {
+        const chars = [...token.text].map((char) => readingOf.get(key(char)) ?? null)
+        if (chars.every((char) => char !== null)) reading = chars.join(' ')
+      }
+      return { start: token.start, end: token.end, reading }
+    })
+  }
+
+  private item(
+    card: ReviewCard,
+    context: NoteContext,
+    now: Date,
+    words: ReviewWord[] | null
+  ): Omit<ReviewItem, 'reason'> {
     const { note, card: senseCard } = context
     const dates = preview(toCardState(card), now)
     const minutes = (date: Date) =>
@@ -105,6 +172,9 @@ export default class ReviewService {
       sense: context.sense ? senseView(context.sense, senseCard.language) : null,
       reading: context.reading,
       sentence: { text: note.sentence, start: at?.start ?? -1, end: at?.end ?? -1 },
+      // só no primeiro contato a tradução é parte do card; nos outros, é ajuda pedida
+      translation: card.kind === 'apresentar' ? note.translationPt : null,
+      words,
       deck: context.deck,
       intervals: {
         limpo: minutes(dates.limpo),
