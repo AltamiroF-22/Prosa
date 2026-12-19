@@ -51,6 +51,9 @@ export const zhAdapter: LanguageAdapter = {
   skipLastSound: false,
   // o pinyin vai sobre cada caractere (VUL-46)
   readingByCharacter: true,
+  // como o dicionário guarda (HSK 3.0; o 7–9 é um nível só)
+  wordLevels: ['HSK1', 'HSK2', 'HSK3', 'HSK4', 'HSK5', 'HSK6', 'HSK7-9'],
+  assumedKnownLevel: { iniciante: 'HSK1', intermediario: 'HSK3', avancado: 'HSK5' },
 
   tokenize(text) {
     if (!segmenter) {
@@ -90,7 +93,11 @@ export const zhAdapter: LanguageAdapter = {
     const tone = TONES[Number(match[2])]!
     return { label: `${match[1]} (${tone.name})`, tip: `Ouça a certa e confira o tom: ${tone.tip}` }
   },
-  level() {
-    throw new NotImplementedError('zh', 'level')
+  levelLabel(level) {
+    return level.replace(/^HSK/, 'HSK ').replace('-', '–')
+  },
+  baseForms() {
+    // o mandarim não flexiona
+    return []
   },
 }

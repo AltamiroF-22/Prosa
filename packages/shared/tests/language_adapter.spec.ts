@@ -47,13 +47,24 @@ describe('LanguageAdapter', () => {
     expect(getLanguageAdapter('zh').locale).toBe('zh-CN')
   })
 
-  // A leitura e o nível vêm do dicionário. Até lá, os métodos avisam em
-  // vez de inventar.
-  it.each(LANGUAGE_CODES)('"%s" ainda não implementa leitura e nível', (code) => {
+  // A leitura vem do dicionário. Até lá, o método avisa em vez de inventar.
+  it.each(LANGUAGE_CODES)('"%s" ainda não implementa a leitura', (code) => {
     const adapter: LanguageAdapter = getLanguageAdapter(code)
 
     expect(() => adapter.reading('palavra')).toThrow(NotImplementedError)
-    expect(() => adapter.level('palavra')).toThrow(NotImplementedError)
+  })
+
+  it.each(LANGUAGE_CODES)('"%s" supõe conhecido um nível do dicionário que existe', (code) => {
+    const adapter = getLanguageAdapter(code)
+    for (const level of Object.values(adapter.assumedKnownLevel)) {
+      expect(adapter.wordLevels).toContain(level)
+    }
+  })
+
+  it('mostra o nível do dicionário', () => {
+    expect(getLanguageAdapter('zh').levelLabel('HSK7-9')).toBe('HSK 7–9')
+    expect(getLanguageAdapter('zh').levelLabel('HSK2')).toBe('HSK 2')
+    expect(getLanguageAdapter('en').levelLabel('B1')).toBe('B1')
   })
 
   it('compara a resposta sem maiúsculas, pontuação e espaços', () => {

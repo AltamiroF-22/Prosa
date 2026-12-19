@@ -5,6 +5,7 @@ import {
   tokensFromPieces,
   type LanguageAdapter,
 } from './adapter.js'
+import { englishBaseForms } from './en_base_forms.js'
 import { EN_CHANGE_GUIDES } from './en_change_guides.js'
 import { EN_SOUND_GUIDES } from './en_sound_guides.js'
 
@@ -39,6 +40,9 @@ export const enAdapter: LanguageAdapter = {
   changeGuides: EN_CHANGE_GUIDES,
   skipLastSound: true,
   readingByCharacter: false,
+  // CEFR, como o dicionário guarda (CEFR-J com a lista Octanove)
+  wordLevels: ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'],
+  assumedKnownLevel: { iniciante: 'A1', intermediario: 'B1', avancado: 'C1' },
 
   tokenize(text) {
     const words = text.match(WORD) ?? []
@@ -67,7 +71,10 @@ export const enAdapter: LanguageAdapter = {
   soundGuide(sound) {
     return EN_SOUND_GUIDES[sound] ?? null
   },
-  level() {
-    throw new NotImplementedError('en', 'level')
+  levelLabel(level) {
+    return level
+  },
+  baseForms(word) {
+    return englishBaseForms(word)
   },
 }

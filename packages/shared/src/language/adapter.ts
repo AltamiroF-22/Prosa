@@ -1,4 +1,4 @@
-import type { Scaffold } from '../level.js'
+import type { LanguageLevel, Scaffold } from '../level.js'
 import type { SoundGuide } from '../pronunciation.js'
 import type { SentenceChange } from '../study.js'
 
@@ -94,6 +94,18 @@ export interface LanguageAdapter {
    * sobre o 喜 e o 欢. O IPA do inglês não vai sobre o texto.
    */
   readonly readingByCharacter: boolean
+  /**
+   * Os níveis das palavras do dicionário, do mais fácil ao mais difícil, como
+   * o dicionário os guarda em `lexemes.level` (HSK no mandarim, CEFR no
+   * inglês). A dificuldade do texto (VUL-49) os usa.
+   */
+  readonly wordLevels: readonly string[]
+  /**
+   * Até que nível do dicionário a pessoa de cada nível já conhece as palavras
+   * comuns, na dificuldade do texto (VUL-49). Sem isso, quem acabou de chegar
+   * veria todo texto 100% novo.
+   */
+  readonly assumedKnownLevel: Record<LanguageLevel, string>
 
   /** Como separar o texto em palavras, com a posição de cada uma. */
   tokenize(text: string): Token[]
@@ -126,8 +138,15 @@ export interface LanguageAdapter {
    * (IPA no inglês, sílaba com tom no mandarim), ou null se não há dica.
    */
   soundGuide(sound: string): SoundGuide | null
-  /** Qual é o nível da palavra (ex.: CEFR ou HSK); null se desconhecido. */
-  level(word: string): string | null
+  /** Um nível de `wordLevels` como aparece na tela ("HSK 7–9", "B1"). */
+  levelLabel(level: string): string
+  /**
+   * As formas de base prováveis de uma palavra flexionada (já normalizada),
+   * na ordem em que se tentam: "cats" → "cat", "went" → "go". Não é
+   * lematização: só acha o nível e o card de uma palavra que o dicionário
+   * não tem como veio, na dificuldade do texto (VUL-49). Vazio: não há.
+   */
+  baseForms(word: string): string[]
 }
 
 /** Lançado pelos métodos que ainda não existem. */
