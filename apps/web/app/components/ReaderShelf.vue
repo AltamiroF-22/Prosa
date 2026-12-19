@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { getLanguageAdapter, type SourceKind, type SourceSummary } from '@prosa/shared'
+import { getLanguageAdapter, type DifficultyBand, type SourceKind, type SourceSummary } from '@prosa/shared'
 
 /**
  * A estante do leitor (VUL-24): os textos do idioma ativo, para a pessoa
  * escolher o que vai ler. É o que o "Leitor" do menu abre. O último lido
  * fica em destaque no alto; embaixo, um cartão por texto, com o filtro por
- * andamento (lendo, para ler, lidos).
+ * andamento (lendo, para ler, lidos). Cada cartão tem o selo da dificuldade
+ * para a pessoa (VUL-49), e os ainda não começados "no ponto" vêm primeiro.
  */
 const props = defineProps<{
   /** O último texto aberto neste navegador, para o "Continuar lendo". */
@@ -74,13 +75,19 @@ const activeFilter = computed<Filter>({
 
 /** Os começados primeiro, depois os novos, os lidos por último. */
 const stage = (source: SourceSummary) => (source.progress >= 100 ? 2 : source.progress > 0 ? 0 : 1)
+/** Entre os novos, os "no ponto" primeiro, depois os fáceis, os difíceis por último. */
+const BAND_ORDER: Record<DifficultyBand, number> = { no_ponto: 0, facil: 1, dificil: 2 }
+const band = (source: SourceSummary) => (stage(source) === 1 ? BAND_ORDER[source.difficulty.band] : 0)
 const visible = computed(() =>
   sources.value
     .filter(FILTERS[activeFilter.value].test)
     .map((source, index) => ({ source, index }))
-    .sort((a, b) => stage(a.source) - stage(b.source) || a.index - b.index)
+    .sort((a, b) => stage(a.source) - stage(b.source) || band(a.source) - band(b.source) || a.index - b.index)
     .map((entry) => entry.source)
 )
+
+const cardTitle = (source: SourceSummary) =>
+  `${source.wordCount} palavras · ${source.difficulty.newPercent}% novas para você`
 
 watch(() => preferences.language, () => {
   filter.value = 'todos'
@@ -145,13 +152,18 @@ watch(() => preferences.language, () => {
             :to="readTo(source)"
             class="text-card"
             :class="{ current: source.textId === current?.textId }"
-            :title="`${source.wordCount} palavras`"
+            :title="cardTitle(source)"
           >
-            <span class="lbl">{{ KIND_LABELS[source.kind] }}</span>
+            <span class="card-top">
+              <span class="lbl">{{ KIND_LABELS[source.kind] }}</span>
+              <span class="difficulty" :class="source.difficulty.band">{{ difficultyLabel(source.difficulty) }}</span>
+            </span>
             <span class="text-title" :lang="adapter.locale">{{ source.title }}</span>
             <span v-if="source.author" class="text-author">{{ source.author }}</span>
             <span class="text-excerpt" :lang="adapter.locale">{{ source.excerpt }}</span>
-            <span class="text-words">{{ source.wordCount }} palavras</span>
+            <span class="text-words">
+              {{ source.wordCount }} palavras · {{ difficultyDetail(source.difficulty, adapter) }}
+            </span>
           </NuxtLink>
         </li>
         <li>
@@ -201,6 +213,14 @@ watch(() => preferences.language, () => {
 }
 .text-card:hover, .text-card:focus-visible { border-color: var(--cinza); }
 .text-card.current { border-color: var(--tinta); }
+.card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+/* o selo da dificuldade (VUL-49): pastel com a tinta escura nos dois temas */
+.difficulty {
+  padding: 2px 8px; border-radius: 999px; font-size: 0.6875rem; line-height: 1.4; color: var(--mk-ink);
+}
+.difficulty.facil { background: var(--mk-sabida); }
+.difficulty.no_ponto { background: var(--mk-verde); }
+.difficulty.dificil { background: var(--mk-trava); }
 .text-title {
   margin-top: 2px; font-size: 0.9375rem; font-weight: 500; line-height: 1.35; letter-spacing: -.02em;
   overflow-wrap: anywhere;

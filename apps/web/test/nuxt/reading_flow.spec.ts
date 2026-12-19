@@ -9,6 +9,7 @@ import {
   textSentences,
   type MarkView,
   type SourceSummary,
+  type TextDifficulty,
   type TextView,
   type TranslationUnavailable,
 } from '@prosa/shared'
@@ -22,8 +23,21 @@ import LeitorPage from '~/pages/leitor.vue'
  * análise"); o mesmo fluxo com a API e o banco de verdade está nos testes
  * Japa da API (reading_api.spec.ts e senses_api.spec.ts).
  */
+/** Um texto que a pessoa já lê quase todo (a dificuldade da VUL-49). */
+const easyText = vi.hoisted(() => (band: TextDifficulty['band'] = 'facil', newPercent = 0): TextDifficulty => ({
+  wordCount: 8,
+  newWords: Math.round((newPercent / 100) * 8),
+  newPercent,
+  band,
+  level: 'A2',
+  levels: [],
+}))
+
 const fake = vi.hoisted(() => {
   const state = {
+    /** A dificuldade que o aviso ao colar recebe, e os textos que pediram. */
+    difficulty: null as TextDifficulty | null,
+    difficultyRequests: [] as string[],
     sources: [] as { summary: SourceSummary; body: string }[],
     cards: [] as { id: number; term: string; helpReveals: number }[],
     marks: [] as {
@@ -154,6 +168,10 @@ mockNuxtImport('useReadingApi', () => () => {
     async listSources() {
       return state.sources.map((source) => source.summary)
     },
+    async sourceDifficulty(_language: string, body: string) {
+      state.difficultyRequests.push(body)
+      return state.difficulty ?? easyText()
+    },
     async createSource(input: { title: string; kind: 'texto'; body: string }) {
       const id = state.sources.length + 1
       const summary: SourceSummary = {
@@ -168,6 +186,7 @@ mockNuxtImport('useReadingApi', () => () => {
         coverage: 0,
         progress: 0,
         excerpt: textExcerpt(input.body),
+        difficulty: easyText(),
       }
       state.sources.push({ summary, body: input.body })
       return summary
@@ -575,6 +594,7 @@ describe('Menu de ações do leitor', () => {
         coverage: 0,
         progress: 0,
         excerpt: textExcerpt(BODY),
+        difficulty: easyText(),
       },
       body: BODY,
     })
@@ -1164,8 +1184,64 @@ describe('Menu de ações do leitor', () => {
   })
 })
 
+describe('Dificuldade ao colar (VUL-49)', () => {
+  /** Passa a espera de quem cola (600 ms) com o relógio de verdade: o mountSuspended não anda com o falso. */
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 700))
+
+  beforeEach(() => {
+    Object.assign(fake.state, { sources: [], navigations: [], difficulty: null, difficultyRequests: [] })
+    usePreferencesStore().setLanguage('en')
+  })
+
+  it('antes de salvar, avisa quantas palavras são novas; salva do mesmo jeito', async () => {
+    await fake.settings.current!.api.update('en', { level: 'iniciante' })
+    fake.state.difficulty = easyText('dificil', 62)
+
+    const fontes = await mountSuspended(FontesPage, { route: '/fontes' })
+    await fontes.find('textarea').setValue('People')
+    await fontes.find('textarea').setValue(BODY)
+    // espera parar de colar: um pedido só, com o texto final
+    await pause()
+    await flushPromises()
+
+    expect(fake.state.difficultyRequests).toEqual([BODY])
+    const warning = fontes.find('p.difficulty')
+    expect(warning.classes()).toContain('dificil')
+    expect(warning.text()).toContain('Este texto tem 62% de palavras novas para você. Para começar, o ideal é até ~10%.')
+    expect(warning.text()).toContain('Nível do texto: A2')
+
+    // é só um aviso
+    await fontes.find('input').setValue('Remote teams')
+    await fontes.find('form').trigger('submit')
+    await flushPromises()
+    expect(fake.state.sources).toHaveLength(1)
+    fontes.unmount()
+  })
+
+  it('no ponto, só informa; sem texto, nada', async () => {
+    fake.state.difficulty = easyText('no_ponto', 6)
+
+    const fontes = await mountSuspended(FontesPage, { route: '/fontes' })
+    await fontes.find('textarea').setValue('   ')
+    await pause()
+    expect(fake.state.difficultyRequests).toEqual([])
+    expect(fontes.find('p.difficulty').exists()).toBe(false)
+
+    await fontes.find('textarea').setValue(BODY)
+    await pause()
+    await flushPromises()
+    expect(fontes.find('p.difficulty').text()).toContain('No ponto para você: 6% de palavras novas para você.')
+    fontes.unmount()
+  })
+})
+
 describe('Estante do leitor (VUL-24)', () => {
-  const source = (id: number, title: string, progress = 0): { summary: SourceSummary; body: string } => ({
+  const source = (
+    id: number,
+    title: string,
+    progress = 0,
+    difficulty: TextDifficulty = easyText()
+  ): { summary: SourceSummary; body: string } => ({
     summary: {
       id,
       title,
@@ -1178,6 +1254,7 @@ describe('Estante do leitor (VUL-24)', () => {
       coverage: 0,
       progress,
       excerpt: textExcerpt(BODY),
+      difficulty,
     },
     body: BODY,
   })
@@ -1240,6 +1317,28 @@ describe('Estante do leitor (VUL-24)', () => {
     await leitor.findAll('button').find((button) => button.text() === 'Para ler 1')!.trigger('click')
     expect(leitor.findAll('.library .text-card:not(.text-new)').map((book) => book.find('.text-title').text()))
       .toEqual(['Coffee talk'])
+  })
+
+  it('cada cartão tem o selo da dificuldade, e os novos no ponto vêm primeiro (VUL-49)', async () => {
+    fake.state.sources.push(
+      source(1, 'Hard one', 0, easyText('dificil', 40)),
+      source(2, 'Easy one', 0, easyText('facil', 0)),
+      source(3, 'Just right', 0, easyText('no_ponto', 6)),
+      source(4, 'Reading', 30, easyText('dificil', 25))
+    )
+
+    const leitor = await mountSuspended(LeitorPage, { route: '/leitor' })
+    mounted.push(leitor)
+    await flushPromises()
+
+    const books = leitor.findAll('.library .text-card:not(.text-new)')
+    // o começado primeiro; entre os novos, no ponto, fácil e difícil
+    expect(books.map((book) => book.find('.text-title').text()))
+      .toEqual(['Reading', 'Just right', 'Easy one', 'Hard one'])
+    expect(books.map((book) => book.find('.difficulty').text()))
+      .toEqual(['difícil', 'no ponto', 'fácil', 'difícil'])
+    expect(books[1]!.find('.text-words').text()).toContain('94% conhecidas · A2')
+    expect(books[1]!.attributes('title')).toBe('8 palavras · 6% novas para você')
   })
 
   it('estante vazia: leva a Fontes para colar o primeiro texto', async () => {

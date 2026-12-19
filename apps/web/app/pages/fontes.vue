@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { getLanguageAdapter, type SourceKind } from '@prosa/shared'
+import { getLanguageAdapter, type SourceKind, type TextDifficulty } from '@prosa/shared'
 
 useHead({ title: 'Colar um texto — Prosa' })
 
@@ -21,6 +21,40 @@ const author = ref('')
 const body = ref('')
 const saving = ref(false)
 const saveError = ref('')
+
+/* ---------- a dificuldade antes de salvar (VUL-49) ---------- */
+
+const scaffolds = useScaffolds()
+const difficulty = ref<TextDifficulty | null>(null)
+/** Espera a pessoa parar de colar ou digitar antes de perguntar ao servidor. */
+const DIFFICULTY_WAIT_MS = 600
+let difficultyTimer: ReturnType<typeof setTimeout> | undefined
+let difficultyRequest = 0
+
+watch([body, () => preferences.language], ([text, language]) => {
+  clearTimeout(difficultyTimer)
+  const request = ++difficultyRequest
+  if (!/[\p{L}\p{N}]/u.test(text)) {
+    difficulty.value = null
+    return
+  }
+  difficultyTimer = setTimeout(async () => {
+    try {
+      const result = await reading.sourceDifficulty(language, text)
+      if (request === difficultyRequest) difficulty.value = result
+    } catch {
+      // é só um aviso: sem ele, salvar continua igual
+      if (request === difficultyRequest) difficulty.value = null
+    }
+  }, DIFFICULTY_WAIT_MS)
+})
+onBeforeUnmount(() => clearTimeout(difficultyTimer))
+
+const difficultyText = computed(() =>
+  difficulty.value && difficulty.value.wordCount > 0
+    ? difficultyMessage(difficulty.value, adapter.value, scaffolds.level.value)
+    : ''
+)
 
 async function save() {
   saveError.value = ''
@@ -89,6 +123,13 @@ async function save() {
         />
       </UFormField>
 
+      <p v-if="difficultyText" class="difficulty" :class="difficulty?.band" aria-live="polite">
+        {{ difficultyText }}
+        <template v-if="difficulty?.band === 'dificil'">
+          Você pode salvar do mesmo jeito.
+        </template>
+      </p>
+
       <p v-if="saveError" role="alert" class="text-sm text-error">
         {{ saveError }}
       </p>
@@ -109,4 +150,11 @@ async function save() {
 .paste { display: flex; flex-direction: column; gap: 14px; }
 .row { display: flex; gap: 12px; flex-wrap: wrap; }
 .row .grow { flex: 1 1 200px; }
+/* o aviso da dificuldade: só informa, o texto salva do mesmo jeito */
+.difficulty {
+  padding: 10px 14px; border-radius: 10px; font-size: 0.8125rem; line-height: 1.5; color: var(--mk-ink);
+}
+.difficulty.facil { background: var(--mk-sabida); }
+.difficulty.no_ponto { background: var(--mk-verde); }
+.difficulty.dificil { background: var(--mk-trava); }
 </style>

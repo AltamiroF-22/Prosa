@@ -15,6 +15,7 @@ import type {
   WordTranslationView,
   SourceKind,
   SourceSummary,
+  TextDifficulty,
   TextView,
   UnmarkResult,
 } from '@prosa/shared'
@@ -59,6 +60,15 @@ export function useReadingApi() {
       const response = await api<{ data: SourceSummary }>('/sources', {
         method: 'POST',
         body: source,
+      })
+      return response.data
+    },
+
+    /** A dificuldade do texto colado, antes de salvar (VUL-49): só um aviso. */
+    async sourceDifficulty(language: LanguageCode, body: string) {
+      const response = await api<{ data: TextDifficulty }>('/sources/difficulty', {
+        method: 'POST',
+        body: { language, body },
       })
       return response.data
     },
