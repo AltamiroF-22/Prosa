@@ -13,6 +13,7 @@ import {
   type TextView,
   type TranslationUnavailable,
 } from '@prosa/shared'
+import EscreverPage from '~/pages/escrever.vue'
 import FontesPage from '~/pages/fontes.vue'
 import LeitorPage from '~/pages/leitor.vue'
 
@@ -38,6 +39,9 @@ const fake = vi.hoisted(() => {
     /** A dificuldade que o aviso ao colar recebe, e os textos que pediram. */
     difficulty: null as TextDifficulty | null,
     difficultyRequests: [] as string[],
+    /** Os pedidos de texto no nível (VUL-50) e a falha que a API simula. */
+    writeRequests: [] as unknown[],
+    writeFails: null as TranslationUnavailable | null,
     sources: [] as { summary: SourceSummary; body: string }[],
     cards: [] as { id: number; term: string; helpReveals: number }[],
     marks: [] as {
@@ -168,6 +172,33 @@ mockNuxtImport('useReadingApi', () => () => {
     async listSources() {
       return state.sources.map((source) => source.summary)
     },
+    async writeText(request: { language: string; topic: string; length: string }) {
+      state.writeRequests.push(request)
+      if (state.writeFails) {
+        const error = new FetchError('IA indisponível')
+        Object.assign(error, { status: 503, data: state.writeFails })
+        throw error
+      }
+      const id = state.sources.length + 1
+      const body = 'The cat likes the dog.'
+      const summary: SourceSummary = {
+        id,
+        title: 'My cat',
+        kind: 'texto',
+        origin: 'ia',
+        url: null,
+        author: null,
+        createdAt: new Date().toISOString(),
+        textId: id,
+        wordCount: 5,
+        coverage: 0,
+        progress: 0,
+        excerpt: textExcerpt(body),
+        difficulty: easyText(),
+      }
+      state.sources.push({ summary, body })
+      return summary
+    },
     async sourceDifficulty(_language: string, body: string) {
       state.difficultyRequests.push(body)
       return state.difficulty ?? easyText()
@@ -178,6 +209,7 @@ mockNuxtImport('useReadingApi', () => () => {
         id,
         title: input.title,
         kind: input.kind,
+        origin: 'colado',
         url: null,
         author: null,
         createdAt: new Date().toISOString(),
@@ -586,6 +618,7 @@ describe('Menu de ações do leitor', () => {
         id: 1,
         title: 'Remote teams',
         kind: 'texto',
+        origin: 'colado',
         url: null,
         author: null,
         createdAt: new Date().toISOString(),
@@ -1235,6 +1268,56 @@ describe('Dificuldade ao colar (VUL-49)', () => {
   })
 })
 
+describe('Escrever um texto para mim (VUL-50)', () => {
+  beforeEach(async () => {
+    Object.assign(fake.state, { sources: [], navigations: [], writeRequests: [], writeFails: null })
+    usePreferencesStore().setLanguage('en')
+    await fake.settings.current!.api.update('en', { level: 'iniciante' })
+  })
+
+  it('o iniciante escolhe o tema e o tamanho, e o texto abre no leitor', async () => {
+    const page = await mountSuspended(EscreverPage, { route: '/escrever' })
+    await flushPromises()
+
+    // o nível dela e o do dicionário que a IA usa
+    expect(page.text()).toContain('Iniciante · A1')
+
+    await page.findAll('button.topic').find((button) => button.text() === 'Comida')!.trigger('click')
+    await page.findAll('button').find((button) => button.text().startsWith('Médio'))!.trigger('click')
+    await page.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(fake.state.writeRequests).toEqual([{ language: 'en', topic: 'comida', length: 'medio' }])
+    expect(fake.state.navigations).toEqual([{ path: '/leitor', query: { texto: 1 } }])
+    page.unmount()
+  })
+
+  it('sem IA, avisa e oferece colar', async () => {
+    fake.state.writeFails = { code: 'nao_configurado', message: 'Não há IA configurada para escrever.' }
+    const page = await mountSuspended(EscreverPage, { route: '/escrever' })
+    await page.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(page.find('[role="alert"]').text()).toContain('Não há IA configurada para escrever.')
+    expect(page.find('a[href="/fontes"]').exists()).toBe(true)
+    expect(fake.state.navigations).toEqual([])
+    page.unmount()
+  })
+
+  it('na estante, o texto da IA vem marcado, e a estante vazia oferece pedir um', async () => {
+    const empty = await mountSuspended(LeitorPage, { route: '/leitor' })
+    await flushPromises()
+    expect(empty.find('.first a[href="/escrever"]').text()).toContain('Escrever um texto para mim')
+    empty.unmount()
+
+    await useReadingApi().writeText({ language: 'en', topic: 'surpresa', length: 'curto' })
+    const leitor = await mountSuspended(LeitorPage, { route: '/leitor' })
+    await flushPromises()
+    expect(leitor.find('.library .text-card .lbl').text()).toBe('texto · escrito pela IA')
+    leitor.unmount()
+  })
+})
+
 describe('Estante do leitor (VUL-24)', () => {
   const source = (
     id: number,
@@ -1246,6 +1329,7 @@ describe('Estante do leitor (VUL-24)', () => {
       id,
       title,
       kind: 'texto',
+      origin: 'colado',
       url: null,
       author: id === 1 ? 'Ana Autora' : null,
       createdAt: new Date().toISOString(),
@@ -1310,8 +1394,8 @@ describe('Estante do leitor (VUL-24)', () => {
     expect(leitor.find('.continue').text()).toContain('Continuar lendo')
     expect(leitor.find('.continue h2').text()).toBe('Remote teams')
 
-    // e o cartão vazio leva a Fontes
-    expect(leitor.find('.text-new').attributes('href')).toBe('/fontes')
+    // o "+" no fim: pedir um texto no nível (VUL-50) ou colar
+    expect(leitor.findAll('.text-new').map((card) => card.attributes('href'))).toEqual(['/escrever', '/fontes'])
 
     // o filtro mostra só os não começados
     await leitor.findAll('button').find((button) => button.text() === 'Para ler 1')!.trigger('click')

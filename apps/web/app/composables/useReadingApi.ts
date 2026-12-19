@@ -18,6 +18,7 @@ import type {
   TextDifficulty,
   TextView,
   UnmarkResult,
+  WriteTextRequest,
 } from '@prosa/shared'
 
 export interface NewSource {
@@ -60,6 +61,15 @@ export function useReadingApi() {
       const response = await api<{ data: SourceSummary }>('/sources', {
         method: 'POST',
         body: source,
+      })
+      return response.data
+    },
+
+    /** A IA escreve um texto no nível da pessoa, que vira uma fonte (VUL-50). */
+    async writeText(request: WriteTextRequest) {
+      const response = await api<{ data: SourceSummary }>('/sources/write', {
+        method: 'POST',
+        body: request,
       })
       return response.data
     },

@@ -106,10 +106,15 @@ watch(() => preferences.language, () => {
 
     <div v-else-if="sources.length === 0" class="first">
       <h2>Nada na estante ainda.</h2>
-      <p>Cada texto que você cola em Fontes aparece aqui, com o quanto você já leu.</p>
-      <UButton to="/fontes" icon="i-lucide-plus">
-        Cole um texto em Fontes para começar
-      </UButton>
+      <p>Cada texto que você cola ou pede aparece aqui, com o quanto você já leu.</p>
+      <div class="first-actions">
+        <UButton to="/escrever" icon="i-lucide-sparkles">
+          Escrever um texto para mim
+        </UButton>
+        <UButton to="/fontes" icon="i-lucide-plus" variant="outline">
+          Colar um texto
+        </UButton>
+      </div>
     </div>
 
     <template v-else>
@@ -155,7 +160,7 @@ watch(() => preferences.language, () => {
             :title="cardTitle(source)"
           >
             <span class="card-top">
-              <span class="lbl">{{ KIND_LABELS[source.kind] }}</span>
+              <span class="lbl">{{ KIND_LABELS[source.kind] }}<template v-if="source.origin === 'ia'"> · escrito pela IA</template></span>
               <span class="difficulty" :class="source.difficulty.band">{{ difficultyLabel(source.difficulty) }}</span>
             </span>
             <span class="text-title" :lang="adapter.locale">{{ source.title }}</span>
@@ -166,7 +171,11 @@ watch(() => preferences.language, () => {
             </span>
           </NuxtLink>
         </li>
-        <li>
+        <li class="new-actions">
+          <NuxtLink to="/escrever" class="text-card text-new">
+            <span class="plus" aria-hidden="true">✦</span>
+            <span>Escrever um texto para mim</span>
+          </NuxtLink>
           <NuxtLink to="/fontes" class="text-card text-new">
             <span class="plus" aria-hidden="true">+</span>
             <span>Colar um texto</span>
@@ -205,6 +214,9 @@ watch(() => preferences.language, () => {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px;
 }
 .library > li { display: flex; }
+/* o "+" da estante: pedir um texto no nível (VUL-50) ou colar */
+.library > li.new-actions { flex-direction: column; gap: 14px; }
+.new-actions .text-card { min-height: 113px; }
 .text-card {
   flex: 1; display: flex; flex-direction: column; gap: 6px; min-height: 240px; padding: 18px 20px;
   color: var(--tinta); text-decoration: none;
@@ -248,6 +260,7 @@ watch(() => preferences.language, () => {
   padding: 32px 28px; border: 1px dashed var(--nevoa); border-radius: 14px;
 }
 .first h2 { font-size: 1.25rem; font-weight: 500; letter-spacing: -.03em; }
+.first-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .first p { margin: 8px 0 20px; font-size: 0.8125rem; line-height: 1.6; color: var(--fumaca); }
 
 @media (max-width: 720px) {

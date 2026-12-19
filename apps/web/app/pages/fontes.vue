@@ -86,6 +86,7 @@ async function save() {
 <template>
   <section class="wrap">
     <NuxtLink to="/leitor" class="lbl back">← Estante</NuxtLink>
+    <NuxtLink to="/escrever" class="lbl back ask">Sem texto? Peça um no seu nível →</NuxtLink>
 
     <form class="card paste" aria-label="Colar um texto" @submit.prevent="save">
       <div class="lbl">
@@ -147,6 +148,7 @@ async function save() {
 .wrap { max-width: min(52rem, 100%); margin: 0 auto; }
 .back { display: inline-block; margin-bottom: 12px; text-decoration: none; }
 .back:hover { color: var(--tinta); }
+.ask { float: right; }
 .paste { display: flex; flex-direction: column; gap: 14px; }
 .row { display: flex; gap: 12px; flex-wrap: wrap; }
 .row .grow { flex: 1 1 200px; }
