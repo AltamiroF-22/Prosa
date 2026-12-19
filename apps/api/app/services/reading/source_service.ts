@@ -7,6 +7,7 @@ import {
   type LanguageCode,
   type LanguageLevel,
   type SourceKind,
+  type SourceOrigin,
   type SourceSummary,
   type TextDifficulty,
 } from '@prosa/shared'
@@ -24,8 +25,10 @@ export interface CreateSourceData {
   kind: SourceKind
   url?: string | null
   author?: string | null
-  /** O texto exatamente como foi colado. */
+  /** O texto exatamente como foi colado (ou como a IA escreveu). */
   body: string
+  /** Padrão: colado. */
+  origin?: SourceOrigin
 }
 
 export type SourceListItem = SourceSummary
@@ -45,7 +48,7 @@ export default class SourceService {
     private settings: LanguageSettingsService
   ) {}
 
-  private async personLevel(user: Owner, language: LanguageCode): Promise<LanguageLevel | null> {
+  async personLevel(user: Owner, language: LanguageCode): Promise<LanguageLevel | null> {
     const setting = await this.settings.find(user, language)
     return setting?.level ?? null
   }
@@ -83,6 +86,7 @@ export default class SourceService {
         kind: data.kind,
         url: data.url ?? null,
         author: data.author ?? null,
+        origin: data.origin ?? 'colado',
         createdAt: now,
       })
       await created.save()
@@ -140,6 +144,7 @@ export default class SourceService {
       id: source.id,
       title: source.title,
       kind: source.kind,
+      origin: source.origin,
       url: source.url,
       author: source.author,
       createdAt: source.createdAt.toISO()!,

@@ -771,6 +771,7 @@ export class SourceSchema extends BaseModel {
     'id',
     'kind',
     'language',
+    'origin',
     'title',
     'updatedAt',
     'url',
@@ -787,6 +788,8 @@ export class SourceSchema extends BaseModel {
   declare kind: string
   @column()
   declare language: string
+  @column()
+  declare origin: string
   @column()
   declare title: string
   @column.dateTime({ autoCreate: true, autoUpdate: true })

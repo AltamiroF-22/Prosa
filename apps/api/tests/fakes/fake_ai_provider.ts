@@ -64,6 +64,21 @@ export interface FakeCorrectionItem {
   answer: string
 }
 
+/** Um pedido de texto no nível da pessoa (VUL-50), como a IA recebe. */
+export interface FakeWriteItem {
+  language: string
+  learner_level: string
+  dictionary_level: string
+  sentence_style: string
+  topic: string
+  approximate_words: number
+  allowed_vocabulary: string[] | null
+  studied_words: string[]
+  must_use: string[]
+  previous_titles: string[]
+  replace_words: string[]
+}
+
 /** Uma mudança como a IA devolve. */
 export interface FakeChange {
   change: string
@@ -146,6 +161,13 @@ export default class FakeAiProvider implements AiProvider {
     tip_pt: '',
     suggested_answer: 'nao_lembrei',
   })
+  /** Os pedidos de texto no nível da pessoa. */
+  readonly writeCalls: { item: FakeWriteItem; system: string; apiKey: string }[] = []
+  /** A resposta de cada pedido de texto (attempt conta os pedidos, a partir de 1). */
+  write: (item: FakeWriteItem, attempt: number) => unknown = () => ({
+    title: 'A text',
+    text: 'A text.',
+  })
   usage: AiUsage = { inputTokens: 1000, outputTokens: 200 }
   fail: AiErrorCode | null | ((apiKey: string) => AiErrorCode | null) = null
   /** Chaves que checkKey recusa. */
@@ -178,6 +200,7 @@ export default class FakeAiProvider implements AiProvider {
       translate_sentences?: FakeBatchSentence[]
       correct_answer?: FakeCorrectionItem
       gloss_senses?: FakeGlossItem
+      write_text?: FakeWriteItem
     }
     if (body.items) return this.noteCards(body.items, request.apiKey)
     if (body.translate) return this.translate(body.translate, request)
@@ -185,6 +208,7 @@ export default class FakeAiProvider implements AiProvider {
     if (body.translate_sentences) return this.translateBatch(body.translate_sentences, request)
     if (body.correct_answer) return this.correct(body.correct_answer, request)
     if (body.gloss_senses) return this.glossSenses(body.gloss_senses, request)
+    if (body.write_text) return this.writeText(body.write_text, request)
     const marks = body.marks ?? []
     this.calls.push({ marks, system: request.system, apiKey: request.apiKey })
     const code = typeof this.fail === 'function' ? this.fail(request.apiKey) : this.fail
@@ -239,6 +263,13 @@ export default class FakeAiProvider implements AiProvider {
     const code = typeof this.fail === 'function' ? this.fail(request.apiKey) : this.fail
     if (code) throw new AiError(code, `falha simulada: ${code}`, this.usage)
     return { json: this.gloss(item, this.glossCalls.length), usage: this.usage, model: this.model }
+  }
+
+  private writeText(item: FakeWriteItem, request: JsonRequest) {
+    this.writeCalls.push({ item, system: request.system, apiKey: request.apiKey })
+    const code = typeof this.fail === 'function' ? this.fail(request.apiKey) : this.fail
+    if (code) throw new AiError(code, `falha simulada: ${code}`, this.usage)
+    return { json: this.write(item, this.writeCalls.length), usage: this.usage, model: this.model }
   }
 
   private correct(item: FakeCorrectionItem, request: JsonRequest) {

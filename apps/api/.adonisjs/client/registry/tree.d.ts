@@ -30,6 +30,7 @@ export interface ApiDefinition {
     index: typeof routes['sources.index']
     store: typeof routes['sources.store']
     difficulty: typeof routes['sources.difficulty']
+    write: typeof routes['sources.write']
   }
   texts: {
     show: typeof routes['texts.show']

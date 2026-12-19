@@ -1,5 +1,5 @@
 import vine from '@vinejs/vine'
-import { LANGUAGE_CODES, SOURCE_KINDS } from '@prosa/shared'
+import { LANGUAGE_CODES, SOURCE_KINDS, TEXT_LENGTHS, TEXT_TOPICS } from '@prosa/shared'
 
 /** Tamanho máximo de um texto colado, em caracteres. */
 export const MAX_BODY_CHARS = 100_000
@@ -19,6 +19,13 @@ export const createSourceValidator = vine.create({
 export const sourceDifficultyValidator = vine.create({
   language: vine.enum(LANGUAGE_CODES),
   body: vine.string().minLength(1).maxLength(MAX_BODY_CHARS),
+})
+
+/** POST /sources/write: o texto escrito pela IA no nível da pessoa (VUL-50). */
+export const writeTextValidator = vine.create({
+  language: vine.enum(LANGUAGE_CODES),
+  topic: vine.enum(TEXT_TOPICS),
+  length: vine.enum(TEXT_LENGTHS),
 })
 
 /** GET /sources?language= */

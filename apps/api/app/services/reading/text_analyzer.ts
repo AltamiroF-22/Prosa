@@ -40,6 +40,8 @@ export interface Analysis {
 }
 
 export interface AnalyzedWord {
+  /** A palavra como está no texto. */
+  term: string
   /** O nível do dicionário: o da palavra ou, sem ele, o de uma forma de base. */
   level: string | null
   /** Se a palavra (ou a forma de base dela) tem card não arquivado da pessoa. */
@@ -126,6 +128,7 @@ export default class TextAnalyzer {
       const bases = (basesByKey.get(key) ?? []).flatMap((base) => lexemesByKey.get(base) ?? [])
       const related = lexeme ? [lexeme, ...bases] : bases
       analyzedWords.push({
+        term: token.text,
         level: related.find((candidate) => candidate.level !== null)?.level ?? null,
         hasCard: related.some((candidate) => firmByLexeme.has(candidate.id)),
         inKnownSpan: spanKnown,
@@ -165,9 +168,22 @@ export default class TextAnalyzer {
       adapter,
       analysis.words.map((word) => ({
         level: word.level,
-        known: word.hasCard || word.inKnownSpan || isAssumedKnown(adapter, personLevel, word.level),
+        known: this.isKnown(adapter, word, personLevel),
       }))
     )
+  }
+
+  /** As palavras novas para a pessoa, sem repetir, na ordem do texto (a mesma regra da dificuldade). */
+  newTerms(language: LanguageCode, analysis: Analysis, personLevel: LanguageLevel | null) {
+    const adapter = getLanguageAdapter(language)
+    const terms = analysis.words
+      .filter((word) => !this.isKnown(adapter, word, personLevel))
+      .map((word) => word.term)
+    return [...new Set(terms)]
+  }
+
+  private isKnown(adapter: LanguageAdapter, word: AnalyzedWord, personLevel: LanguageLevel | null) {
+    return word.hasCard || word.inKnownSpan || isAssumedKnown(adapter, personLevel, word.level)
   }
 
   /**

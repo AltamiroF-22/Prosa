@@ -102,3 +102,16 @@ export const throttleTranslations = limiter.define('translations', (ctx) => {
     .usingKey(`translations_${ctx.auth.user?.id ?? ctx.request.ip()}`)
     .limitExceeded((error) => error.setMessage(TOO_MANY_ATTEMPTS))
 })
+
+/**
+ * Escrever um texto no nível da pessoa (VUL-50): cada pedido chama a IA uma
+ * ou duas vezes, com um texto inteiro de resposta. O gasto da chave do app tem
+ * limite próprio (config/ai.ts).
+ */
+export const throttleTextWriting = limiter.define('text_writing', (ctx) => {
+  return limiter
+    .allowRequests(6)
+    .every('1 minute')
+    .usingKey(`text_writing_${ctx.auth.user?.id ?? ctx.request.ip()}`)
+    .limitExceeded((error) => error.setMessage(TOO_MANY_ATTEMPTS))
+})
