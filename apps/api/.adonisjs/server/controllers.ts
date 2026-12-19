@@ -18,4 +18,5 @@ export const controllers = {
   Sources: () => import('#controllers/sources_controller'),
   Speech: () => import('#controllers/speech_controller'),
   Texts: () => import('#controllers/texts_controller'),
+  Tips: () => import('#controllers/tips_controller'),
 }

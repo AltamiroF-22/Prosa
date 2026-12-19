@@ -723,6 +723,32 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/language_settings_controller').default['update']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
+  'tips.show': {
+    methods: ["GET","HEAD"]
+    pattern: '/tips'
+    types: {
+      body: {}
+      paramsTuple: []
+      params: {}
+      query: {}
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/tips_controller').default['show']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/tips_controller').default['show']>>>
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/tips_controller').default['show']>>>
+    }
+  }
+  'tips.dismiss': {
+    methods: ["POST"]
+    pattern: '/tips/seen'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/tips').dismissTipsValidator)>>
+      paramsTuple: []
+      params: {}
+      query: ExtractQuery<InferInput<(typeof import('#validators/tips').dismissTipsValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/tips_controller').default['dismiss']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/tips_controller').default['dismiss']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/tips_controller').default['dismiss']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
 }
 
 export namespace Route {

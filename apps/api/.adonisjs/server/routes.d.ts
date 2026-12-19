@@ -59,6 +59,8 @@ export type ScannedRoutes = {
     'ai.keys.delete': { paramsTuple: [ParamValue]; params: {'provider': ParamValue} }
     'languageSettings.show': { paramsTuple?: []; params?: {} }
     'languageSettings.update': { paramsTuple: [ParamValue]; params: {'language': ParamValue} }
+    'tips.show': { paramsTuple?: []; params?: {} }
+    'tips.dismiss': { paramsTuple?: []; params?: {} }
   }
   GET: {
     'drive.fs.serve': { paramsTuple: [...ParamValue[]]; params: {'*': ParamValue[]} }
@@ -83,6 +85,7 @@ export type ScannedRoutes = {
     'speech.settings': { paramsTuple?: []; params?: {} }
     'ai.settings': { paramsTuple?: []; params?: {} }
     'languageSettings.show': { paramsTuple?: []; params?: {} }
+    'tips.show': { paramsTuple?: []; params?: {} }
   }
   HEAD: {
     'drive.fs.serve': { paramsTuple: [...ParamValue[]]; params: {'*': ParamValue[]} }
@@ -107,6 +110,7 @@ export type ScannedRoutes = {
     'speech.settings': { paramsTuple?: []; params?: {} }
     'ai.settings': { paramsTuple?: []; params?: {} }
     'languageSettings.show': { paramsTuple?: []; params?: {} }
+    'tips.show': { paramsTuple?: []; params?: {} }
   }
   POST: {
     'auth.signup': { paramsTuple?: []; params?: {} }
@@ -129,6 +133,7 @@ export type ScannedRoutes = {
     'cards.archive': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'speech.transcriptions': { paramsTuple?: []; params?: {} }
     'speech.pronunciations': { paramsTuple?: []; params?: {} }
+    'tips.dismiss': { paramsTuple?: []; params?: {} }
   }
   PATCH: {
     'texts.progress': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }

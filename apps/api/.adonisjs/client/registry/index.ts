@@ -338,6 +338,18 @@ const routes = {
     tokens: [[0,"language-settings"],[1,"language"]],
     types: placeholder as Registry['languageSettings.update']['types'],
   },
+  'tips.show': {
+    methods: ["GET","HEAD"],
+    pattern: '/tips',
+    tokens: [[0,"tips"]],
+    types: placeholder as Registry['tips.show']['types'],
+  },
+  'tips.dismiss': {
+    methods: ["POST"],
+    pattern: '/tips/seen',
+    tokens: [[0,"tips"],[0,"seen"]],
+    types: placeholder as Registry['tips.dismiss']['types'],
+  },
 } as const satisfies Record<string, AdonisEndpoint>
 
 export { routes }

@@ -941,6 +941,23 @@ export class UserLanguageSettingSchema extends BaseModel {
   declare userId: number
 }
 
+export class UserTipSchema extends BaseModel {
+  static $columns = ['createdAt', 'id', 'seenAt', 'tip', 'updatedAt', 'userId'] as const
+  $columns = UserTipSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: number
+  @column.dateTime()
+  declare seenAt: DateTime
+  @column()
+  declare tip: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime
+  @column()
+  declare userId: number
+}
+
 export class UserVoiceSchema extends BaseModel {
   static $columns = [
     'createdAt',

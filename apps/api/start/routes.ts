@@ -251,5 +251,9 @@ router
     router
       .patch('language-settings/:language', [controllers.LanguageSettings, 'update'])
       .as('languageSettings.update')
+
+    // os primeiros passos (VUL-51)
+    router.get('tips', [controllers.Tips, 'show']).as('tips.show')
+    router.post('tips/seen', [controllers.Tips, 'dismiss']).as('tips.dismiss')
   })
   .use(middleware.auth())

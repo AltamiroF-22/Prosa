@@ -92,4 +92,8 @@ export interface ApiDefinition {
     show: typeof routes['languageSettings.show']
     update: typeof routes['languageSettings.update']
   }
+  tips: {
+    show: typeof routes['tips.show']
+    dismiss: typeof routes['tips.dismiss']
+  }
 }
