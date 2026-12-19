@@ -2,13 +2,21 @@ import { inject } from '@adonisjs/core'
 import db from '@adonisjs/lucid/services/db'
 import { errors } from '@vinejs/vine'
 import { DateTime } from 'luxon'
-import { textExcerpt, type LanguageCode, type SourceKind, type SourceSummary } from '@prosa/shared'
+import {
+  textExcerpt,
+  type LanguageCode,
+  type LanguageLevel,
+  type SourceKind,
+  type SourceSummary,
+  type TextDifficulty,
+} from '@prosa/shared'
 import Source from '#models/source'
 import Text from '#models/text'
 import Deck from '#models/deck'
 import type { Owner } from '#models/mixins/owned_by_user'
 import Clock from '#services/clock'
 import TextAnalyzer from '#services/reading/text_analyzer'
+import LanguageSettingsService from '#services/study/language_settings_service'
 
 export interface CreateSourceData {
   language: LanguageCode
@@ -25,13 +33,31 @@ export type SourceListItem = SourceSummary
 /**
  * Fontes do usuário. Colar um texto cria, de uma vez, a fonte, o texto
  * (guardado como veio) e o baralho daquele texto.
+ *
+ * Cada texto vem com a dificuldade para a pessoa (VUL-49), calculada na hora:
+ * ela muda conforme a pessoa aprende e quando troca de nível.
  */
 @inject()
 export default class SourceService {
   constructor(
     private clock: Clock,
-    private analyzer: TextAnalyzer
+    private analyzer: TextAnalyzer,
+    private settings: LanguageSettingsService
   ) {}
+
+  private async personLevel(user: Owner, language: LanguageCode): Promise<LanguageLevel | null> {
+    const setting = await this.settings.find(user, language)
+    return setting?.level ?? null
+  }
+
+  /**
+   * A dificuldade de um texto antes de salvar, para o aviso ao colar. Não
+   * grava nada.
+   */
+  async difficulty(user: Owner, language: LanguageCode, body: string): Promise<TextDifficulty> {
+    const analysis = await this.analyzer.analyze(user, language, body)
+    return this.analyzer.difficulty(language, analysis, await this.personLevel(user, language))
+  }
 
   async create(user: Owner, data: CreateSourceData): Promise<SourceListItem> {
     const analysis = await this.analyzer.analyze(user, data.language, data.body)
@@ -41,6 +67,11 @@ export default class SourceService {
       ])
     }
 
+    const difficulty = this.analyzer.difficulty(
+      data.language,
+      analysis,
+      await this.personLevel(user, data.language)
+    )
     const now = DateTime.fromJSDate(this.clock.now())
 
     const { source, text } = await db.transaction(async (trx) => {
@@ -82,7 +113,7 @@ export default class SourceService {
       return { source: created, text: createdText }
     })
 
-    return this.toListItem(source, text)
+    return this.toListItem(source, text, difficulty)
   }
 
   /** Fontes do usuário num idioma, das mais novas para as mais antigas. */
@@ -93,12 +124,18 @@ export default class SourceService {
       .orderBy('created_at', 'desc')
       .orderBy('id', 'desc')
 
-    return sources.flatMap((source) =>
-      source.texts.slice(0, 1).map((text) => this.toListItem(source, text))
-    )
+    const level = await this.personLevel(user, language)
+    const items: SourceListItem[] = []
+    for (const source of sources) {
+      const text = source.texts[0]
+      if (!text) continue
+      const analysis = await this.analyzer.analyze(user, language, text.body)
+      items.push(this.toListItem(source, text, this.analyzer.difficulty(language, analysis, level)))
+    }
+    return items
   }
 
-  private toListItem(source: Source, text: Text): SourceListItem {
+  private toListItem(source: Source, text: Text, difficulty: TextDifficulty): SourceListItem {
     return {
       id: source.id,
       title: source.title,
@@ -111,6 +148,7 @@ export default class SourceService {
       coverage: text.coverage,
       progress: text.progress,
       excerpt: textExcerpt(text.body),
+      difficulty,
     }
   }
 }

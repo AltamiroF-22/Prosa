@@ -69,6 +69,7 @@ router
     // Fontes e leitor
     router.get('sources', [controllers.Sources, 'index']).as('sources.index')
     router.post('sources', [controllers.Sources, 'store']).as('sources.store')
+    router.post('sources/difficulty', [controllers.Sources, 'difficulty']).as('sources.difficulty')
     router
       .get('texts/:id', [controllers.Texts, 'show'])
       .where('id', router.matchers.number())

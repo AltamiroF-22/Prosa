@@ -190,6 +190,19 @@ export interface Registry {
       rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/sources_controller').default['store']>>> | { status: 422; response: { errors: SimpleError[] } }
     }
   }
+  'sources.difficulty': {
+    methods: ["POST"]
+    pattern: '/sources/difficulty'
+    types: {
+      body: ExtractBody<InferInput<(typeof import('#validators/reading').sourceDifficultyValidator)>>
+      paramsTuple: []
+      params: {}
+      query: ExtractQuery<InferInput<(typeof import('#validators/reading').sourceDifficultyValidator)>>
+      response: ExtractResponse<Awaited<ReturnType<import('#controllers/sources_controller').default['difficulty']>>>
+      errorResponse: ExtractErrorResponse<Awaited<ReturnType<import('#controllers/sources_controller').default['difficulty']>>> | { status: 422; response: { errors: SimpleError[] } }
+      rawResponse: ExtractRawResponse<Awaited<ReturnType<import('#controllers/sources_controller').default['difficulty']>>> | { status: 422; response: { errors: SimpleError[] } }
+    }
+  }
   'texts.show': {
     methods: ["GET","HEAD"]
     pattern: '/texts/:id'

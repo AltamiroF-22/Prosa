@@ -15,6 +15,12 @@ export const createSourceValidator = vine.create({
   body: vine.string().minLength(1).maxLength(MAX_BODY_CHARS),
 })
 
+/** POST /sources/difficulty: a dificuldade do texto antes de salvar (VUL-49). */
+export const sourceDifficultyValidator = vine.create({
+  language: vine.enum(LANGUAGE_CODES),
+  body: vine.string().minLength(1).maxLength(MAX_BODY_CHARS),
+})
+
 /** GET /sources?language= */
 export const listSourcesValidator = vine.create({
   language: vine.enum(LANGUAGE_CODES),

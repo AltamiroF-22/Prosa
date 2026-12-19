@@ -1,6 +1,10 @@
 import {
   getLanguageAdapter,
+  isAssumedKnown,
+  textDifficulty,
   type LanguageAdapter,
+  type LanguageLevel,
+  type TextDifficulty,
   type LanguageCode,
   type AnalyzedToken,
   type Token,
@@ -31,6 +35,17 @@ export interface Analysis {
    * sentido certo).
    */
   coverage: number
+  /** Cada palavra do texto (contando repetições), para a dificuldade (VUL-49). */
+  words: AnalyzedWord[]
+}
+
+export interface AnalyzedWord {
+  /** O nível do dicionário: o da palavra ou, sem ele, o de uma forma de base. */
+  level: string | null
+  /** Se a palavra (ou a forma de base dela) tem card não arquivado da pessoa. */
+  hasCard: boolean
+  /** Se está numa marca "já sei" deste texto. */
+  inKnownSpan: boolean
 }
 
 function chunks<T>(items: T[]): T[][] {
@@ -64,7 +79,13 @@ export default class TextAnalyzer {
 
     const words = tokens.filter((token) => token.isWord)
     const keys = [...new Set(words.map((token) => this.key(adapter, token.text)))]
-    const lexemesByKey = await this.lexemesByKey(user, language, keys)
+    // as formas de base ("cats" → "cat") só dão o nível e o card à dificuldade
+    const basesByKey = new Map(
+      keys.map((key) => [key, adapter.baseForms(key).map((base) => this.key(adapter, base))])
+    )
+    const lexemesByKey = await this.lexemesByKey(user, language, [
+      ...new Set([...keys, ...[...basesByKey.values()].flat()]),
+    ])
 
     // Para cada palavra com card ativo (um por sentido): se algum sentido em
     // estudo tem a tradução de uma frase firme. Um sentido sabido deixa a
@@ -87,17 +108,28 @@ export default class TextAnalyzer {
       knownSpans.some((span) => token.start >= span.start && token.end <= span.end)
 
     let known = 0
+    const analyzedWords: AnalyzedWord[] = []
     const analyzed = tokens.map((token): AnalyzedToken => {
       if (!token.isWord) return { ...token, lexemeId: null, markId: null, state: null }
 
-      const candidates = lexemesByKey.get(this.key(adapter, token.text)) ?? []
+      const key = this.key(adapter, token.text)
+      const candidates = lexemesByKey.get(key) ?? []
       // o lexema que já tem card ganha; depois o compartilhado; depois o do usuário
       const lexeme =
         candidates.find((candidate) => firmByLexeme.has(candidate.id)) ??
         candidates.find((candidate) => candidate.ownerUserId === null) ??
         candidates[0]
       const firm = lexeme ? firmByLexeme.get(lexeme.id) : undefined
-      if (inKnownSpan(token) || firm) known++
+      const spanKnown = inKnownSpan(token)
+      if (spanKnown || firm) known++
+
+      const bases = (basesByKey.get(key) ?? []).flatMap((base) => lexemesByKey.get(base) ?? [])
+      const related = lexeme ? [lexeme, ...bases] : bases
+      analyzedWords.push({
+        level: related.find((candidate) => candidate.level !== null)?.level ?? null,
+        hasCard: related.some((candidate) => firmByLexeme.has(candidate.id)),
+        inKnownSpan: spanKnown,
+      })
 
       // a marca deste texto (com a cor do card do sentido) entra no ReadingService
       return {
@@ -113,7 +145,29 @@ export default class TextAnalyzer {
       tokens: analyzed,
       wordCount,
       coverage: wordCount === 0 ? 0 : Math.round((known / wordCount) * 100),
+      words: analyzedWords,
     }
+  }
+
+  /**
+   * A dificuldade do texto para a pessoa (VUL-49): é nova a palavra que ela
+   * não marcou como sabida aqui, que não tem card dela (em estudo, firme ou
+   * sabido, em qualquer sentido: a palavra já não é nova) e que não é das
+   * comuns do nível que ela declarou (`isAssumedKnown`).
+   */
+  difficulty(
+    language: LanguageCode,
+    analysis: Analysis,
+    personLevel: LanguageLevel | null
+  ): TextDifficulty {
+    const adapter = getLanguageAdapter(language)
+    return textDifficulty(
+      adapter,
+      analysis.words.map((word) => ({
+        level: word.level,
+        known: word.hasCard || word.inKnownSpan || isAssumedKnown(adapter, personLevel, word.level),
+      }))
+    )
   }
 
   /**

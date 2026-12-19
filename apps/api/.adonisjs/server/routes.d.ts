@@ -18,6 +18,7 @@ export type ScannedRoutes = {
     'cards.reveal': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'sources.index': { paramsTuple?: []; params?: {} }
     'sources.store': { paramsTuple?: []; params?: {} }
+    'sources.difficulty': { paramsTuple?: []; params?: {} }
     'texts.show': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'texts.mark': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'texts.progress': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
@@ -116,6 +117,7 @@ export type ScannedRoutes = {
     'cards.store': { paramsTuple?: []; params?: {} }
     'cards.reveal': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'sources.store': { paramsTuple?: []; params?: {} }
+    'sources.difficulty': { paramsTuple?: []; params?: {} }
     'texts.mark': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'texts.word_translation': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }
     'texts.translation': { paramsTuple: [ParamValue]; params: {'id': ParamValue} }

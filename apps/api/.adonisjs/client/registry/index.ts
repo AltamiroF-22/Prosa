@@ -92,6 +92,12 @@ const routes = {
     tokens: [[0,"sources"]],
     types: placeholder as Registry['sources.store']['types'],
   },
+  'sources.difficulty': {
+    methods: ["POST"],
+    pattern: '/sources/difficulty',
+    tokens: [[0,"sources"],[0,"difficulty"]],
+    types: placeholder as Registry['sources.difficulty']['types'],
+  },
   'texts.show': {
     methods: ["GET","HEAD"],
     pattern: '/texts/:id',
