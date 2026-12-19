@@ -333,6 +333,34 @@ delas no dicionário. É o contrário da cobertura (lá conta o que ela domina).
 - **Testes:** `text_difficulty_api.spec.ts` (com A e B); no shared, `difficulty.spec.ts`; no front,
   `reading_flow.spec.ts`.
 
+## Texto no meu nível, escrito pela IA (VUL-50)
+
+Quem ainda não tem o que colar pede um texto: "Escrever um texto para mim" (`pages/escrever.vue`), no
+"+" da estante, na estante vazia e em Fontes. A pessoa escolhe o tema (`TEXT_TOPICS`, ou `surpresa`) e o
+tamanho (`curto` ~40 palavras, `medio` ~100, `TEXT_LENGTH_WORDS`); o nível vem de Configurações.
+
+- **`POST /sources/write`** (`language`, `topic`, `length`; rate limit `throttleTextWriting`, 6 por
+  minuto) → 201 com o `SourceSummary`. O texto vira uma fonte comum pelo mesmo `SourceService.create`
+  do colar (tipo `texto`, com o baralho), com `sources.origin = 'ia'` (`colado` no resto). Na estante, o
+  cartão diz "escrito pela IA".
+- **O pedido** (`TextWritingService`, `app/services/ai/text_writing*.ts`): o nível da pessoa, o nível do
+  dicionário que ela conhece (`adapter.assumedKnownLevel`, o mesmo da dificuldade: HSK 1 / A1 no
+  iniciante), o vocabulário até esse nível quando cabe (`MAX_VOCABULARY_IN_PROMPT`, 1.500: o iniciante
+  recebe a lista inteira), as palavras que ela estuda (cards não arquivados, até 80), os títulos dos
+  textos que a IA já escreveu para ela (no "surpresa", para não repetir) e o estilo das frases por nível.
+- **A conferência do servidor** (`checkWriting`, puro): o tamanho (de metade ao dobro) e as palavras
+  novas para a pessoa, pela mesma regra da dificuldade (VUL-49), até `WRITING_MAX_NEW_PERCENT` (10%, o
+  "no ponto"). Fora disso, pede mais uma vez com as palavras a trocar (`replace_words`, de
+  `TextAnalyzer.newTerms`); na segunda, desiste com 503 e não salva nada.
+- Mesmas chaves e limites da análise (`AiKeyService.keys`), `ai_calls.purpose = 'texto'` (a resposta
+  fora do nível fica `invalida`). Sem IA, 429/503 com o corpo do `TranslationUnavailable`
+  (`TextWritingUnavailableException`); a tela mostra o motivo e oferece colar.
+- **O texto do dia (VUL-29)** usa o mesmo serviço: `write` aceita `focusWords` (vão em `must_use`) no
+  lugar do tema.
+- Ainda não há o primeiro texto pronto no cadastro do idioma.
+- **Testes:** `text_writing_api.spec.ts` (com A e B e um sem trocar o container), `tests/unit/text_writing.spec.ts`;
+  o `FakeAiProvider` responde `write_text` (`write`, `writeCalls`). No front, `reading_flow.spec.ts`.
+
 ## Pinyin sobre o texto (VUL-46)
 
 O pinyin aparece pequeno sobre cada caractere (`<ruby>` no `ReaderProse`) e some, um caractere de
@@ -368,7 +396,7 @@ cada vez, conforme a pessoa aprende (喜 sem, 欢 com).
 
 ## Fontes e leitor (etapa 2)
 
-- **Única entrada: colar.** O usuário cola o título, o idioma, o tipo (`texto`, `conversa` ou
+- **Colar** (ou pedir um texto à IA, ver VUL-50 acima). O usuário cola o título, o idioma, o tipo (`texto`, `conversa` ou
   `legenda`), o link opcional, o autor opcional e o texto. `POST /sources` cria de uma vez:
   - a `source`;
   - o `text`, com o corpo **exatamente como veio**, sem reescrever, aparar nem corrigir;
