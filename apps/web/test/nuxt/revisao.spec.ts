@@ -19,6 +19,8 @@ const fake = vi.hoisted(() => {
     /** Os que tocaram devagar (a 0,75). */
     slow: [] as string[],
     corrections: [] as { cardId: number; typed: string }[],
+    /** O primeiro contato (VUL-52): o que se copiou. */
+    copies: [] as { cardId: number; body: Record<string, unknown> }[],
     /** A resposta falada: se há transcrição, o que o app "entende" e o que foi mandado. */
     speech: {
       available: false,
@@ -65,6 +67,8 @@ function item(
     sense: { id: id * 100, partOfSpeech: 'adj', gloss: 'unwilling', isOwn: false },
     reading: '/rɪˈlʌktənt/',
     sentence: { text: sentence, start, end: start + term.length },
+    translation: null,
+    words: null,
     deck: 'Notas da semana',
     intervals: { limpo: 11 * 24 * 60, travei: 4 * 24 * 60, nao_lembrei: 10 },
   }
@@ -72,10 +76,50 @@ function item(
 
 /** A fila vazia (VUL-51): a Revisão explica de onde vêm os exercícios. */
 const emptyQueue = vi.hoisted(() => ({ on: false }))
+/** A fila do iniciante (VUL-52): a frase nova começa pelo primeiro contato. */
+const firstQueue = vi.hoisted(() => ({ on: false }))
+
+const FIRST_SENTENCE = 'The team was reluctant to change.'
+
+function firstContactItem(): ReviewItem {
+  return {
+    ...item(3, { kind: 'apresentar', change: null }, 'reluctant', FIRST_SENTENCE, {
+      instruction: 'Leia, ouça e copie a frase',
+      prompt: FIRST_SENTENCE,
+      reference: FIRST_SENTENCE,
+      hints: [],
+    }),
+    reason: 'new',
+    card: { id: 3, kind: 'apresentar', change: null, state: 0, reps: 0, lapses: 0, helpReveals: 0 },
+    translation: 'A equipe relutava em mudar.',
+    // as palavras da frase, cada uma com o IPA do dicionário ("to" sem leitura)
+    words: [...FIRST_SENTENCE.matchAll(/[A-Za-z]+/g)].map((match) => ({
+      start: match.index,
+      end: match.index + match[0].length,
+      reading: match[0] === 'to' ? null : `/${match[0].toLowerCase()}/`,
+    })),
+  }
+}
 
 mockNuxtImport('useReadingApi', () => () => ({
   async review() {
     if (emptyQueue.on) return { language: 'en', newPerDay: 20, newRemaining: 20, items: [] }
+    if (firstQueue.on) {
+      return {
+        language: 'en',
+        newPerDay: 10,
+        newRemaining: 10,
+        items: [
+          firstContactItem(),
+          item(4, { kind: 'mudanca', change: 'negativa' }, 'thorough', 'She gave a thorough answer.', {
+            instruction: 'Passe para a negativa',
+            prompt: 'She gave a thorough answer.',
+            reference: 'She did not give a thorough answer.',
+            hints: [],
+          }),
+        ],
+      }
+    }
     return {
       language: 'en',
       newPerDay: 20,
@@ -108,6 +152,9 @@ mockNuxtImport('useReadingApi', () => () => ({
   },
   async answer(cardId: number, body: Record<string, unknown>) {
     fake.state.answers.push({ cardId, body })
+  },
+  async copy(cardId: number, body: Record<string, unknown>) {
+    fake.state.copies.push({ cardId, body })
   },
   async correct(cardId: number, typed: string) {
     fake.state.corrections.push({ cardId, typed })
@@ -265,6 +312,7 @@ describe('Revisão', () => {
       played: [],
       slow: [],
       corrections: [],
+      copies: [],
       speech: {
         available: false,
         heard: '',
@@ -300,6 +348,7 @@ describe('Revisão', () => {
     session.ready = true
     usePreferencesStore().setLanguage('en')
     emptyQueue.on = false
+    firstQueue.on = false
   })
 
   it('vazia: explica de onde vêm os exercícios e leva ao leitor (VUL-51)', async () => {
@@ -782,6 +831,172 @@ describe('Revisão', () => {
 
     expect(page.find('[data-testid="rev-speak"]').exists()).toBe(false)
     expect((page.find('#rev-in').element as HTMLInputElement).value).toBe('')
+    page.unmount()
+  })
+
+  it('primeiro contato (VUL-52): a frase inteira, com o som e o significado, para copiar', async () => {
+    firstQueue.on = true
+    const page = await mountSuspended(RevisaoPage)
+    await flushPromises()
+
+    const card = page.find('[data-testid="rev-first"]')
+    expect(card.exists()).toBe(true)
+    expect(page.find('[data-testid="rev-kind"]').text()).toBe('Leia')
+    // a frase com a palavra em destaque e a tradução, sem pedir nada; a leitura, escondida
+    expect(card.find('[data-testid="rev-prompt"]').text()).toBe(FIRST_SENTENCE)
+    expect(card.find('[data-testid="rev-term"]').text()).toBe('reluctant')
+    expect(card.find('[data-testid="rev-first-translation"]').text()).toBe('A equipe relutava em mudar.')
+    expect(card.findAll('rt')).toHaveLength(0)
+    expect(page.text()).not.toContain('/rɪˈlʌktənt/')
+    // nada de dica, tradução pedida ou conferir: aqui não há o que adivinhar
+    expect(page.find('[data-testid="rev-hint"]').exists()).toBe(false)
+    expect(page.text()).not.toContain('Pedir tradução')
+    expect(page.text()).not.toContain('Conferir')
+
+    // ouvir a frase e a palavra, devagar também
+    const buttons = page.findAll('button')
+    await buttons.find((button) => button.text() === 'Ouvir a frase')!.trigger('click')
+    await buttons.find((button) => button.attributes('aria-label') === 'Ouvir a palavra devagar')!.trigger('click')
+    await flushPromises()
+    expect(fake.state.played).toEqual([FIRST_SENTENCE, 'reluctant'])
+    expect(fake.state.slow).toEqual(['reluctant'])
+
+    // tocar numa palavra qualquer da frase ouve só ela (não é ajuda)
+    const team = card.findAll('[data-testid="rev-word"]').find((word) => word.text() === 'team')!
+    await team.trigger('click')
+    await flushPromises()
+    expect(fake.state.played.at(-1)).toBe('team')
+
+    // a leitura sob pedido: aparece sobre cada palavra e conta como ajuda
+    await card.find('[data-testid="rev-first-reveal"]').trigger('click')
+    expect(card.findAll('rt').map((rt) => rt.text())).toEqual([
+      '/the/',
+      '/team/',
+      '/was/',
+      '/reluctant/',
+      '',
+      '/change/',
+    ])
+    expect(card.find('[data-testid="rev-first-reveal"]').exists()).toBe(false)
+
+    // só olhar não segue: Enter sem nada escrito não faz nada
+    press('Enter')
+    await flushPromises()
+    expect(fake.state.copies).toEqual([])
+    expect(page.find('[data-testid="rev-copy"]').attributes('disabled')).toBeDefined()
+
+    // copiou com outra caixa e sem o ponto: bate (sem IA)
+    await page.find('#rev-in').setValue('the team was reluctant to change')
+    press('Enter')
+    await flushPromises()
+    expect(fake.state.copies).toHaveLength(1)
+    expect(fake.state.copies[0]).toMatchObject({
+      cardId: 3,
+      body: { typed: 'the team was reluctant to change', spoken: false, helpUsed: true },
+    })
+    expect(fake.state.answers).toEqual([])
+    // o próximo card da fila (o do primeiro contato não volta)
+    expect(page.find('[data-testid="rev-pos"]').text()).toBe('2 / 2')
+    expect(page.find('[data-testid="rev-first"]').exists()).toBe(false)
+    page.unmount()
+  })
+
+  it('primeiro contato: o que não bate mostra a diferença e não segue até ficar igual', async () => {
+    firstQueue.on = true
+    const page = await mountSuspended(RevisaoPage)
+    await flushPromises()
+
+    await page.find('#rev-in').setValue('The team was reluctant to chance.')
+    press('Enter')
+    await flushPromises()
+    expect(fake.state.copies).toEqual([])
+    const miss = page.find('[data-testid="rev-first-miss"]')
+    expect(miss.text()).toContain('só segue igual a ela')
+    expect(miss.find('mark.bad').text()).toBe('chance')
+    expect(miss.find('mark.good').text()).toBe('change')
+
+    // insistir não adianta: não há "seguir assim"
+    press('Enter')
+    await flushPromises()
+    expect(fake.state.copies).toEqual([])
+    expect(page.find('[data-testid="rev-copy-anyway"]').exists()).toBe(false)
+
+    await page.find('#rev-in').setValue('The team was reluctant to change.')
+    expect(page.find('[data-testid="rev-first-miss"]').exists()).toBe(false)
+    press('Enter')
+    await flushPromises()
+    expect(fake.state.copies[0]).toMatchObject({ cardId: 3, body: { typed: 'The team was reluctant to change.', helpUsed: false } })
+    expect(page.find('[data-testid="rev-pos"]').text()).toBe('2 / 2')
+    page.unmount()
+  })
+
+  it('primeiro contato: repetir em voz alta vale sem nota de pronúncia (vale o que o app entendeu)', async () => {
+    firstQueue.on = true
+    fake.state.speech.available = true
+    fake.state.speech.heard = FIRST_SENTENCE
+    const page = await mountSuspended(RevisaoPage)
+    await flushPromises()
+
+    expect(page.find('label[for="rev-in"]').text()).toBe('Copie a frase (ou repita em voz alta)')
+    await page.find('[data-testid="rev-speak"]').trigger('click')
+    await flushPromises()
+    fake.state.speech.endTake!()
+    await flushPromises()
+    expect((page.find('#rev-in').element as HTMLInputElement).value).toBe(FIRST_SENTENCE)
+
+    press('Enter')
+    await flushPromises()
+    expect(fake.state.copies[0]).toMatchObject({ cardId: 3, body: { typed: FIRST_SENTENCE, spoken: true } })
+    page.unmount()
+  })
+
+  it('primeiro contato falado: mostra a nota e só segue com todas as palavras bem', async () => {
+    firstQueue.on = true
+    fake.state.speech.available = true
+    fake.state.speech.pronunciation = true
+    fake.state.speech.heard = FIRST_SENTENCE
+    let takes = 0
+    fake.state.speech.grade = (text: string): PronunciationView => {
+      takes++
+      const words = [...text.matchAll(/[A-Za-z]+/g)].map((match) => ({
+        word: match[0],
+        start: match.index,
+        end: match.index + match[0].length,
+        score: 92,
+        // na primeira vez, "reluctant" sai mais ou menos: não passa
+        level: (takes === 1 && match[0] === 'reluctant' ? 'mais_ou_menos' : 'bem') as 'bem' | 'mais_ou_menos',
+        sound: null,
+        offsetMs: 0,
+        durationMs: 300,
+      }))
+      return { text, score: 90, words, provider: 'azure' }
+    }
+    const page = await mountSuspended(RevisaoPage)
+    await flushPromises()
+
+    const speak = async () => {
+      await page.find('[data-testid="rev-speak"]').trigger('click')
+      await flushPromises()
+      fake.state.speech.endTake!()
+      await flushPromises()
+      await flushPromises()
+    }
+
+    await speak()
+    expect(fake.state.speech.graded.map((graded) => graded.text)).toEqual([FIRST_SENTENCE])
+    expect(page.find('.pron').exists()).toBe(true)
+    expect(page.find('[data-testid="rev-first-verdict"]').text()).toContain('Ainda não')
+    expect(page.find('[data-testid="rev-copy"]').attributes('disabled')).toBeDefined()
+    press('Enter')
+    await flushPromises()
+    expect(fake.state.copies).toEqual([])
+
+    // falou de novo, e agora todas saíram bem
+    await speak()
+    expect(page.find('[data-testid="rev-first-verdict"]').text()).toContain('Saiu bem')
+    press('Enter')
+    await flushPromises()
+    expect(fake.state.copies[0]).toMatchObject({ cardId: 3, body: { typed: FIRST_SENTENCE, spoken: true } })
     page.unmount()
   })
 

@@ -2,6 +2,8 @@
 import {
   exactAnswer,
   getLanguageAdapter,
+  pronouncedWell,
+  readingName,
   type PronouncedWord,
   reviewCardLabel,
   suggestionWithHelp,
@@ -82,10 +84,43 @@ const {
 const practice = useWordPractice()
 /** A resposta é a fala: o campo ainda tem o que o app entendeu (editar vira escrita). */
 const spoken = computed(() => heard.value !== null && typed.value.trim() === heard.value)
+/**
+ * O primeiro contato falado na régua (VUL-52): a nota de pronúncia do que o
+ * app entendeu, com todas as palavras `bem` (`pronouncedWell`). null: não
+ * falou, ou não há nota (sem Azure, ou ela não veio: aí vale só o que o app
+ * entendeu).
+ */
+const spokenVerdict = computed<'avaliando' | 'bem' | 'ainda_nao' | null>(() => {
+  if (!firstContact.value || !spoken.value || !canGrade.value) return null
+  if (grading.value) return 'avaliando'
+  const view = pronunciation.value
+  if (!view || view.text !== heard.value) return null
+  return pronouncedWell(view) ? 'bem' : 'ainda_nao'
+})
 /** O espaço segurado começou esta gravação: soltar o espaço para. */
 let holdingSpace = false
 
 const item = computed(() => items.value[index.value] ?? null)
+/**
+ * O primeiro contato com a frase nova (VUL-52): a frase inteira, com o som
+ * e o significado, para copiar (ou repetir em voz alta). Sem correção pela
+ * IA e sem FSRS. A régua é rígida: tem que bater com a frase
+ * (`adapter.matchesAnswer`) e, falada, todas as palavras saírem `bem` na
+ * nota de pronúncia. Não há "seguir assim".
+ */
+const firstContact = computed(() => item.value?.card.kind === 'apresentar')
+/** O que se mandou no primeiro contato e não bateu com a frase: o diff aparece até mudar. */
+const missed = ref<string | null>(null)
+/**
+ * A pessoa pediu a leitura da frase no primeiro contato. Conta como ajuda
+ * (`helpUsed`): a meta é largar o pinyin (ou o IPA) o quanto antes.
+ */
+const readingShown = ref(false)
+
+function revealReading() {
+  readingShown.value = true
+  helpUsed.value = true
+}
 const exercise = computed(() => item.value?.exercise ?? null)
 const done = computed(() => !loading.value && !error.value && index.value >= items.value.length)
 const hints = computed(() => exercise.value?.hints ?? [])
@@ -270,11 +305,13 @@ function resetCard() {
   correction.value = null
   correcting.value = false
   correctionError.value = ''
+  missed.value = null
+  readingShown.value = false
   startedAt = Date.now()
 }
 
 function flip() {
-  if (!item.value || flipped.value || speakPhase.value !== 'idle') return
+  if (!item.value || firstContact.value || flipped.value || speakPhase.value !== 'idle') return
   flipped.value = true
   void correct()
 }
@@ -316,6 +353,42 @@ async function answer(value: ReviewAnswer) {
     })
     toast.add({ title: waitMessage(intervalOf(value)) })
     answers.value.push(value)
+    index.value++
+    resetCard()
+  } catch (cause) {
+    toast.add({ title: apiErrorMessage(cause), color: 'error' })
+  } finally {
+    busy.value = null
+  }
+}
+
+/**
+ * O primeiro contato: copiou (ou repetiu) a frase. Se bate, segue; se não,
+ * mostra o que ficou diferente, e a pessoa corrige ou segue assim (o
+ * "Seguir assim", ou Enter de novo sem mudar nada). Nada digitado não
+ * segue: é produção, não só olhar.
+ */
+async function submitCopy() {
+  const current = item.value
+  const text = typed.value.trim()
+  if (!current || !firstContact.value || !text || busy.value || speakPhase.value !== 'idle') return
+  const sentence = current.exercise.reference ?? current.sentence.text
+  if (!adapter.value.matchesAnswer(sentence, text)) {
+    missed.value = text
+    return
+  }
+  // falou: espera a nota, e só segue com todas as palavras bem
+  if (spokenVerdict.value === 'avaliando' || spokenVerdict.value === 'ainda_nao') return
+  busy.value = 'answer'
+  try {
+    await reading.copy(current.card.id, {
+      typed: text,
+      spoken: spoken.value,
+      helpUsed: helpUsed.value,
+      elapsedMs: Date.now() - startedAt,
+    })
+    toast.add({ title: 'Amanhã esta frase volta para você traduzir.' })
+    answers.value.push('limpo')
     index.value++
     resetCard()
   } catch (cause) {
@@ -505,8 +578,11 @@ function onKey(event: KeyboardEvent) {
   if (event.key === 'Enter' && !flipped.value) {
     // Enter no meio de uma composição (pinyin → caractere) é do teclado, não da tela
     if (event.isComposing) return
+    // num botão, o Enter é dele (ouvir, treinar a palavra)
+    if (firstContact.value && (event.target as HTMLElement | null)?.closest?.('button')) return
     event.preventDefault()
-    flip()
+    if (firstContact.value) void submitCopy()
+    else flip()
     return
   }
   // depois de conferir, Enter confirma a sugestão (segurar a tecla não confirma)
@@ -621,6 +697,55 @@ watch(() => preferences.language, load, { immediate: true })
             </UPopover>
           </p>
 
+          <!-- O primeiro contato (VUL-52): a frase inteira, com o som e o significado, para copiar -->
+          <template v-if="firstContact">
+          <FirstContactCard
+            v-model="typed"
+            :item="item"
+            :locale="adapter.locale"
+            :reading-label="readingName(adapter)"
+            :show-reading="readingShown"
+            :spoken="spokenIn(item.sentence.text)"
+            :missed="missed"
+            :can-speak="canSpeak"
+            :recording="speakPhase === 'recording'"
+            :heard="spoken"
+            @listen="(text, options) => listen(text, options)"
+            @reveal="revealReading"
+          />
+          <!-- Repetiu em voz alta: a nota de cada palavra, e só segue com todas bem -->
+          <div v-if="spoken && canGrade" class="tf fix first-pron" aria-live="polite">
+            <label class="ref">Como você disse</label>
+            <PronunciationLine
+              v-if="pronunciation && pronunciation.text === heard"
+              :view="pronunciation"
+              :lang="adapter.locale"
+              :practice-phase="practice.phase.value"
+              :practiced="practice.result.value"
+              :can-hear-mine="Boolean(wavUrl)"
+              @hear-right="hearRightWord"
+              @hear-mine="hearMyWord"
+              @train="trainWord"
+              @stop-train="practice.stop"
+              @select="practice.reset"
+            />
+            <p v-if="grading" class="mute pron-wait" data-testid="rev-pron-wait">
+              Avaliando a pronúncia…
+            </p>
+            <p v-else-if="gradeError" class="mute pron-wait">
+              {{ gradeError }} Vale o que o app entendeu.
+            </p>
+            <p v-if="spokenVerdict === 'bem'" class="verdict" data-testid="rev-first-verdict">
+              <span aria-hidden="true">✓</span> Saiu bem: todas as palavras certas. Enter segue.
+            </p>
+            <p v-else-if="spokenVerdict === 'ainda_nao'" class="not-yet" data-testid="rev-first-verdict">
+              Ainda não. Só segue com todas as palavras bem: toque nas marcadas, ouça a certa,
+              treine e fale a frase de novo.
+            </p>
+          </div>
+          </template>
+
+          <template v-else>
           <!-- A palavra solta só quando ela não está no enunciado (lá ela vem marcada) -->
           <div
             v-if="!promptParts"
@@ -856,10 +981,16 @@ watch(() => preferences.language, load, { immediate: true })
               Ouvir na vida real
             </UButton>
           </div>
+          </template>
 
           <div class="prov">
             <span :lang="adapter.locale">{{ item.deck ?? 'sem baralho' }}</span>
-            · travou {{ item.card.lapses }}× · pediu ajuda {{ item.card.helpReveals }}×
+            <template v-if="firstContact">
+              · frase nova: amanhã ela volta para você traduzir
+            </template>
+            <template v-else>
+              · travou {{ item.card.lapses }}× · pediu ajuda {{ item.card.helpReveals }}×
+            </template>
             <span v-if="hintsUsed > 0" data-testid="rev-hints-used">
               · {{ hintsUsed }} de {{ hints.length }} {{ hints.length === 1 ? 'dica' : 'dicas' }} agora
             </span>
@@ -904,7 +1035,16 @@ watch(() => preferences.language, load, { immediate: true })
           </UButton>
         </div>
         <div v-else class="rev-acts left">
-          <UButton variant="outline" :disabled="speakPhase !== 'idle'" @click="flip">
+          <UButton
+            v-if="firstContact"
+            variant="outline"
+            :disabled="speakPhase !== 'idle' || busy === 'answer' || !typed.trim() || spokenVerdict === 'avaliando' || spokenVerdict === 'ainda_nao'"
+            data-testid="rev-copy"
+            @click="submitCopy"
+          >
+            Pronto <span class="kbd">enter</span>
+          </UButton>
+          <UButton v-else variant="outline" :disabled="speakPhase !== 'idle'" @click="flip">
             Conferir <span class="kbd">enter</span>
           </UButton>
           <!-- Responder falando: só com microfone e transcrição (senão, a resposta é escrita) -->
@@ -947,7 +1087,7 @@ watch(() => preferences.language, load, { immediate: true })
 }
 /*
  * a tarefa: o pedido, com a palavra-chave passada no marca-texto (pontas tortas, como a caneta);
- * a cor diz o tipo: traduzir azul, mudança lilás, criar verde-água
+ * a cor diz o tipo: traduzir azul, mudança lilás, criar verde-água, primeiro contato amarelo
  */
 .task { font-size: 0.9375rem; color: var(--chumbo); margin-bottom: 12px; }
 .task mark {
@@ -959,6 +1099,14 @@ watch(() => preferences.language, load, { immediate: true })
 .task-traduzir mark { --marca: var(--mk-sabida); }
 .task-mudanca mark { --marca: var(--mk-fala); }
 .task-criar mark { --marca: var(--capa-7); }
+/* o primeiro contato (VUL-52): o amarelo da marca do leitor, de onde a frase veio */
+.task-apresentar mark { --marca: var(--mk-user); }
+/* a nota da frase repetida no primeiro contato: o que falta para seguir */
+.first-pron .verdict { margin-top: 10px; }
+.first-pron .not-yet {
+  margin-top: 10px; padding: 8px 12px; border-radius: 10px; background: var(--mk-erro);
+  color: var(--mk-ink); font-size: 0.8125rem; line-height: 1.5;
+}
 /* o "?" no fim do pedido: o que é a mudança, como se faz e um exemplo */
 .about {
   display: inline-grid; place-items: center; vertical-align: .1em; margin-left: 6px;

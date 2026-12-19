@@ -44,6 +44,16 @@ export interface AnswerBody {
   spoken?: boolean
 }
 
+/** POST /review/cards/:id/copy (o primeiro contato com a frase, VUL-52) */
+export interface CopyBody {
+  typed: string
+  /** Repetiu em voz alta: `typed` é o que o app entendeu. */
+  spoken?: boolean
+  /** Pediu a leitura (pinyin ou IPA) da frase: conta como ajuda. */
+  helpUsed?: boolean
+  elapsedMs?: number | null
+}
+
 /**
  * Chamadas da API de fontes, leitor e fila. As telas falam com a API só
  * por aqui (e os testes de tela trocam este composable por um falso).
@@ -254,6 +264,14 @@ export function useReadingApi() {
     /** Responde um card da frase: o FSRS dele decide quando ele volta. */
     async answer(reviewCardId: number, body: AnswerBody) {
       await api(`/review/cards/${reviewCardId}/answer`, { method: 'POST', body })
+    },
+
+    /**
+     * O primeiro contato com a frase (VUL-52): a pessoa copiou (ou repetiu
+     * em voz alta). Sem IA e sem FSRS; o próximo card da frase vem amanhã.
+     */
+    async copy(reviewCardId: number, body: CopyBody) {
+      await api(`/review/cards/${reviewCardId}/copy`, { method: 'POST', body })
     },
 
     /**
