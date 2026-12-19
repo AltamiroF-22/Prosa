@@ -70,8 +70,12 @@ function item(
   }
 }
 
+/** A fila vazia (VUL-51): a Revisão explica de onde vêm os exercícios. */
+const emptyQueue = vi.hoisted(() => ({ on: false }))
+
 mockNuxtImport('useReadingApi', () => () => ({
   async review() {
+    if (emptyQueue.on) return { language: 'en', newPerDay: 20, newRemaining: 20, items: [] }
     return {
       language: 'en',
       newPerDay: 20,
@@ -295,6 +299,17 @@ describe('Revisão', () => {
     session.user = { id: 1, fullName: 'Ana', email: 'ana@prosa.test', role: 'member' }
     session.ready = true
     usePreferencesStore().setLanguage('en')
+    emptyQueue.on = false
+  })
+
+  it('vazia: explica de onde vêm os exercícios e leva ao leitor (VUL-51)', async () => {
+    emptyQueue.on = true
+    const page = await mountSuspended(RevisaoPage)
+    await flushPromises()
+
+    expect(page.find('.empty').text()).toContain('Os exercícios nascem do que você marca no leitor')
+    expect(page.find('.empty a').attributes('href')).toBe('/leitor')
+    page.unmount()
   })
 
   it('traduz, confere a negativa, responde pelas teclas e encerra a fila', async () => {

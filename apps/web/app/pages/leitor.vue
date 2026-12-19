@@ -3,7 +3,9 @@ import { FetchError } from 'ofetch'
 import {
   getLanguageAdapter,
   isLanguageCode,
+  TIPS,
   TRANSLATION_ERROR_CODES,
+  type Tip,
   type MarkView,
   type TranslationScope,
   type TextSentence,
@@ -194,6 +196,11 @@ async function onMark(range: { start: number; end: number }, { known = false } =
   try {
     const mark = await reading.mark(view.value.text.id, range.start, range.end, { known })
     show(mark)
+    // marcou para estudar: as dicas de tocar e de marcar já não servem
+    if (!known) {
+      void tips.dismiss('tocar_palavra', 'marcar')
+      markedNow.value = true
+    }
     await reload()
     // marcar é instantâneo; dá para voltar atrás por alguns segundos, e ver na gaveta
     toast.add({
@@ -343,6 +350,37 @@ async function onDefine(range: { start: number; end: number }) {
 const scaffolds = useScaffolds(() => view.value?.text.language ?? preferences.language)
 /** O andaime `significado_ao_tocar`: sem ele, o clique só ouve (VUL-10). */
 const tapMeaning = computed(() => scaffolds.isOn('significado_ao_tocar'))
+
+/* ---------- os primeiros passos (VUL-51) ---------- */
+/**
+ * Dicas curtas por cima do livro, uma de cada vez, uma vez só por pessoa (o
+ * servidor guarda): tocar numa palavra, marcar e, depois da primeira marca,
+ * para onde ela vai. Fazer o que a dica diz também a dá por vista.
+ */
+const tips = useTipsStore()
+void tips.load()
+/** Marcou para estudar nesta abertura: a hora da dica da primeira marca. */
+const markedNow = ref(false)
+
+const TIP_TEXTS = computed<Record<Tip, string>>(() => ({
+  tocar_palavra: tapMeaning.value
+    ? 'Toque numa palavra para ouvir e ver o significado.'
+    : 'Toque numa palavra para ouvir.',
+  marcar:
+    'Para estudar uma palavra, segure o dedo nela ou clique com o botão direito e escolha “Marcar para estudar”. Arraste para marcar um trecho.',
+  primeira_marca:
+    'Pronto: a frase desta palavra vai virar exercício na Revisão. Marque o que quiser estudar e revise todo dia.',
+}))
+
+const currentTip = computed<Tip | null>(() => {
+  if (!tips.ready || shadowing.active.value) return null
+  if (markedNow.value && !tips.isSeen('primeira_marca')) return 'primeira_marca'
+  return (['tocar_palavra', 'marcar'] as const).find((tip) => !tips.isSeen(tip)) ?? null
+})
+
+function skipTips() {
+  void tips.dismiss(...TIPS)
+}
 
 /**
  * O balão do toque: a leitura e o significado curto em português do
@@ -548,6 +586,7 @@ async function onListen(word: { start: number; end: number; text: string }) {
   if (shadowing.active.value && shadowing.phase.value !== 'escolha') return
   if (readAloud.status.value === 'tocando') readAloud.pause()
   const range = { start: word.start, end: word.end }
+  if (currentTip.value === 'tocar_palavra') void tips.dismiss('tocar_palavra')
   if (tapMeaning.value && !shadowing.active.value) void onGlance(range)
   hearing.value = range
   const result = await wordAudio.playWord(word.text, adapter.value, {
@@ -808,6 +847,15 @@ onBeforeUnmount(() => {
         @visible="onVisible"
       />
 
+      <ReaderTip
+        v-if="currentTip"
+        :key="currentTip"
+        :text="TIP_TEXTS[currentTip]"
+        :link="currentTip === 'primeira_marca' ? { label: 'Ver a Revisão', to: '/revisao' } : undefined"
+        @ok="tips.dismiss(currentTip)"
+        @skip="skipTips"
+      />
+
       <nav class="pager" aria-label="Páginas">
         <UButton
           size="sm"
@@ -887,7 +935,7 @@ onBeforeUnmount(() => {
 /* Leitor do protótipo (.reader-doc, .legend), agora como livro aberto */
 /* o livro: as ferramentas em cima, as páginas no meio, o virar embaixo */
 .reader-doc {
-  display: flex; flex-direction: column;
+  position: relative; display: flex; flex-direction: column;
   background: var(--papel-quente); border: 1px solid var(--nevoa); border-radius: 14px; padding: 22px 34px 10px;
 }
 /* a barra do livro: ouvir e shadowing à esquerda; estante, ajustes e marcadas à direita */

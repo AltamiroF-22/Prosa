@@ -554,10 +554,18 @@ watch(() => preferences.language, load, { immediate: true })
       </p>
 
       <div v-else-if="items.length === 0" class="empty">
-        Nada para revisar em {{ adapter.label }} agora.<br>
-        <NuxtLink to="/fontes" class="text-tinta underline underline-offset-4">
-          Leia um texto e marque o que quer estudar
-        </NuxtLink>
+        <p class="empty-title">
+          Nada para revisar em {{ adapter.label }} agora.
+        </p>
+        <!-- de onde vêm os exercícios (VUL-51): quem chega aqui vazio sabe o que fazer -->
+        <p class="empty-how">
+          Os exercícios nascem do que você marca no leitor. Cada palavra marcada vira
+          exercícios com a frase em que ela apareceu: traduzir, mudar a frase e criar uma sua.
+          O que você já revisou volta aqui no dia certo.
+        </p>
+        <UButton to="/leitor" icon="i-lucide-book-open">
+          Ler e marcar palavras
+        </UButton>
       </div>
 
       <div v-else-if="done" class="rev-done">
@@ -928,6 +936,9 @@ watch(() => preferences.language, load, { immediate: true })
 </template>
 
 <style scoped>
+/* a Revisão vazia (VUL-51): de onde vêm os exercícios e o caminho para o leitor */
+.empty-title { font-size: 1rem; color: var(--tinta); }
+.empty-how { max-width: 30rem; margin: 10px auto 18px; font-size: 0.8125rem; line-height: 1.6; }
 .rev-wrap { max-width: min(62rem, 100%); margin: 0 auto; }
 .rev-top { display: flex; justify-content: flex-end; margin-bottom: 8px; }
 .rev-card {

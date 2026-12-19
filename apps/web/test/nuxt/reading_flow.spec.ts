@@ -7,6 +7,7 @@ import {
   sentenceAround,
   textExcerpt,
   textSentences,
+  TIPS,
   type MarkView,
   type SourceSummary,
   type TextDifficulty,
@@ -82,6 +83,25 @@ const fake = vi.hoisted(() => {
 mockNuxtImport('useLanguageSettingsApi', () => () => fake.settings.current!.api)
 
 /**
+ * As dicas dos primeiros passos (VUL-51), em memória. Os testes partem de
+ * quem já viu todas; os da VUL-51 começam do zero.
+ */
+const tipsFake = vi.hoisted(() => ({
+  seen: new Set<string>(),
+  dismissed: [] as string[][],
+}))
+mockNuxtImport('useTipsApi', () => () => ({
+  async show() {
+    return { seen: [...tipsFake.seen] }
+  },
+  async dismiss(tips: string[]) {
+    tipsFake.dismissed.push(tips)
+    tips.forEach((tip) => tipsFake.seen.add(tip))
+    return { seen: [...tipsFake.seen] }
+  },
+}))
+
+/**
  * Os testes partem do avançado, sem andaimes: o clique numa palavra só ouve
  * (VUL-10). O toque com o significado (VUL-47) liga o iniciante no teste.
  */
@@ -90,6 +110,9 @@ beforeEach(async () => {
   fake.settings.current = fakeLanguageSettings()
   await fake.settings.current.api.update('en', { level: 'avancado' })
   useLanguageSettingsStore().byLanguage = {}
+  tipsFake.seen = new Set(TIPS)
+  tipsFake.dismissed = []
+  useTipsStore().reset()
 })
 
 mockNuxtImport('navigateTo', () => (to: unknown) => {
@@ -1213,6 +1236,68 @@ describe('Menu de ações do leitor', () => {
       expect(fake.state.clips.map((clip) => clip.text)).toEqual(['Trust'])
       expect(fake.state.definitions).toEqual([])
       expect(glanceBubble()).toBeNull()
+    })
+  })
+
+  describe('os primeiros passos (VUL-51)', () => {
+    beforeEach(() => {
+      tipsFake.seen = new Set()
+      useTipsStore().reset()
+    })
+
+    const tipText = (leitor: Awaited<ReturnType<typeof openReader>>['leitor']) =>
+      leitor.find('.tip p').exists() ? leitor.find('.tip p').text() : null
+    const tipButton = (leitor: Awaited<ReturnType<typeof openReader>>['leitor'], label: string) =>
+      leitor.findAll('.tip button, .tip a').find((button) => button.text() === label)!
+
+    it('uma dica de cada vez: tocar, marcar e, depois da primeira marca, a Revisão', async () => {
+      const { leitor, word } = await openReader()
+      expect(tipText(leitor)).toBe('Toque numa palavra para ouvir.')
+
+      // fazer o que a dica diz a dá por vista
+      await word('Trust').trigger('pointerdown', { button: 0 })
+      document.dispatchEvent(new Event('pointerup'))
+      await flushPromises()
+      expect(tipText(leitor)).toContain('segure o dedo nela ou clique com o botão direito')
+      expect(tipsFake.dismissed).toEqual([['tocar_palavra']])
+
+      await word('Trust').trigger('contextmenu')
+      await flushPromises()
+      await choose('Marcar para estudar')
+      expect(tipText(leitor)).toContain('vai virar exercício na Revisão')
+      expect(tipButton(leitor, 'Ver a Revisão').attributes('href')).toBe('/revisao')
+      expect(tipsFake.dismissed).toEqual([['tocar_palavra'], ['marcar']])
+
+      await tipButton(leitor, 'Entendi').trigger('click')
+      await flushPromises()
+      expect(tipText(leitor)).toBeNull()
+      expect(tipsFake.seen).toEqual(new Set(TIPS))
+    })
+
+    it('com o significado ao tocar, a primeira dica diz isso', async () => {
+      await fake.settings.current!.api.update('en', { level: 'iniciante' })
+      const { leitor } = await openReader()
+      expect(tipText(leitor)).toBe('Toque numa palavra para ouvir e ver o significado.')
+    })
+
+    it('pular as dicas: nenhuma volta, nem em outra abertura', async () => {
+      const first = await openReader()
+      await tipButton(first.leitor, 'Pular as dicas').trigger('click')
+      await flushPromises()
+      expect(tipText(first.leitor)).toBeNull()
+      expect(tipsFake.dismissed).toEqual([['tocar_palavra', 'marcar', 'primeira_marca']])
+      first.leitor.unmount()
+
+      // outro aparelho: o que vale é o servidor
+      useTipsStore().reset()
+      const again = await openReader()
+      expect(tipText(again.leitor)).toBeNull()
+    })
+
+    it('enquanto não sabe o que a pessoa já viu, não mostra nada', async () => {
+      tipsFake.seen = new Set(TIPS)
+      const { leitor } = await openReader()
+      expect(tipText(leitor)).toBeNull()
     })
   })
 })
