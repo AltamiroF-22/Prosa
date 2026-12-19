@@ -361,6 +361,27 @@ tamanho (`curto` ~40 palavras, `medio` ~100, `TEXT_LENGTH_WORDS`); o nível vem 
 - **Testes:** `text_writing_api.spec.ts` (com A e B e um sem trocar o container), `tests/unit/text_writing.spec.ts`;
   o `FakeAiProvider` responde `write_text` (`write`, `writeCalls`). No front, `reading_flow.spec.ts`.
 
+## Primeiros passos (VUL-51)
+
+Dicas curtas na própria tela, uma de cada vez, **uma vez só por pessoa** (guardadas no servidor, valem
+em qualquer aparelho). A lista é `TIPS` (`packages/shared/src/tips.ts`): `tocar_palavra`, `marcar` e
+`primeira_marca`.
+
+- **No leitor** (`ReaderTip.vue`, por cima do livro, sem mudar a página): primeiro "toque numa palavra
+  para ouvir" (com "e ver o significado" quando o andaime `significado_ao_tocar` está ligado); depois
+  "segure o dedo ou clique com o botão direito"; e, depois da primeira marca para estudar, "a frase vai
+  virar exercício na Revisão" (com "Ver a Revisão"). Fazer o que a dica diz a dá por vista (tocar numa
+  palavra; marcar dispensa as duas primeiras). "Entendi" dispensa a dica; "Pular as dicas", todas. Nada
+  aparece no shadowing.
+- **Store** `tips` (`useTipsApi`): carrega uma vez e esquece ao trocar de usuário. Enquanto não carregou
+  (ou se a API falhou), toda dica conta como vista: melhor não mostrar do que mostrar de novo.
+- **API** (`TipService`, tabela `user_tips`, uma linha por usuário e dica, `seen_at` do `Clock`; sem
+  `language`, porque a dica é da pessoa): `GET /tips` (`TipsView`: `seen`) e `POST /tips/seen` (`tips`).
+  Repetir não muda nada.
+- **Revisão vazia:** explica que os exercícios nascem do que se marca no leitor e leva a ele.
+- **Testes:** `tips_api.spec.ts` (com A e B); no front, `reading_flow.spec.ts` (o `useTipsApi` é trocado;
+  os outros testes partem de quem já viu todas) e `revisao.spec.ts`.
+
 ## Pinyin sobre o texto (VUL-46)
 
 O pinyin aparece pequeno sobre cada caractere (`<ruby>` no `ReaderProse`) e some, um caractere de
@@ -968,6 +989,8 @@ Os testes da API rodam as migrations no banco `prosa_test` e limpam as tabelas a
 testes o rate limit usa memória (`LIMITER_STORE=memory`). Os testes de unidade (motor, relógio,
 parser) ficam em `tests/unit` e os que usam banco ou HTTP em `tests/functional`. Os testes de
 carga usam os arquivos reais de `data/`.
+Com o `npm run dev` aberto, a API ocupa a porta 3333 e os testes dela não sobem: rode com
+`PORT=3334` (ex.: `PORT=3334 pnpm test`).
 
 Mais cuidados nos testes:
 - O pre-commit hook roda o lint na árvore de trabalho inteira, não só no que está no stage:
