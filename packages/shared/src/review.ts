@@ -50,10 +50,32 @@ export interface ReviewItem {
   reading: string | null
   /** A frase de origem, com a posição da palavra nela (-1 quando não se acha). */
   sentence: { text: string; start: number; end: number }
+  /**
+   * A frase de origem em português, só no primeiro contato (`apresentar`,
+   * VUL-52), em que ela faz parte do card. Nos outros vem null: lá ela é o
+   * enunciado do traduzir ou uma ajuda pedida (e contada).
+   */
+  translation: string | null
+  /**
+   * As palavras da frase, cada uma com a leitura do dicionário (pinyin ou
+   * IPA), só no primeiro contato (VUL-52): tocar numa palavra ouve só ela, e
+   * a leitura fica escondida até a pessoa pedir (conta como ajuda). Nos
+   * outros cards vem null. A separação em palavras é do servidor (no
+   * mandarim, o jieba só roda lá).
+   */
+  words: ReviewWord[] | null
   /** O baralho (o texto) de onde a frase veio. */
   deck: string | null
   /** Em quanto tempo o card volta, em minutos, para cada resposta. */
   intervals: Record<ReviewAnswer, number>
+}
+
+/** Uma palavra da frase do primeiro contato, com a posição na frase. */
+export interface ReviewWord {
+  start: number
+  end: number
+  /** A leitura (pinyin ou IPA); null quando o dicionário não tem. */
+  reading: string | null
 }
 
 /**

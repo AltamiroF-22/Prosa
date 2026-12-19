@@ -146,3 +146,12 @@ function foldForSearch(text: string) {
     return lower.length === char.length ? lower : char
   }).join('')
 }
+
+/**
+ * A régua do primeiro contato (VUL-52): a frase repetida em voz alta só vale
+ * quando TODAS as palavras saíram `bem`. "Mais ou menos" não passa: quem
+ * está começando treina o som certo desde a primeira vez.
+ */
+export function pronouncedWell(view: Pick<PronunciationView, 'words'>): boolean {
+  return view.words.length > 0 && view.words.every((word) => word.level === 'bem')
+}

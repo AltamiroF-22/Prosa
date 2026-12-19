@@ -78,15 +78,21 @@ export const SENTENCE_CHANGE_LABELS: Record<SentenceChange, string> = {
  * pessoa erra volta mais cedo, sozinho.
  * - `traduzir`: a frase de origem em português, para escrever no idioma;
  * - `mudanca`: a frase de origem com uma mudança (SENTENCE_CHANGES);
- * - `criar`: uma frase da pessoa com a palavra, no mesmo sentido (sem gabarito).
+ * - `criar`: uma frase da pessoa com a palavra, no mesmo sentido (sem gabarito);
+ * - `apresentar`: o primeiro contato com a frase nova (VUL-52), antes de
+ *   qualquer outro card dela: a frase inteira, com o som e o significado,
+ *   para copiar (escrevendo, vendo a frase) ou repetir em voz alta. Não tem
+ *   FSRS nem data: feito uma vez, não volta. Só aparece com o andaime
+ *   `primeiro_contato` ligado e enquanto a frase não começou.
  */
-export const REVIEW_CARD_KINDS = ['traduzir', 'mudanca', 'criar'] as const
+export const REVIEW_CARD_KINDS = ['traduzir', 'mudanca', 'criar', 'apresentar'] as const
 export type ReviewCardKind = (typeof REVIEW_CARD_KINDS)[number]
 
 export const REVIEW_CARD_KIND_LABELS: Record<ReviewCardKind, string> = {
   traduzir: 'Traduzir',
   mudanca: 'Mudança',
   criar: 'Criar',
+  apresentar: 'Primeiro contato',
 }
 
 /** O nome curto de um card da frase: "Traduzir", "Negativa", "Criar". */

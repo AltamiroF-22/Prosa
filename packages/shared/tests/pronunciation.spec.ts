@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   getLanguageAdapter,
   locateWords,
+  pronouncedWell,
   pronunciationLevel,
   soundToMention,
   weakestSound,
@@ -101,5 +102,18 @@ describe('dica do som', () => {
       tip: 'Ouça a certa e confira o tom: o 2º tom sobe, como numa pergunta: “é?”.',
     })
     expect(zh.soundGuide('')).toBeNull()
+  })
+})
+
+describe('a régua do primeiro contato (VUL-52)', () => {
+  const word = (level: 'bem' | 'mais_ou_menos' | 'treinar') => ({
+    word: 'x', start: 0, end: 1, score: 90, level, sound: null, offsetMs: 0, durationMs: 100,
+  })
+
+  it('só passa com todas as palavras bem; mais ou menos não passa', () => {
+    expect(pronouncedWell({ words: [word('bem'), word('bem')] })).toBe(true)
+    expect(pronouncedWell({ words: [word('bem'), word('mais_ou_menos')] })).toBe(false)
+    expect(pronouncedWell({ words: [word('treinar')] })).toBe(false)
+    expect(pronouncedWell({ words: [] })).toBe(false)
   })
 })
